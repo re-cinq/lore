@@ -1,0 +1,6 @@
+*** The Entity and Compare screens, whole: one part for each of the spec's two pages.
+*** @spec web-ui-entity-compare spec.md
+mod WEB-UI-ENTITY-COMPARE is
+  including WEB-UI-ENTITY-COMPARE-ENTITY .
+  including WEB-UI-ENTITY-COMPARE-COMPARE .
+endm

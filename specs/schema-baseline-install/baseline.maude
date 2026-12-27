@@ -1,0 +1,81 @@
+*** One copy of the baseline: the files, their order, the setup scripts and the team schemas.
+*** @spec schema-baseline-install spec.md#One+copy
+mod SCHEMA-BASELINE-INSTALL-BASELINE is
+  including SOUP .
+  protecting PHRASES .
+
+  sorts Server BaselineFile Files Run Teams .
+  ops allowsExtension refusesExtension withPod : -> Server [ctor] .
+  ops vectorFile reposFile pipelineFile agentFile memoryFile darkFactoryFile teamChunksFile : -> BaselineFile [ctor] .
+  op noFile : -> Files [ctor] .
+  op _then_ : BaselineFile Files -> Files [ctor] .
+  ops notRun running stopped broke done : -> Run [ctor] .
+  ops chartTeams fiveTeams : -> Teams [ctor] .
+
+  op server : Server -> Fact [ctor] .
+  op job : Run -> Fact [ctor] .
+  op built : BaselineFile -> Fact [ctor] .
+  op progress : BaselineFile -> Fact [ctor] .
+  op teams : Teams -> Fact [ctor] .
+  ops extension marker migrated printed : -> Fact [ctor] .
+  *** bookkeeping: the setup scripts built it, a run broke once, the hook applied a committed file again
+  ops provisioned brokeOnce appliedTwice : -> Fact [ctor] .
+
+  vars FILE : BaselineFile .
+  vars REST : Files .
+  vars SOUP : Soup .
+
+  eq built(FILE) built(FILE) = built(FILE) .
+  eq extension extension = extension .
+  eq appliedTwice appliedTwice = appliedTwice .
+
+  *** @stmt B2 @c00c0d5c the baseline files are applied in name order, vector first and team chunks last
+  op baseline : -> Files .
+  eq baseline = vectorFile then reposFile then pipelineFile then agentFile then memoryFile then
+    darkFactoryFile then teamChunksFile then noFile .
+  op committed : Files Soup -> Bool .
+  eq committed(noFile, SOUP) = true .
+  eq committed(FILE then REST, SOUP) = has(progress(FILE), SOUP) and committed(REST, SOUP) .
+  op inOrder : Files Soup -> Bool .
+  eq inOrder(noFile, SOUP) = true .
+  eq inOrder(FILE then REST, SOUP) =
+    if has(progress(FILE), SOUP) then inOrder(REST, SOUP) else noneOf(REST, SOUP) fi .
+  op noneOf : Files Soup -> Bool .
+  eq noneOf(noFile, SOUP) = true .
+  eq noneOf(FILE then REST, SOUP) = not has(progress(FILE), SOUP) and noneOf(REST, SOUP) .
+  eq holds("schema-baseline-install:B2", SOUP) = inOrder(baseline, SOUP) .
+
+  *** @stmt B3 @8f4e3baa every baseline file is idempotent and runs as the superuser and as the role lore
+  eq scenario("schema-baseline-install:B3") =
+    pipeFiles(baseline, pipeFiles(baseline, none)) == pipeFiles(baseline, none) .
+
+  *** @stmt B4 @ff7d289a the setup scripts hold no SQL: they pipe the baseline files to psql
+  op pipeFiles : Files Soup -> Soup .
+  eq pipeFiles(noFile, SOUP) = SOUP .
+  eq pipeFiles(FILE then REST, SOUP) = pipeFiles(REST, built(FILE) SOUP) .
+  crl [setup-script-pipes-files] : { server(withPod) job(notRun) SOUP } =>
+    { pipeFiles(baseline, server(withPod) job(notRun) provisioned extension teams(fiveTeams) SOUP) }
+    if not has(provisioned, SOUP) .
+  op allBuilt : Files Soup -> Bool .
+  eq allBuilt(noFile, SOUP) = true .
+  eq allBuilt(FILE then REST, SOUP) = has(built(FILE), SOUP) and allBuilt(REST, SOUP) .
+  eq holds("schema-baseline-install:B4", provisioned SOUP) = allBuilt(baseline, SOUP) .
+  eq holds("schema-baseline-install:B4", SOUP) = true [owise] .
+
+  *** @stmt B5 @7baaf7e3 the team schemas are five names from the setup scripts and the chart value from the hook
+  eq holds("schema-baseline-install:B5", provisioned SOUP) =
+    has(teams(fiveTeams), SOUP) and not has(teams(chartTeams), SOUP) .
+  eq holds("schema-baseline-install:B5", SOUP) =
+    not has(teams(fiveTeams), SOUP) and (has(teams(chartTeams), SOUP) == has(built(teamChunksFile), SOUP)) [owise] .
+
+  *** @skip @098db364 a CI script that reads the source files; no database state shows it
+
+  eq say(server(withPod)) = "The database runs in a pod." .
+  eq say(teams(chartTeams)) = "The team schemas are those of the chart value." .
+  eq say(teams(fiveTeams)) = "The five team schemas exist." .
+  eq say(provisioned) = "The setup scripts built this database." .
+  eq act('setup-script-pipes-files) = "A setup script pipes the baseline files to psql." .
+  eq claim("schema-baseline-install:B2") = "the baseline files are applied in name order." .
+  eq claim("schema-baseline-install:B4") = "a setup script builds the schema from the baseline files." .
+  eq claim("schema-baseline-install:B5") = "the team schemas are those of whoever built the database." .
+endm

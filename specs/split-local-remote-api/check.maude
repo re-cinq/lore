@@ -1,0 +1,18 @@
+*** What the check of the split-local-remote-api spec runs: the kernel, the spec's parts, where a search starts.
+load ../../kernel/all.maude
+load problem.maude
+load solution.maude
+load requirements.maude
+load acceptance.maude
+load spec.maude
+
+mod SPLIT-LOCAL-REMOTE-API-CHECK is
+  including SPLIT-LOCAL-REMOTE-API .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "split-local-remote-api" .
+  eq start("split") = apiUrl(unset) infraIdentity(oldIdentity) .
+  eq said(SOUP) = solutionSaid(SOUP) ;; requirementsSaid ;; acceptanceSaid(SOUP) .
+endm

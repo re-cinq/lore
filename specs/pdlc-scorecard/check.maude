@@ -1,0 +1,37 @@
+*** What the check of the PDLC scorecard spec runs: the kernel, factory metrics, the parts, where searches start.
+load ../../kernel/all.maude
+load ../factory-metrics/labelling.maude
+load ../factory-metrics/controller.maude
+load ../factory-metrics/floor.maude
+load ../factory-metrics/lore.maude
+load ../factory-metrics/dashboard.maude
+load ../factory-metrics/spec.maude
+load view.maude
+load drill-down.maude
+load edge-cases.maude
+load requirements-display.maude
+load requirements-recompute.maude
+load requirements-release.maude
+load requirements-intent.maude
+load success-criteria.maude
+load out-of-scope.maude
+load spec.maude
+
+mod PDLC-SCORECARD-CHECK is
+  including PDLC-SCORECARD .
+  including FACTORY-METRICS .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "pdlc-scorecard" .
+  *** one world under the threshold of 5, one that reaches it, one with an item whose values cannot be read
+  eq start("few") = signedIn page(homePage) readable(alpha) item(runOne, alpha) item(runTwo, alpha)
+    item(runThree, beta) history(runOne, done("human commit")) history(runTwo, setback("CI fix")) .
+  eq start("enough") = signedIn page(homePage) readable(alpha) item(runOne, alpha) item(runTwo, alpha)
+    item(runFour, alpha) item(runFive, alpha) item(runSix, alpha) item(runThree, beta) .
+  eq start("unread") = signedIn page(homePage) readable(alpha) item(runOne, alpha) unread(runOne) .
+  eq said(SOUP) = labellingSaid ;; dashboardSaid ;; viewSaid(SOUP) ;; drillDownSaid(SOUP) ;; edgeCasesSaid(SOUP) ;;
+    displaySaid(SOUP) ;; displayServes ;; recomputeSaid(SOUP) ;; recomputeServes ;; releaseSaid(SOUP) ;;
+    releaseServes ;; intentSaid(SOUP) ;; successSaid(SOUP) ;; outOfScopeSaid(SOUP) ;; outOfScopeServes .
+endm

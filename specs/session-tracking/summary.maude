@@ -1,0 +1,141 @@
+*** The session summary: what comes out of the log when the session exits.
+*** @spec session-tracking spec.md#Session+summary
+mod SESSION-TRACKING-SUMMARY is
+  including SESSION-TRACKING-RING-BUFFER .
+
+  sorts Suffix Row Rows Summary .
+  subsort Row < Rows .
+
+  op noSuffix : -> Suffix [ctor] .
+  op errorSuffix : Nat -> Suffix [ctor] .
+  *** tool, times called, error suffix, average duration
+  op row : Tool Nat Suffix Nat -> Row [ctor] .
+  op noRow : -> Rows [ctor] .
+  op _and_ : Rows Rows -> Rows [ctor assoc id: noRow] .
+  *** the empty summary string
+  op emptySummary : -> Summary [ctor] .
+  *** total calls, total errors, per-tool breakdown
+  op summary : Nat Nat Rows -> Summary [ctor] .
+
+  op ended : -> Fact [ctor] .
+  op emitted : Summary -> Fact [ctor] .
+
+  vars TOOL OTHER : Tool .
+  vars OUTCOME : Outcome .
+  vars CALL : Call .
+  vars LOG : Log .
+  vars SUFFIX NEXT : Suffix .
+  vars ROWS : Rows .
+  vars SUMMARY : Summary .
+  vars SOUP : Soup .
+  vars DURATION TIMES AVERAGE TOTAL ERRORS : Nat .
+
+  ops timesCalled failures spent : Tool Log -> Nat .
+  eq timesCalled(TOOL, noCall) = 0 .
+  eq timesCalled(TOOL, call(OTHER, OUTCOME, DURATION) then LOG) =
+    if TOOL == OTHER then s timesCalled(TOOL, LOG) else timesCalled(TOOL, LOG) fi .
+  eq failures(TOOL, noCall) = 0 .
+  eq failures(TOOL, call(OTHER, OUTCOME, DURATION) then LOG) =
+    if TOOL == OTHER and OUTCOME == failed then s failures(TOOL, LOG) else failures(TOOL, LOG) fi .
+  eq spent(TOOL, noCall) = 0 .
+  eq spent(TOOL, call(OTHER, OUTCOME, DURATION) then LOG) =
+    if TOOL == OTHER then DURATION + spent(TOOL, LOG) else spent(TOOL, LOG) fi .
+
+  op allFailures : Log -> Nat .
+  eq allFailures(LOG) = failures(recallTool, LOG) + failures(searchTool, LOG) .
+
+  op suffixFor : Nat -> Suffix .
+  eq suffixFor(0) = noSuffix .
+  eq suffixFor(ERRORS) = errorSuffix(ERRORS) [owise] .
+
+  op rowFor : Tool Log -> Rows .
+  eq rowFor(TOOL, LOG) =
+    if timesCalled(TOOL, LOG) == 0 then noRow
+    else row(TOOL, timesCalled(TOOL, LOG), suffixFor(failures(TOOL, LOG)), spent(TOOL, LOG) quo timesCalled(TOOL, LOG))
+    fi .
+
+  op summaryOf : Log -> Summary .
+  eq summaryOf(noCall) = emptySummary .
+  eq summaryOf(LOG) = summary(size(LOG), allFailures(LOG),
+    if timesCalled(searchTool, LOG) > timesCalled(recallTool, LOG)
+    then rowFor(searchTool, LOG) and rowFor(recallTool, LOG)
+    else rowFor(recallTool, LOG) and rowFor(searchTool, LOG) fi) [owise] .
+
+  op dump : Soup -> Soup .
+  eq dump(running log(LOG) SOUP) = ended emitted(summaryOf(LOG)) log(LOG) SOUP [owise] .
+
+  rl [session-exits] : { running SOUP } => { dump(running SOUP) } .
+
+  *** @stmt FR1 @9e18dca7 an empty session log produces an empty summary, so nothing is emitted
+  eq holds("session-tracking:FR1", log(noCall) emitted(SUMMARY) SOUP) = SUMMARY == emptySummary .
+  eq holds("session-tracking:FR1", SOUP) = true [owise] .
+
+  *** every tool called has one row with its count, and no other row is there
+  op listed : Tool Rows -> Nat .
+  eq listed(TOOL, noRow) = 0 .
+  eq listed(TOOL, row(OTHER, TIMES, SUFFIX, AVERAGE) and ROWS) =
+    if TOOL == OTHER then s listed(TOOL, ROWS) else listed(TOOL, ROWS) fi .
+  op countsRight : Rows Log -> Bool .
+  eq countsRight(noRow, LOG) = true .
+  eq countsRight(row(TOOL, TIMES, SUFFIX, AVERAGE) and ROWS, LOG) =
+    TIMES > 0 and TIMES == timesCalled(TOOL, LOG) and countsRight(ROWS, LOG) .
+  op allListed : Log Rows -> Bool .
+  eq allListed(noCall, ROWS) = true .
+  eq allListed(call(TOOL, OUTCOME, DURATION) then LOG, ROWS) = listed(TOOL, ROWS) == 1 and allListed(LOG, ROWS) .
+  op breakdown : Summary Log -> Bool .
+  eq breakdown(emptySummary, LOG) = false .
+  eq breakdown(summary(TOTAL, ERRORS, ROWS), LOG) =
+    TOTAL == size(LOG) and ERRORS == allFailures(LOG) and countsRight(ROWS, LOG) and allListed(LOG, ROWS) .
+
+  *** @stmt FR2 @b25d7327 the summary reports total calls, total errors and each tool's call count
+  eq holds("session-tracking:FR2", log(CALL then LOG) emitted(SUMMARY) SOUP) = breakdown(SUMMARY, CALL then LOG) .
+  eq holds("session-tracking:FR2", SOUP) = true [owise] .
+
+  op suffixesRight : Rows Log -> Bool .
+  eq suffixesRight(noRow, LOG) = true .
+  eq suffixesRight(row(TOOL, TIMES, SUFFIX, AVERAGE) and ROWS, LOG) =
+    SUFFIX == suffixFor(failures(TOOL, LOG)) and suffixesRight(ROWS, LOG) .
+
+  *** @stmt FR3 @201ddde2 a tool with a failed call gets an error suffix, and the header carries the error total
+  eq holds("session-tracking:FR3", log(LOG) emitted(summary(TOTAL, ERRORS, ROWS)) SOUP) =
+    ERRORS == allFailures(LOG) and suffixesRight(ROWS, LOG) .
+  eq holds("session-tracking:FR3", SOUP) = true [owise] .
+
+  op descending : Rows -> Bool .
+  eq descending(row(TOOL, TIMES, SUFFIX, AVERAGE) and row(OTHER, TOTAL, NEXT, ERRORS) and ROWS) =
+    TIMES >= TOTAL and descending(row(OTHER, TOTAL, NEXT, ERRORS) and ROWS) .
+  eq descending(ROWS) = true [owise] .
+
+  *** @stmt FR4 @6fbe8c31 tools are ordered by call count, the most used first
+  eq holds("session-tracking:FR4", emitted(summary(TOTAL, ERRORS, ROWS)) SOUP) = descending(ROWS) .
+  eq holds("session-tracking:FR4", SOUP) = true [owise] .
+
+  *** exact averages only: the spec names no rounding, and the checked durations never need one
+  op averagesRight : Rows Log -> Bool .
+  eq averagesRight(noRow, LOG) = true .
+  eq averagesRight(row(TOOL, TIMES, SUFFIX, AVERAGE) and ROWS, LOG) =
+    AVERAGE * timesCalled(TOOL, LOG) == spent(TOOL, LOG) and averagesRight(ROWS, LOG) .
+
+  *** @stmt FR5 @1638ad68 each tool's line reports its average call duration
+  eq holds("session-tracking:FR5", log(LOG) emitted(summary(TOTAL, ERRORS, ROWS)) SOUP) = averagesRight(ROWS, LOG) .
+  eq holds("session-tracking:FR5", SOUP) = true [owise] .
+
+  op rowsTold : Rows -> String .
+  eq rowsTold(noRow) = "" .
+  eq rowsTold(row(TOOL, TIMES, noSuffix, AVERAGE) and ROWS) =
+    " " + called(TOOL) + " x" + string(TIMES, 10) + " avg " + string(AVERAGE, 10) + "ms;" + rowsTold(ROWS) .
+  eq rowsTold(row(TOOL, TIMES, errorSuffix(ERRORS), AVERAGE) and ROWS) =
+    " " + called(TOOL) + " x" + string(TIMES, 10) + " avg " + string(AVERAGE, 10) + "ms (" +
+    string(ERRORS, 10) + " errors);" + rowsTold(ROWS) .
+
+  eq say(ended) = "The session has ended." .
+  eq say(emitted(emptySummary)) = "An empty summary comes out." .
+  eq say(emitted(summary(TOTAL, ERRORS, ROWS))) =
+    "The summary says " + string(TOTAL, 10) + " calls, " + string(ERRORS, 10) + " errors:" + rowsTold(ROWS) .
+  eq act('session-exits) = "The session exits." .
+  eq claim("session-tracking:FR1") = "an empty session log produces an empty summary." .
+  eq claim("session-tracking:FR2") = "the summary reports total calls, total errors and each tool's call count." .
+  eq claim("session-tracking:FR3") = "a tool with failed calls has an error suffix and the header the error total." .
+  eq claim("session-tracking:FR4") = "tools are ordered by call count, the most used first." .
+  eq claim("session-tracking:FR5") = "each tool's line reports its average call duration." .
+endm

@@ -1,0 +1,8 @@
+*** Automatic spec status upkeep: the whole spec, made of one part per section.
+*** @spec spec-status-upkeep spec.md
+mod SPEC-STATUS-UPKEEP is
+  including SPEC-STATUS-UPKEEP-LADDER .
+  including SPEC-STATUS-UPKEEP-ENFORCEMENT .
+  including SPEC-STATUS-UPKEEP-DETECTOR .
+  including SPEC-STATUS-UPKEEP-CLOSING .
+endm

@@ -1,0 +1,91 @@
+*** What lore-help does: the index, the detail of one skill and the route for a described job.
+*** @spec lore-help spec.md#What+it+does
+mod LORE-HELP-MODES is
+  including LORE-HELP-BLOCK .
+  protecting SCREEN .
+
+  sorts Job Query .
+  ops delegateWork findDecision : -> Job [ctor] .
+  op index : -> Query [ctor] .
+  op detail : Skill -> Query [ctor] .
+  op route : Job -> Query [ctor] .
+
+  op wanted : Job -> Fact [ctor] .
+  op asked : Query -> Fact [ctor] .
+  op named : String -> Fact [ctor] .
+  *** bookkeeping: this world is a developer's machine, where skills are installed and lore-help is run
+  op machine : -> Fact [ctor] .
+
+  vars SKILL : Skill .
+  vars COPY : Copy .
+  vars JOB : Job .
+  vars QUERY : Query .
+  vars NAME : String .
+  vars SOUP REST : Soup .
+
+  op answered : Soup -> Bool .
+  eq answered(asked(QUERY) SOUP) = true .
+  eq answered(SOUP) = false [owise] .
+
+  *** @stmt M1 @df87ceaf index: what Lore is, the workflow, every installed lore skill, router, tool families, links
+  op table : Soup Soup -> Soup .
+  eq table(installed(SKILL, COPY) SOUP, REST) =
+    (if loreSkill(SKILL) then listed(SKILL, render(SKILL, REST)) else none fi) table(SOUP, REST) .
+  eq table(SOUP, REST) = none [owise] .
+  op showIndex : Soup -> Soup .
+  eq showIndex(SOUP) = asked(index) table(SOUP, SOUP) SOUP [owise] .
+  crl [developer-asks-for-index] : { machine SOUP } => { showIndex(machine SOUP) } if not answered(SOUP) .
+  op allListed : Soup Soup -> Bool .
+  eq allListed(installed(SKILL, COPY) SOUP, REST) =
+    (not loreSkill(SKILL) or has(listed(SKILL, verbatim), REST) or has(listed(SKILL, describedWithNote), REST))
+    and allListed(SOUP, REST) .
+  eq allListed(SOUP, REST) = true [owise] .
+  eq holds("lore-help:M1", asked(index) SOUP) = allListed(SOUP, SOUP) .
+  eq holds("lore-help:M1", SOUP) = true [owise] .
+
+  *** @stmt M2 @901f052b detail: that skill's Help block, verbatim
+  op showDetail : Skill Soup -> Soup .
+  eq showDetail(SKILL, SOUP) = asked(detail(SKILL)) listed(SKILL, render(SKILL, SOUP)) SOUP [owise] .
+  crl [developer-asks-for-a-skill] : { machine installed(SKILL, COPY) SOUP } =>
+    { showDetail(SKILL, machine installed(SKILL, COPY) SOUP) } if loreSkill(SKILL) /\ not answered(SOUP) .
+  eq holds("lore-help:M2", asked(detail(SKILL)) help(SKILL, wholeBlock) SOUP) = has(listed(SKILL, verbatim), SOUP) .
+  eq holds("lore-help:M2", SOUP) = true [owise] .
+
+  *** @stmt M3 @fb022d70 route: one or two best skills or tools, with a reason, then the top match
+  *** @stmt M4 @d6438849 the router answers with tools as well as skills: delegating work, finding a past decision
+  op best : Job -> String .
+  eq best(delegateWork) = "lore_create_pipeline_task" .
+  eq best(findDecision) = "lore_search_memory" .
+  op showRoute : Job Soup -> Soup .
+  eq showRoute(JOB, SOUP) = asked(route(JOB)) named(best(JOB)) SOUP [owise] .
+  crl [developer-describes-a-job] : { machine wanted(JOB) SOUP } =>
+    { showRoute(JOB, machine wanted(JOB) SOUP) } if not answered(SOUP) .
+  eq holds("lore-help:M3", asked(route(JOB)) SOUP) = has(named(best(JOB)), SOUP) .
+  eq holds("lore-help:M3", SOUP) = true [owise] .
+  eq scenario("lore-help:M4") = showRoute(delegateWork, none) ==
+    asked(route(delegateWork)) named("lore_create_pipeline_task") and best(findDecision) == "lore_search_memory" .
+
+  op modesSaid : Soup -> Sayings .
+  eq modesSaid(asked(index) SOUP) =
+    shows("lore-help:M1", "what Lore is", "within", "index") ;;
+    shows("lore-help:M1", "session workflow", "within", "index") ;;
+    shows("lore-help:M1", "task router", "within", "index") ;;
+    shows("lore-help:M1", "four tool families", "within", "index") ;;
+    shows("lore-help:M1", "guide links", "within", "index") .
+  eq modesSaid(asked(route(JOB)) SOUP) =
+    shows("lore-help:M3", "reason", "for", best(JOB)) ;; shows("lore-help:M3", "top match", "names", best(JOB)) .
+  eq modesSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(machine) = "This is a developer's machine." .
+  eq say(wanted(JOB)) = "" .
+  eq say(asked(index)) = "The index is shown." .
+  eq say(asked(detail(SKILL))) = "The detail of " + called(SKILL) + " is shown." .
+  eq say(asked(route(JOB))) = "A route is shown." .
+  eq say(named(NAME)) = NAME + " is named." .
+  eq act('developer-asks-for-index) = "The developer runs /lore-help." .
+  eq act('developer-asks-for-a-skill) = "The developer runs /lore-help with a skill name." .
+  eq act('developer-describes-a-job) = "The developer runs /lore-help with a job in plain English." .
+  eq claim("lore-help:M1") = "the index lists every installed lore skill." .
+  eq claim("lore-help:M2") = "the detail of a skill is its Help block verbatim." .
+  eq claim("lore-help:M3") = "a route names the best match." .
+endm

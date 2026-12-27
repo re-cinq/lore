@@ -1,0 +1,43 @@
+*** What lore-help must not do, each seen through a bookkeeping fact that no rule may add.
+*** @spec lore-help spec.md#Out+of+Scope
+mod LORE-HELP-SCOPE is
+  including LORE-HELP-BLOCK .
+  protecting SCREEN .
+
+  sort Deed .
+  ops toolCall apiCall databaseCall diagnosis referenceCopy : -> Deed [ctor] .
+  op did : Deed -> Fact [ctor] .
+  op brokenHooks : -> Fact [ctor] .
+
+  vars DEED : Deed .
+  vars SHOWN : Shown .
+  vars SOUP : Soup .
+
+  *** @stmt O1 @64e42be1 skills that are not Lore's are not documented
+  eq holds("lore-help:O1", listed(otherSkill, SHOWN) SOUP) = false .
+  eq holds("lore-help:O1", SOUP) = true [owise] .
+
+  *** @stmt O2 @eea3265b the MCP tool reference is not duplicated; families are named and linked
+  eq holds("lore-help:O2", did(referenceCopy) SOUP) = false .
+  eq holds("lore-help:O2", SOUP) = true [owise] .
+  op scopeSaid : Soup -> Sayings .
+  eq scopeSaid(SOUP) =
+    says("lore-help:O2", "screen four tool families", "points-to", "the tools page and docs/mcp-tools-reference.md") .
+
+  *** @stmt O3 @3bf6faa5 a broken install is not diagnosed, that is lore-doctor
+  eq holds("lore-help:O3", did(diagnosis) SOUP) = false .
+  eq holds("lore-help:O3", SOUP) = true [owise] .
+
+  *** @stmt O4 @ca2eb9c0 no write path: no lore tool, no API, no database
+  eq holds("lore-help:O4", did(toolCall) SOUP) = false .
+  eq holds("lore-help:O4", did(apiCall) SOUP) = false .
+  eq holds("lore-help:O4", did(databaseCall) SOUP) = false .
+  eq holds("lore-help:O4", SOUP) = true [owise] .
+
+  eq say(brokenHooks) = "The hooks are broken." .
+  eq say(did(DEED)) = "lore-help does something it must not." .
+  eq claim("lore-help:O1") = "skills that are not Lore's are not documented." .
+  eq claim("lore-help:O2") = "the tool reference is not duplicated." .
+  eq claim("lore-help:O3") = "a broken install is not diagnosed." .
+  eq claim("lore-help:O4") = "lore-help calls no lore tool, API or database." .
+endm

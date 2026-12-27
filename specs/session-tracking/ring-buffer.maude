@@ -1,0 +1,90 @@
+*** The ring buffer: the running session records each tool call, evicting the oldest once full.
+*** @spec session-tracking spec.md#Ring+buffer
+mod SESSION-TRACKING-RING-BUFFER is
+  including SOUP .
+  protecting PHRASES .
+
+  sorts Tool Outcome Call Log .
+  subsort Call < Log .
+
+  ops recallTool searchTool : -> Tool [ctor] .
+  ops succeeded failed : -> Outcome [ctor] .
+  *** tool, outcome, duration in milliseconds
+  op call : Tool Outcome Nat -> Call [ctor] .
+  op noCall : -> Log [ctor] .
+  op _then_ : Log Log -> Log [ctor assoc id: noCall] .
+
+  op running : -> Fact [ctor] .
+  op usable : Tool -> Fact [ctor] .
+  op lasting : Nat -> Fact [ctor] .
+  op log : Log -> Fact [ctor] .
+  *** bookkeeping for FR6: the log as it was before the latest call, and that call
+  op latest : Log Call -> Fact [ctor] .
+
+  vars TOOL : Tool .
+  vars OUTCOME : Outcome .
+  vars CALL : Call .
+  vars LOG BEFORE : Log .
+  vars SOUP : Soup .
+  vars DURATION LIMIT : Nat .
+
+  op size : Log -> Nat .
+  eq size(noCall) = 0 .
+  eq size(CALL then LOG) = s size(LOG) .
+
+  *** the cap the spec names; a check walks a smaller capacity, since 500 calls are too many to walk
+  ops maxEntries capacity : -> Nat .
+  eq maxEntries = 500 .
+  eq capacity = maxEntries [owise] .
+
+  *** the log after one more call, holding LIMIT calls at most
+  op pushed : Nat Log Call -> Log .
+  ceq pushed(LIMIT, CALL then LOG, call(TOOL, OUTCOME, DURATION)) = LOG then call(TOOL, OUTCOME, DURATION)
+    if size(CALL then LOG) >= LIMIT .
+  eq pushed(LIMIT, LOG, CALL) = LOG then CALL [owise] .
+
+  op record : Call Soup -> Soup .
+  eq record(CALL, log(LOG) latest(BEFORE, call(TOOL, OUTCOME, DURATION)) SOUP) = record(CALL, log(LOG) SOUP) .
+  eq record(CALL, log(LOG) SOUP) = log(pushed(capacity, LOG, CALL)) latest(LOG, CALL) SOUP [owise] .
+
+  rl [call-succeeds] : { running usable(TOOL) lasting(DURATION) SOUP } =>
+    { record(call(TOOL, succeeded, DURATION), running usable(TOOL) lasting(DURATION) SOUP) } .
+  rl [call-fails] : { running usable(TOOL) lasting(DURATION) SOUP } =>
+    { record(call(TOOL, failed, DURATION), running usable(TOOL) lasting(DURATION) SOUP) } .
+
+  op dropOldest : Log -> Log .
+  eq dropOldest(noCall) = noCall .
+  eq dropOldest(CALL then LOG) = LOG .
+  op repeated : Nat Call -> Log .
+  eq repeated(0, CALL) = noCall .
+  eq repeated(s LIMIT, CALL) = CALL then repeated(LIMIT, CALL) .
+
+  *** @stmt FR6 @69ad9ce3 the log is capped at 500; when full, each new call evicts the oldest
+  eq holds("session-tracking:FR6", log(LOG) latest(BEFORE, CALL) SOUP) =
+    size(LOG) <= capacity and
+    LOG == (if size(BEFORE) < capacity then BEFORE then CALL else dropOldest(BEFORE) then CALL fi) .
+  eq holds("session-tracking:FR6", SOUP) = true [owise] .
+  eq scenario("session-tracking:FR6") =
+    pushed(maxEntries, call(searchTool, failed, 1) then repeated(499, call(recallTool, succeeded, 1)),
+      call(recallTool, succeeded, 2))
+    == repeated(499, call(recallTool, succeeded, 1)) then call(recallTool, succeeded, 2) .
+
+  op called : Tool -> String .
+  eq called(recallTool) = "recall" .
+  eq called(searchTool) = "search" .
+  op logTold : Log -> String .
+  eq logTold(noCall) = "" .
+  eq logTold(call(TOOL, succeeded, DURATION) then LOG) =
+    " " + called(TOOL) + " ok " + string(DURATION, 10) + "ms;" + logTold(LOG) .
+  eq logTold(call(TOOL, failed, DURATION) then LOG) =
+    " " + called(TOOL) + " failed " + string(DURATION, 10) + "ms;" + logTold(LOG) .
+
+  eq say(running) = "The session is running." .
+  eq say(usable(TOOL)) = "The tool " + called(TOOL) + " can be called." .
+  eq say(lasting(DURATION)) = "A call can take " + string(DURATION, 10) + "ms." .
+  eq say(log(LOG)) = "The log holds:" + logTold(LOG) .
+  eq say(latest(BEFORE, CALL)) = "" .
+  eq act('call-succeeds) = "A tool call succeeds." .
+  eq act('call-fails) = "A tool call fails." .
+  eq claim("session-tracking:FR6") = "the log is capped, and a full log evicts its oldest call for a new one." .
+endm

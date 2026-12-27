@@ -1,0 +1,63 @@
+*** The two write-paths that exist already, and the facts every other part shares.
+*** @spec local-link-suggester spec.md#Problem+Statement,User+Experience
+mod LOCAL-LINK-SUGGESTER-PROBLEM is
+  including SOUP .
+  protecting PHRASES .
+
+  *** @skip @5f71b933 a line of sample output inside the example transcript, not a requirement
+  *** @skip @bbae5883 a line of sample output inside the example transcript, not a requirement
+
+  sorts Spec Source Stage Origin Step .
+  ops specOne specTwo : -> Spec [ctor] .
+  ops bySkill byCron : -> Source [ctor] .
+  ops asked picked narrowing found matched unmatched edited approved emptyAccepted opened stopped : -> Stage [ctor] .
+  ops noLink byHand suggested : -> Origin [ctor] .
+  ops wasRead wasNarrowed wasJudged wasReviewed acceptedEmpty authored anchorFixed : -> Step [ctor] .
+
+  op run : Spec Stage -> Fact [ctor] .
+  *** each spec has one testable statement, with no link or with a link from one of two hands
+  op link : Spec Origin -> Fact [ctor] .
+  op pullRequest : Source Spec -> Fact [ctor] .
+  *** bookkeeping: what a run or an author has done, what was billed and recorded
+  op done : Spec Step -> Fact [ctor] .
+  ops orgBilled subscriptionBilled recorded : Source Spec -> Fact [ctor] .
+
+  vars SPEC : Spec .
+  vars STAGE : Stage .
+  vars SOUP : Soup .
+
+  *** the first spec is in an onboarded repo and has changed; the second is neither, and its candidates are noisy
+  ops onboarded changed noisy : Spec -> Bool .
+  eq onboarded(SPEC) = SPEC == specOne .
+  eq changed(SPEC) = SPEC == specOne .
+  eq noisy(SPEC) = SPEC == specTwo .
+
+  op hasRun : Spec Soup -> Bool .
+  eq hasRun(SPEC, run(SPEC, STAGE) SOUP) = true .
+  eq hasRun(SPEC, SOUP) = false [owise] .
+
+  op called : Spec -> String .
+  eq called(specOne) = "the first spec" .
+  eq called(specTwo) = "the second spec" .
+
+  *** @stmt P1 @a14e0812 authors can hand-write test links in spec.md
+  crl [author-writes-link] : { link(SPEC, noLink) SOUP } => { link(SPEC, byHand) done(SPEC, authored) SOUP }
+    if not hasRun(SPEC, SOUP) .
+
+  *** @stmt P2 @654831b6 the weekly cron opens suggestion PRs, billed to the org key
+  crl [cron-opens-pr] : { link(SPEC, noLink) SOUP } =>
+    { link(SPEC, noLink) pullRequest(byCron, SPEC) orgBilled(byCron, SPEC) recorded(byCron, SPEC) SOUP }
+    if changed(SPEC) /\ not has(pullRequest(byCron, SPEC), SOUP) .
+
+  eq say(link(SPEC, noLink)) = "The statement in " + called(SPEC) + " has no test link." .
+  eq say(link(SPEC, byHand)) = "The statement in " + called(SPEC) + " has a hand-written link." .
+  eq say(link(SPEC, suggested)) = "The skill has inserted a link into " + called(SPEC) + "." .
+  eq say(pullRequest(byCron, SPEC)) = "The cron opens a PR for " + called(SPEC) + "." .
+  eq say(pullRequest(bySkill, SPEC)) = "The skill opens a PR for " + called(SPEC) + "." .
+  eq say(done(SPEC, STEP:Step)) = "" .
+  eq say(orgBilled(SRC:Source, SPEC)) = "The org key is billed." .
+  eq say(subscriptionBilled(SRC:Source, SPEC)) = "The developer's subscription is billed." .
+  eq say(recorded(SRC:Source, SPEC)) = "The outcome is recorded." .
+  eq act('author-writes-link) = "The author writes a link by hand." .
+  eq act('cron-opens-pr) = "The weekly cron runs." .
+endm

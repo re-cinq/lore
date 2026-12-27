@@ -1,0 +1,25 @@
+*** What the check of the OpenAPI spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load problem.maude
+load auth.maude
+load coverage.maude
+load surface.maude
+load drift.maude
+load requirements.maude
+load scope.maude
+load success.maude
+load spec.maude
+
+mod LORE-API-OPENAPI-CHECK is
+  including LORE-API-OPENAPI .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "lore-api-openapi" .
+  eq start("server") = route(memoryRoute) route(webhookRoute) route(featuresRoute) route(tokensRoute)
+    route(searchRoute) route(runRoute) route(healthRoute) webText(upperSql) webText(lowerSql) webText(uiProse)
+    artifact(openapiFile, stale) artifact(schemaFile, untracked)
+    mirror(floorMirror) mirror(logicMirror) mirror(servedMirror) .
+  eq said(SOUP) = authSaid ;; surfaceSaid ;; driftSaid ;; requirementsSaid ;; scopeSaid ;; successSaid .
+endm

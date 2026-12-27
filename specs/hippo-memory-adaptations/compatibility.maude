@@ -1,0 +1,28 @@
+*** NFR-3: what stays as it was for the search tool and for importance decay.
+*** @spec hippo-memory-adaptations spec.md#NFR-3
+mod HIPPO-MEMORY-ADAPTATIONS-COMPATIBILITY is
+  including HIPPO-MEMORY-ADAPTATIONS-IMPORTANCE .
+
+  vars ITEM : Item .
+  vars TIER : Tier .
+  vars COUNT HALF TIME MADE : Nat .
+  vars LAST : Stamp .
+  vars SOUP : Soup .
+
+  *** @stmt O1 @357da8d5 the search tool's response format is unchanged; confidence is an optional field
+  op compatibilitySaid : -> Sayings .
+  eq compatibilitySaid =
+    answers("hippo-memory-adaptations:O1", "lore_search_memory", "response format", "unchanged") ;;
+    answers("hippo-memory-adaptations:O1", "lore_search_memory", "confidence field", "optional") .
+
+  *** @stmt O2 @ae26c171 at the default half-life, importance decay behaves as before
+  *** before: recency from created_at, with no retrieval boost and no confidence tier. The earlier formula
+  *** is not given, so the same curve is assumed and only what FR-7 adds to it is compared
+  ceq holds("hippo-memory-adaptations:O2",
+      now(TIME) row(ITEM, meta(COUNT, LAST, HALF, TIER)) made(ITEM, MADE) SOUP) = false
+    if HALF == startHalf(kindOf(ITEM))
+      /\ importance(meta(COUNT, LAST, HALF, TIER), MADE, TIME) =/= curve(30 * sd(TIME, MADE), HALF) .
+  eq holds("hippo-memory-adaptations:O2", SOUP) = true [owise] .
+
+  eq claim("hippo-memory-adaptations:O2") = "a row at its default half-life scores as it did before." .
+endm

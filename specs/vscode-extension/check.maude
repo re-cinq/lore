@@ -1,0 +1,28 @@
+*** What the check of the VS Code extension spec runs: the kernel, its parts, where each search starts.
+load ../../kernel/all.maude
+load indexing.maude
+load overlay.maude
+load editor.maude
+load client.maude
+load spec.maude
+
+mod VSCODE-EXTENSION-CHECK is
+  including VSCODE-EXTENSION .
+  including STORY .
+
+  eq checked = "vscode-extension" .
+  *** one statement with a code and a test link, one with a single test link; coverage that repeats and adds
+  eq start("editor") = extension
+    inline(stmtOne, 5, codeAt(codeFile, 10)) inline(stmtOne, 5, testAt(testFile, 20))
+    inline(stmtTwo, 7, testAt(testFile, 30))
+    ran(testAt(testFile, 20), inFile(codeFile, lines(10, 12)), about(stmtOne, 5))
+    ran(testAt(testFile, 20), inFile(codeFile, lines(40, 45)), about(stmtTwo, 0))
+    ran(testAt(testFile, 30), inFile(testFile, lines(2, 4)), noStmt) .
+  *** entries to render: one running past its file's end, one covered entry whose statement line is unknown
+  eq start("page") =
+    onPage(entry(implemented, humanLinked, inFile(testFile, lines(30, 30)), about(stmtOne, 5),
+      codeAt(codeFile, 10)))
+    onPage(entry(covered, verified, inFile(codeFile, lines(40, 45)), about(stmtTwo, 0), testAt(testFile, 20))) .
+  eq start("config") = config(unset) config(raw("  ")) config(raw(" key ")) .
+  eq start("request") = get(getting(0)) server(0) server(200) server(404) server(503) .
+endm

@@ -1,0 +1,56 @@
+*** The pipeline files and the agents they name: prompts, models, pods, prices and turn caps.
+*** @spec external-floor spec.md#The+pipelines
+mod EXTERNAL-FLOOR-AGENTS is
+  including EXTERNAL-FLOOR-REACHING .
+
+  vars SOUP : Soup .
+
+  op agentsSaid : Soup -> Sayings .
+  *** @stmt FR2.1 @f5460081 the review lines are pipeline files holding line, stations and agents, without prompts
+  eq agentsSaid(theFiles SOUP) =
+    says("external-floor:FR2.1", "a pipeline file", "holds the prompt", "no") ;;
+    *** @stmt FR2.7 @345d29c5 review agents run with test policy none and are shown a whole finding
+    says("external-floor:FR2.7", "a review agent", "test policy", "none") ;;
+    *** @stmt FR2.8 @3253f041 the code-review prompt reads as a user, leaves checks to CI and reserves changes_requested
+    says("external-floor:FR2.8", "prompt code-review", "changes_requested for", "a defect or a spec mismatch") ;;
+    says("external-floor:FR2.8", "prompt code-review", "lints", "only to confirm a finding") ;;
+    *** @stmt FR2.9 @45191a14 the re-check prompt judges the range since the last judged sha
+    says("external-floor:FR2.9", "prompt code-review-recheck", "judges", "the range since the last judged sha") ;;
+    says("external-floor:FR2.9", "prompt code-review-recheck", "lints", "only to confirm a finding") ;;
+    *** @stmt FR2.10 @e01f2ca5 no review line ships the experiments file or sets GEMINI_EXP
+    says("external-floor:FR2.10", "a review line", "GEMINI_EXP", "not set") ;;
+    *** @stmt FR2.11 @a4c29425 prompts read diffs with --no-ext-diff, pass repo, and seek no issue file not given
+    says("external-floor:FR2.11", "a review agent", "reads diffs with", "--no-ext-diff") ;;
+    *** @stmt FR2.13 @67a4e4b5 every agent that lints gets 500m CPU, 2Gi to 8Gi of memory and 6Gi of disk
+    says("external-floor:FR2.13", "a review agent", "pod", "500m, 2Gi-8Gi, 6Gi disk") ;;
+    *** @stmt FR2.15 @7cf60808 an agent is declared once in its .md; a pipeline file carries no agent block
+    says("external-floor:FR2.15", "a pipeline file", "holds the prompt", "no") ;;
+    says("external-floor:FR2.15", "a station naming an agent with no .md", "load", "fails") ;;
+    *** @stmt FR2.16 @5ff68f2c each agent's model: the current choice after the amendments
+    says("external-floor:FR2.16", "agent code-review", "model", "gemini-4-argon") ;;
+    says("external-floor:FR2.16", "agent code-review-recheck", "model", "gemini-4-argon") ;;
+    says("external-floor:FR2.16", "agent code-review-refine", "model", "claude-sonnet-4-6") ;;
+    says("external-floor:FR2.16", "agent loop-tdd-round", "model", "claude-sonnet-5-5") ;;
+    says("external-floor:FR2.16", "agent fix-ci", "model", "gemini-4-carbon") ;;
+    says("external-floor:FR2.16", "agent loop-sync", "model", "gemini-4-carbon") ;;
+    says("external-floor:FR2.16", "agent definition of done", "model", "gemini-4-hydrogen") ;;
+    *** @stmt FR2.16a @aaf4b19e which agents run on Claude, and the review on Gemini since 2026-12-09
+    says("external-floor:FR2.16a", "agent loop-tdd-round", "model", "claude-sonnet-5-5") ;;
+    says("external-floor:FR2.16a", "agent loop-test-review", "model", "claude-opus-5-5") ;;
+    says("external-floor:FR2.16a", "agent review-story", "model", "gemini-4-argon") ;;
+    says("external-floor:FR2.16a", "agent review-implementation", "model", "gemini-4-argon") ;;
+    says("external-floor:FR2.16a", "agent review-issue", "model", "gemini-4-argon") ;;
+    says("external-floor:FR2.16a", "agent code-review", "model", "gemini-4-argon") ;;
+    says("external-floor:FR2.16a", "agent review-docs", "model", "gemini-4-hydrogen") ;;
+    says("external-floor:FR2.16a", "agent code-review-refine", "model", "gemini-4-hydrogen") ;;
+    says("external-floor:FR2.16a", "agent code-review-refine", "model family", "Gemini") ;;
+    *** @stmt FR2.17 @de9c8dc2 every Gemini price block prices cache reads at a tenth of the input price
+    says("external-floor:FR2.17", "a Gemini price block", "cache read price", "a tenth of input") ;;
+    *** @stmt FR2.18 @c596ab3a every loop and review agent has a turn cap, which today binds tdd-round and the reply
+    says("external-floor:FR2.18", "agent loop-tdd-round", "max turns", "300") ;;
+    says("external-floor:FR2.18", "agent code-review", "max turns", "150") ;;
+    says("external-floor:FR2.18", "agent code-review-recheck", "max turns", "60") ;;
+    says("external-floor:FR2.18", "agent code-review-refine", "max turns", "100") ;;
+    says("external-floor:FR2.18", "agent code-review-refine", "model family", "Claude") .
+  eq agentsSaid(SOUP) = nothingSaid [owise] .
+endm

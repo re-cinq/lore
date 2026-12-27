@@ -1,0 +1,7 @@
+*** The lore-query-trace MCP tool: the whole spec, made of one part per section.
+*** @spec query-trace-tool spec.md
+mod QUERY-TRACE-TOOL is
+  including QUERY-TRACE-TOOL-COVERING .
+  including QUERY-TRACE-TOOL-CALLERS .
+  including QUERY-TRACE-TOOL-RETIRED .
+endm

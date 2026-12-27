@@ -1,0 +1,7 @@
+*** The migrations hook builds the baseline schema of a fresh database, and resumes a build that stopped.
+*** @spec schema-baseline-install spec.md
+mod SCHEMA-BASELINE-INSTALL is
+  including SCHEMA-BASELINE-INSTALL-BASELINE .
+  including SCHEMA-BASELINE-INSTALL-HOOK .
+  including SCHEMA-BASELINE-INSTALL-PROOF .
+endm

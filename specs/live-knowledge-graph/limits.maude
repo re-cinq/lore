@@ -1,0 +1,30 @@
+*** How fast the graph has to be and how large it may grow.
+*** @spec live-knowledge-graph spec.md#NFR-1,NFR-2
+mod LIVE-KNOWLEDGE-GRAPH-LIMITS is
+  including LIVE-KNOWLEDGE-GRAPH-EXTRACTION .
+
+  vars NAME OTHER : Name .
+  vars KIND : EntityType .
+  vars STAMP LATER : Stamp .
+  vars SOUP : Soup .
+
+  *** @stmt P1 @8264a71a extraction adds no latency to an episode write: it runs after the response
+  *** @stmt P2 @1fad6f72 graph queries return in under 200ms
+  *** @stmt P3 @03a446b1 graph augmentation adds under 100ms to search
+  *** @stmt S1 @8b6d7faf up to 100,000 entities and 500,000 edges per repo
+  op limitsSaid : Soup -> Sayings .
+  eq limitsSaid(SOUP) =
+    answers("live-knowledge-graph:P1", "lore_write_episode", "waits for extraction", "no") ;;
+    answers("live-knowledge-graph:P1", "lore_write_episode", "latency added by extraction", "none") ;;
+    answers("live-knowledge-graph:P2", "lore_query_graph", "latency", "under 200ms") ;;
+    answers("live-knowledge-graph:P3", "lore_search_memory graph_augment=true", "latency added", "under 100ms") ;;
+    answers("live-knowledge-graph:S1", "table memory.entities", "supported rows per repo", "100000") ;;
+    answers("live-knowledge-graph:S1", "table memory.edges", "supported rows per repo", "500000") .
+
+  *** @stmt S2 @e7ecd601 entity deduplication prevents unbounded growth
+  ceq holds("live-knowledge-graph:S2", entity(NAME, KIND, STAMP) entity(OTHER, KIND, LATER) SOUP) = false
+    if normalized(NAME) == normalized(OTHER) .
+  eq holds("live-knowledge-graph:S2", SOUP) = true [owise] .
+
+  eq claim("live-knowledge-graph:S2") = "a name seen again, however spelled, adds no entity row." .
+endm

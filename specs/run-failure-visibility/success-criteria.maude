@@ -1,0 +1,45 @@
+*** The success criteria, and what the page says in each state.
+*** @spec run-failure-visibility spec.md#Success+Criteria
+mod RUN-FAILURE-VISIBILITY-SUCCESS-CRITERIA is
+  including RUN-FAILURE-VISIBILITY-REFUSAL .
+
+  vars STATUS : Status .
+  vars OUTCOME : Outcome .
+  vars REASON : Reason .
+  vars ACTION : Action .
+  vars RESULT : Result .
+  vars SOUP : Soup .
+
+  *** @stmt S1 @712a5671 a failed line shows the reason and a Retry, and does not offer "Create the spec PR"
+  op criterionSaid : Soup -> Sayings .
+  eq criterionSaid(run(failed, OUTCOME, REASON) SOUP) =
+    shows("run-failure-visibility:S1", "failure-reason", "label", reasonText(REASON)) ;;
+    shows("run-failure-visibility:S1", "retry", "within", "failure-block") ;;
+    hides("run-failure-visibility:S1", "create-spec-pr") .
+  eq criterionSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt S2 @339b2c21 a refused action leaves the author on the page with the refusal, and no 5xx
+  eq holds("run-failure-visibility:S2", ended(ACTION, refusal, RESULT) SOUP) =
+    isShown(RESULT) and RESULT =/= routeError .
+  eq holds("run-failure-visibility:S2", SOUP) = true [owise] .
+
+  *** @stmt S3 @6e2cb468 a line mid-flight, parked, awaiting merge or finished renders as today
+  eq holds("run-failure-visibility:S3", run(STATUS, OUTCOME, REASON) SOUP) =
+    STATUS == failed or has(failedRow, SOUP)
+    or shownPhase(run(STATUS, OUTCOME, REASON) SOUP) == todayPhase(STATUS) .
+  eq holds("run-failure-visibility:S3", SOUP) = true [owise] .
+  op offerSaid : Soup -> Sayings .
+  ceq offerSaid(SOUP) =
+    shows("run-failure-visibility:S3", "create-spec-pr", "label", "Create the spec PR") ;;
+    (if clicked(SOUP) then nothingSaid
+     else shows("run-failure-visibility:S3", "create-spec-pr", "action", "author-creates-spec-file") fi)
+    if shownPhase(SOUP) == waiting .
+  eq offerSaid(SOUP) = nothingSaid [owise] .
+
+  op pageSaid : Soup -> Sayings .
+  eq pageSaid(SOUP) =
+    failureSaid(SOUP) ;; criterionSaid(SOUP) ;; offerSaid(SOUP) ;; errorSaid(SOUP) .
+
+  eq claim("run-failure-visibility:S2") = "a refusal leaves the author on the page, with no 5xx." .
+  eq claim("run-failure-visibility:S3") = "lines that did not fail render as today." .
+endm

@@ -1,0 +1,109 @@
+*** The facts of the extension, and what it builds from a spec's inline links and from covering tests.
+*** @spec vscode-extension spec.md#Functional+Requirements
+mod VSCODE-EXTENSION-INDEXING is
+  including SOUP .
+  including PROMISE .
+  sorts File Stmt About Target Targets Range Place Layer Entry .
+  subsort Target < Targets .
+  ops specFile codeFile testFile : -> File [ctor] .
+  ops stmtOne stmtTwo : -> Stmt [ctor] .
+  op about : Stmt Nat -> About [ctor] .
+  op noStmt : -> About [ctor] .
+  ops codeAt testAt : File Nat -> Target [ctor] .
+  op noTarget : -> Targets [ctor] .
+  op _&_ : Targets Targets -> Targets [ctor assoc comm id: noTarget] .
+  op lines : Nat Nat -> Range [ctor] .
+  op inFile : File Range -> Place [ctor] .
+  ops implemented covered : -> Layer [ctor] .
+  ops humanLinked verified : -> Qid .
+  eq humanLinked = 'human-linked .
+  eq verified = 'execution-verified .
+  op entry : Layer Qid Place About Targets -> Entry [ctor] .
+  op inline : Stmt Nat Target -> Fact [ctor] .
+  op ran : Target Place About -> Fact [ctor] .
+  ops extension indexed : -> Fact [ctor] .
+  ops local coverage merged : Entry -> Fact [ctor] .
+  op lens : Nat Targets Targets -> Fact [ctor] .
+
+  vars FILE : File .
+  vars STMT : Stmt .
+  vars LINE FROM : Nat .
+  vars TARGET OTHER : Target .
+  vars RELATED TESTS CODE : Targets .
+  vars RANGE : Range .
+  vars ABOUT : About .
+  vars KIND : Qid .
+  vars ENTRY : Entry .
+  vars SOUP REST : Soup .
+
+  eq local(ENTRY) local(ENTRY) = local(ENTRY) .
+  eq coverage(ENTRY) coverage(ENTRY) = coverage(ENTRY) .
+  eq merged(ENTRY) merged(ENTRY) = merged(ENTRY) .
+  eq lens(LINE, TESTS, CODE) lens(LINE, TESTS, CODE) = lens(LINE, TESTS, CODE) .
+
+  op place : Target -> Place .
+  eq place(codeAt(FILE, LINE)) = inFile(FILE, lines(LINE, LINE)) .
+  eq place(testAt(FILE, LINE)) = inFile(FILE, lines(LINE, LINE)) .
+  op siblings : Stmt Target Soup -> Targets .
+  eq siblings(STMT, TARGET, inline(STMT, LINE, OTHER) REST) =
+    (if OTHER == TARGET then noTarget else OTHER fi) & siblings(STMT, TARGET, REST) .
+  eq siblings(STMT, TARGET, SOUP) = noTarget [owise] .
+  ops testsOn codeOn : Nat Soup -> Targets .
+  eq testsOn(LINE, inline(STMT, LINE, testAt(FILE, FROM)) REST) = testAt(FILE, FROM) & testsOn(LINE, REST) .
+  eq testsOn(LINE, SOUP) = noTarget [owise] .
+  eq codeOn(LINE, inline(STMT, LINE, codeAt(FILE, FROM)) REST) = codeAt(FILE, FROM) & codeOn(LINE, REST) .
+  eq codeOn(LINE, SOUP) = noTarget [owise] .
+
+  *** @stmt E1 @9862a24a a link gives a human-linked entry at its target's line, with the sibling links as related
+  *** @stmt E5 @536bca07 one lens per spec line with inline links, split into tests and code
+  op localOf : Soup Soup -> Soup .
+  eq localOf(inline(STMT, LINE, TARGET) REST, SOUP) = lens(LINE, testsOn(LINE, SOUP), codeOn(LINE, SOUP))
+    local(entry(implemented, humanLinked, place(TARGET), about(STMT, LINE), siblings(STMT, TARGET, SOUP)))
+    localOf(REST, SOUP) .
+  eq localOf(REST, SOUP) = none [owise] .
+  op linkedEntry : Entry Soup -> Bool .
+  eq linkedEntry(entry(implemented, KIND, inFile(FILE, lines(FROM, FROM)), about(STMT, LINE), RELATED),
+    inline(STMT, LINE, codeAt(FILE, FROM)) REST) =
+    KIND == humanLinked and RELATED == siblings(STMT, codeAt(FILE, FROM), REST) .
+  eq linkedEntry(entry(implemented, KIND, inFile(FILE, lines(FROM, FROM)), about(STMT, LINE), RELATED),
+    inline(STMT, LINE, testAt(FILE, FROM)) REST) =
+    KIND == humanLinked and RELATED == siblings(STMT, testAt(FILE, FROM), REST) .
+  eq linkedEntry(ENTRY, SOUP) = false [owise] .
+  ceq holds("vscode-extension:E1", local(ENTRY) SOUP) = false if not linkedEntry(ENTRY, SOUP) .
+  eq holds("vscode-extension:E1", SOUP) = true [owise] .
+  ceq holds("vscode-extension:E5", lens(LINE, TESTS, CODE) SOUP) = false
+    if TESTS =/= testsOn(LINE, SOUP) or CODE =/= codeOn(LINE, SOUP) or TESTS & CODE == noTarget .
+  ceq holds("vscode-extension:E5", lens(LINE, TESTS, CODE) lens(LINE, RELATED, OTHER:Targets) SOUP) = false
+    if TESTS =/= RELATED or CODE =/= OTHER:Targets .
+  eq holds("vscode-extension:E5", SOUP) = true [owise] .
+  eq scenario("vscode-extension:E5") = localOf(none, none) == none
+    and localOf(inline(stmtTwo, 7, testAt(testFile, 30)), inline(stmtTwo, 7, testAt(testFile, 30)))
+      == lens(7, testAt(testFile, 30), noTarget)
+         local(entry(implemented, humanLinked, inFile(testFile, lines(30, 30)), about(stmtTwo, 7), noTarget)) .
+
+  *** @stmt E2 @176ac267 a covered entry per range a test ran, with its statement and test; none without a statement
+  op coverageOf : File Soup -> Soup .
+  eq coverageOf(FILE, ran(TARGET, inFile(FILE, RANGE), about(STMT, LINE)) REST) =
+    coverage(entry(covered, verified, inFile(FILE, RANGE), about(STMT, LINE), TARGET)) coverageOf(FILE, REST) .
+  eq coverageOf(FILE, SOUP) = none [owise] .
+  op ranEntry : Entry Soup -> Bool .
+  eq ranEntry(entry(covered, KIND, inFile(FILE, RANGE), about(STMT, LINE), TARGET),
+    ran(TARGET, inFile(FILE, RANGE), about(STMT, LINE)) REST) = KIND == verified .
+  eq ranEntry(ENTRY, SOUP) = false [owise] .
+  ceq holds("vscode-extension:E2", coverage(ENTRY) SOUP) = false if not ranEntry(ENTRY, SOUP) .
+  eq holds("vscode-extension:E2", SOUP) = true [owise] .
+  eq scenario("vscode-extension:E2") =
+    coverageOf(codeFile, ran(testAt(testFile, 20), inFile(codeFile, lines(50, 51)), noStmt)) == none .
+
+  eq say(extension) = "The extension is active in the workspace." .
+  eq say(indexed) = "An index is in place." .
+  eq say(inline(STMT, LINE, TARGET)) = "" .
+  eq say(ran(TARGET, inFile(FILE, RANGE), ABOUT)) = "" .
+  eq say(local(ENTRY)) = "" .
+  eq say(coverage(ENTRY)) = "A coverage entry is read." .
+  eq say(merged(ENTRY)) = "" .
+  eq say(lens(LINE, TESTS, CODE)) = "" .
+  eq claim("vscode-extension:E1") = "a local entry is a linked target's line, with its sibling links." .
+  eq claim("vscode-extension:E2") = "a covered entry is a range a test ran for a statement it validates." .
+  eq claim("vscode-extension:E5") = "a spec line with inline links has one lens, split into tests and code." .
+endm

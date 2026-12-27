@@ -1,0 +1,16 @@
+*** The external floor runs the code-review lines: one module over the parts converted so far.
+*** @spec external-floor spec.md
+mod EXTERNAL-FLOOR is
+  including EXTERNAL-FLOOR-REACHING .
+  including EXTERNAL-FLOOR-REVIEW-RUN-WORDS .
+  including EXTERNAL-FLOOR-REPLY .
+  including EXTERNAL-FLOOR-RECHECK .
+  including EXTERNAL-FLOOR-EVIDENCE .
+  including EXTERNAL-FLOOR-AGENTS .
+  including EXTERNAL-FLOOR-STORY-REVIEW .
+  including EXTERNAL-FLOOR-PLAN-PASSES .
+  including EXTERNAL-FLOOR-PLAN-VERB-WORDS .
+  including EXTERNAL-FLOOR-COVERAGE .
+  including EXTERNAL-FLOOR-TICKETS .
+  including EXTERNAL-FLOOR-GROUNDING .
+endm

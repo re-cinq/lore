@@ -1,0 +1,29 @@
+*** The retired failures_touching question, and what is out of scope.
+*** @spec query-trace-tool spec.md#Out+of+Scope,Background
+mod QUERY-TRACE-TOOL-RETIRED is
+  including QUERY-TRACE-TOOL-CRITERIA .
+
+  op failures : -> Question [ctor] .
+  op historyGone : -> Item [ctor] .
+
+  *** @skip @41688619 says what is not built; the test-rooted direction has no behaviour to walk
+  *** @skip @974aa5e6 says what is not built; determinism and the absence of an LLM are outside the model
+  vars CIRC : Circumstance .
+  vars ITEMS : Items .
+  vars ROUTE : Route .
+  vars SOUP : Soup .
+
+  *** the design recorded below the call's answer is retired history and is not modelled
+  *** @stmt F1 @6847ff38 told the history is gone, nothing is read, and the schema does not name it
+  op retiredSaid : Soup -> Sayings .
+  eq retiredSaid(SOUP) = answers("query-trace-tool:F1", "registration", "failures-touching-parameter", "none") .
+  ceq answer(failures, CIRC, SOUP) = replied(historyGone) if serves(CIRC) .
+  eq holds("query-trace-tool:F1", call(failures, CIRC) readFrom(ROUTE) SOUP) = false .
+  ceq holds("query-trace-tool:F1", call(failures, CIRC) replied(ITEMS) SOUP) = ITEMS == historyGone
+    if serves(CIRC) .
+  eq holds("query-trace-tool:F1", SOUP) = true [owise] .
+
+  eq called(failures) = "the failures touching a file, as an old prompt does" .
+  eq told(historyGone ITEMS) = " the failure history is gone, continue from CI output;" + told(ITEMS) .
+  eq claim("query-trace-tool:F1") = "a failures_touching call is told the history is gone, and reads nothing." .
+endm

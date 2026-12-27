@@ -1,0 +1,35 @@
+*** The limitations and open questions.
+*** @spec project-test-interface spec.md#Limitations
+mod PROJECT-TEST-INTERFACE-LIMITATIONS is
+  including PROJECT-TEST-INTERFACE-DATA-MODEL .
+
+  vars TEST : Test .
+  vars STATEMENT : Statement .
+  vars REASON : Reason .
+  vars EVIDENCE : Evidence .
+  vars SOUP : Soup .
+
+  *** @stmt L2 @de393290 a flaky red is kept from raising a false violation by the flaky guard
+  ceq holds("project-test-interface:L2", violated(STATEMENT, REASON) validatedBy(STATEMENT, TEST, EVIDENCE) SOUP) =
+    false if outcome(TEST) == flakyRed .
+  eq holds("project-test-interface:L2", SOUP) = true [owise] .
+
+  *** @stmt L5 @1cf16ff6 execution is local, CI or the runner pod only
+  eq holds("project-test-interface:L5", ran(sharedService) SOUP) = false .
+  eq holds("project-test-interface:L5", SOUP) = true [owise] .
+
+  *** @stmt L1 @65a36af7 LCOV TN gives per-test results; a Go coverprofile is a per-file aggregate with none
+  *** @stmt L3 @376d1e65 coverage paths are made repo-relative by the manifest and the CI template
+  *** @stmt L4 @cb019c95 CI posts with a write-scope token; signing and rate limiting come later
+  *** @stmt L6 @07ee09fe the list result is cached per commit and relisted only when the test set changes
+  op limitationsSaid : -> Sayings .
+  eq limitationsSaid =
+    answers("project-test-interface:L1", "Go -coverprofile", "per-test passed", "none") ;;
+    answers("project-test-interface:L1", "LCOV TN:", "per-test passed", "given") ;;
+    answers("project-test-interface:L3", "coverage paths", "relative to", "the repository") ;;
+    answers("project-test-interface:L4", "POST /api/webhook/ci-tests", "token scope", "write") ;;
+    answers("project-test-interface:L6", "tests.list", "result cached per", "commit") .
+
+  eq claim("project-test-interface:L2") = "a flaky failure does not mark a statement violated." .
+  eq claim("project-test-interface:L5") = "project code never runs on a shared service." .
+endm

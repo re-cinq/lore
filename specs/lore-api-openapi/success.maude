@@ -1,0 +1,44 @@
+*** The success criteria.
+*** @spec lore-api-openapi spec.md#Success+Criteria
+mod LORE-API-OPENAPI-SUCCESS is
+  including LORE-API-OPENAPI-SCOPE .
+
+  vars ROUTE : Route .
+  vars VERB : Verb .
+  vars SOUP : Soup .
+  vars SECURITY BODY : String .
+
+  *** @skip @03a79666 an external linter's verdict is outside what the model walks
+
+  *** @stmt SC2 @457b5901 each api route once; the tokens wildcard expands to its verbs; optional is required
+  ceq holds("lore-api-openapi:SC2", documentBuilt route(tokensRoute) SOUP) = false
+    if not (hasVerb(tokensRoute, get, SOUP) and hasVerb(tokensRoute, post, SOUP)) .
+  eq holds("lore-api-openapi:SC2", SOUP) = true [owise] .
+  op hasVerb : Route Verb Soup -> Bool .
+  eq hasVerb(ROUTE, VERB, operation(ROUTE, VERB, SECURITY, BODY) SOUP) = true .
+  eq hasVerb(ROUTE, VERB, SOUP) = false [owise] .
+  op successSaid : -> Sayings .
+  eq successSaid = says("lore-api-openapi:SC2", "optional path parameter", "required", "true") ;;
+    says("lore-api-openapi:SC5", "document", "security scheme", "bearerAuth") .
+
+  *** @skip @ae200280 the inside of a converted JSON schema is outside what the model walks
+
+  *** @stmt SC4 @7b327b0a a body-bearing route with neither schema nor allowlist entry fails the test
+  ceq holds("lore-api-openapi:SC4", guardRan route(ROUTE) SOUP) = false
+    if declaredVerb(ROUTE) =/= get /\ contractOf(ROUTE, guardRan SOUP) == noContract
+      /\ not has(guardFailed(ROUTE), SOUP) .
+  eq holds("lore-api-openapi:SC4", SOUP) = true [owise] .
+
+  *** @stmt SC5 @a754f35a scope and bucket shown, bearerAuth the sole scheme, webhooks unsecured
+  ceq holds("lore-api-openapi:SC5", operation(webhookRoute, VERB, SECURITY, BODY) SOUP) = false
+    if SECURITY =/= "[]" .
+  ceq holds("lore-api-openapi:SC5", operation(ROUTE, VERB, SECURITY, BODY) SOUP) = false
+    if not hasExtension(ROUTE, SOUP) .
+  eq holds("lore-api-openapi:SC5", SOUP) = true [owise] .
+
+  *** @skip @dcf2f0ed typecheck, build, test suite and commit shape are outside what the model walks
+
+  eq claim("lore-api-openapi:SC2") = "the tokens wildcard expands to GET and POST." .
+  eq claim("lore-api-openapi:SC4") = "a body-bearing route with no schema and no allowlist entry fails." .
+  eq claim("lore-api-openapi:SC5") = "scope and bucket are shown and webhooks are unsecured." .
+endm

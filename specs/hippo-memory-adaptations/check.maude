@@ -1,0 +1,56 @@
+*** What the check of the hippo-memory spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load retrieval.maude
+load metadata.maude
+load confidence.maude
+load strengthening.maude
+load conflicts.maude
+load transfer.maude
+load outcome.maude
+load tiers.maude
+load surfacing.maude
+load scoring.maude
+load feedback.maude
+load importance.maude
+load performance.maude
+load migration.maude
+load compatibility.maude
+load scope.maude
+load dependencies.maude
+load success.maude
+load spec.maude
+
+mod HIPPO-MEMORY-ADAPTATIONS-CHECK is
+  including HIPPO-MEMORY-ADAPTATIONS .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "hippo-memory-adaptations" .
+  eq horizon = 2 .
+
+  *** a verified fact one day short of the cap, and a memory
+  eq start("retrieval") = now(0) searches(0)
+    row(deployFact, meta(0, never, 364, verified)) made(deployFact, 0) vouched(deployFact)
+    row(rankingNote, meta(0, never, 60, noTier)) made(rankingNote, 0) .
+  *** rows still to be written, from an episode, from a memory, and a memory itself
+  eq start("new rows") = now(0) searches(0)
+    unwritten(episodeFact) unwritten(memoryFact) unwritten(freshNote) .
+  eq start("contradiction") = now(0) searches(0)
+    row(deployFact, meta(0, never, 30, observed)) made(deployFact, 0)
+    incoming(newerFact, deployFact, 92) foreign(gotchaTip) foreign(urlSetting) .
+  eq start("task") = now(0) searches(0) taskWanted
+    row(deployFact, meta(0, never, 30, observed)) made(deployFact, 0)
+    row(rankingNote, meta(0, never, 60, noTier)) made(rankingNote, 0) .
+
+  *** rows from before the schema change
+  eq start("existing data") = now(0) searches(0) legacy(deployFact, 0) legacy(rankingNote, 0) .
+  *** a task whose rows sit next to the cap and the floor of the half-life
+  eq start("task at the limits") = now(0) searches(2) taskWanted
+    row(deployFact, meta(0, never, 364, observed)) made(deployFact, 0)
+    row(rankingNote, meta(0, never, 8, noTier)) made(rankingNote, 0) .
+
+  eq said(SOUP) = confidenceSaid(SOUP) ;; conflictSaid(SOUP) ;; transferSaid(SOUP) ;;
+    tiersSaid(SOUP) ;; surfacingSaid(SOUP) ;; scoringSaid(SOUP) ;; compatibilitySaid ;;
+    successSaid(SOUP) .
+endm

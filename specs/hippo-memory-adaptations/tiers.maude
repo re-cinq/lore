@@ -1,0 +1,57 @@
+*** FR-3: the confidence column, its defaults, the stale transition and the revival.
+*** @spec hippo-memory-adaptations spec.md#FR-3
+mod HIPPO-MEMORY-ADAPTATIONS-TIERS is
+  including HIPPO-MEMORY-ADAPTATIONS-CONFIDENCE .
+
+  *** the column default, and bookkeeping: a fact that was verified where the search started
+  op columnTier : RowKind -> Tier .
+  op vouched : Item -> Fact [ctor] .
+
+  vars ITEM : Item .
+  vars COUNT HALF : Nat .
+  vars LAST : Stamp .
+  vars META : Meta .
+  vars SOUP : Soup .
+
+  *** @stmt H1 @fadbb2a0 the confidence column defaults to observed and takes only the four tiers
+  eq columnTier(factRow) = observed .
+  eq columnTier(memoryRow) = noTier .
+  eq holds("hippo-memory-adaptations:H1", SOUP) = holds("hippo-memory-adaptations:B4", SOUP) .
+
+  *** @stmt H2 @3a008000 a fact extracted from an episode starts observed
+  eq holds("hippo-memory-adaptations:H2", born(episodeFact, META) SOUP) =
+    holds("hippo-memory-adaptations:B5", born(episodeFact, META)) .
+  eq holds("hippo-memory-adaptations:H2", SOUP) = true [owise] .
+
+  *** @stmt H3 @1fbf571c a fact extracted from a memory starts inferred
+  eq holds("hippo-memory-adaptations:H3", born(memoryFact, META) SOUP) =
+    holds("hippo-memory-adaptations:B5", born(memoryFact, META)) .
+  eq holds("hippo-memory-adaptations:H3", SOUP) = true [owise] .
+
+  *** @stmt H4 @ee016bf5 the decay job leaves a verified fact untouched
+  *** the 30 days themselves are B6's; the example shows the count from creation and from retrieval
+  eq holds("hippo-memory-adaptations:H4", vouched(ITEM) row(ITEM, meta(COUNT, LAST, HALF, stale)) SOUP) = false .
+  eq holds("hippo-memory-adaptations:H4", SOUP) = true [owise] .
+  eq scenario("hippo-memory-adaptations:H4") =
+    overdue(meta(0, never, 30, observed), 0, 1) and not overdue(meta(1, atStep(1), 32, observed), 0, 1) .
+
+  *** @stmt H5 @93bba779 a stale fact that is retrieved becomes observed
+  eq holds("hippo-memory-adaptations:H5", SOUP) = holds("hippo-memory-adaptations:B7", SOUP) .
+
+  *** @stmt H6 @c5f90bad search results and assembled context include the tier
+  op tiersSaid : Soup -> Sayings .
+  ceq tiersSaid(row(ITEM, meta(COUNT, LAST, HALF, TIER:Tier)) SOUP) =
+    answers("hippo-memory-adaptations:H6", "lore_search_memory", "confidence of " + called(ITEM), label(TIER:Tier)) ;;
+    answers("hippo-memory-adaptations:H6", "lore_assemble_context", "confidence of " + called(ITEM),
+      label(TIER:Tier)) ;;
+    tiersSaid(SOUP)
+    if TIER:Tier =/= noTier .
+  eq tiersSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(vouched(ITEM)) = "" .
+  eq claim("hippo-memory-adaptations:H1") = "the confidence column takes only its four values." .
+  eq claim("hippo-memory-adaptations:H2") = "an episode's fact starts observed." .
+  eq claim("hippo-memory-adaptations:H3") = "a memory's fact starts inferred." .
+  eq claim("hippo-memory-adaptations:H4") = "a verified fact is never made stale." .
+  eq claim("hippo-memory-adaptations:H5") = "retrieval revives a stale fact to observed." .
+endm

@@ -1,0 +1,142 @@
+*** The numbered requirements FR1 to FR11.
+*** @spec lore-api-openapi spec.md#Functional+Requirements
+mod LORE-API-OPENAPI-REQUIREMENTS is
+  including LORE-API-OPENAPI-DRIFT .
+
+  sorts Text Artifact Status .
+  ops upperSql lowerSql uiProse : -> Text [ctor] .
+  ops openapiFile schemaFile : -> Artifact [ctor] .
+  ops inStep stale untracked : -> Status [ctor] .
+
+  op queryParam : Route String String -> Fact [ctor] .
+  op tagged : Route String -> Fact [ctor] .
+  op tagDeclared : String -> Fact [ctor] .
+  op webText : Text -> Fact [ctor] .
+  op reported : Text -> Fact [ctor] .
+  op lintRan : -> Fact [ctor] .
+  op artifact : Artifact Status -> Fact [ctor] .
+  op driftRed : Artifact -> Fact [ctor] .
+  op driftChecked : -> Fact [ctor] .
+  op typesGenerated : -> Fact [ctor] .
+
+  vars ROUTE : Route .
+  vars VERB : Verb .
+  vars TEXT : Text .
+  vars FILE : Artifact .
+  vars STATUS : Status .
+  vars SOUP : Soup .
+  vars SECURITY BODY NAME FIELD NEED : String .
+
+  eq tagDeclared(NAME) tagDeclared(NAME) = tagDeclared(NAME) .
+  eq tagged(ROUTE, NAME) tagged(ROUTE, NAME) = tagged(ROUTE, NAME) .
+  eq queryParam(ROUTE, FIELD, NEED) queryParam(ROUTE, FIELD, NEED) = queryParam(ROUTE, FIELD, NEED) .
+
+  op categoryOf : Route -> String .
+  eq categoryOf(featuresRoute) = "Features" .
+  eq categoryOf(memoryRoute) = "Memory" .
+  eq categoryOf(ROUTE) = "Platform" [owise] .
+  op queryOf : Route -> Soup .
+  eq queryOf(searchRoute) =
+    queryParam(searchRoute, "query", "required") queryParam(searchRoute, "limit", "optional") .
+  eq queryOf(ROUTE) = none [owise] .
+  eq annotated(ROUTE) = tagged(ROUTE, categoryOf(ROUTE)) tagDeclared(categoryOf(ROUTE)) queryOf(ROUTE) .
+
+  *** @stmt FR1 @1ce22b5a the raw schema is recovered from the validator, validation unchanged
+  ceq holds("lore-api-openapi:FR1", documentBuilt operation(ROUTE, post, SECURITY, BODY) SOUP) = false
+    if contractOf(ROUTE, SOUP) == zodBody /\ BODY =/= "converted" .
+  eq holds("lore-api-openapi:FR1", SOUP) = true [owise] .
+
+  *** @stmt FR2 @fd563083 one shared route list; no route definition changes
+  eq holds("lore-api-openapi:FR2", routesSplit SOUP) = false .
+  eq holds("lore-api-openapi:FR2", SOUP) = true [owise] .
+
+  *** @stmt FR3 @5911f269 a 3.1.0 document covering every api route; optionality sets required
+  *** @stmt FR4 @8e425c40 bearerAuth scheme; authed operations name it, HMAC webhooks name none
+  *** @stmt FR5 @3657f5c5 both doc requests gate on read scope: 401 without bearer, 403 without scope
+  *** @stmt FR6 @a767d54e schemas are converted with zod-to-json-schema, no new dependency
+  op requirementsSaid : -> Sayings .
+  eq requirementsSaid =
+    says("lore-api-openapi:FR3", "document", "openapi", "3.1.0") ;;
+    says("lore-api-openapi:FR3", "optional path parameter", "required", "false") ;;
+    says("lore-api-openapi:FR4", "document", "security scheme", "bearerAuth") ;;
+    says("lore-api-openapi:FR6", "request body schemas", "converter", "zod-to-json-schema") ;;
+    answers("lore-api-openapi:FR5", "GET /api/openapi.json", "required scope", "read") ;;
+    answers("lore-api-openapi:FR5", "GET /api/docs", "required scope", "read") ;;
+    answersTo("lore-api-openapi:FR5", "no bearer", "GET /api/openapi.json", "status", "401") ;;
+    answersTo("lore-api-openapi:FR5", "no read scope", "GET /api/openapi.json", "status", "403") ;;
+    answersTo("lore-api-openapi:FR5", "no bearer", "GET /api/docs", "status", "401") ;;
+    answersTo("lore-api-openapi:FR5", "no read scope", "GET /api/docs", "status", "403") ;;
+    says("lore-api-openapi:FR10", "web-ui planning pages", "read gap_result from", "Postgres") ;;
+    says("lore-api-openapi:FR11", "web-ui planning pages", "read gap_result from", "lore-api") .
+
+  *** @stmt FR3b @a7543dcd the fields of a zod query are listed as query parameters
+  ceq holds("lore-api-openapi:FR3b", operation(searchRoute, VERB, SECURITY, BODY) SOUP) = false
+    if not (has(queryParam(searchRoute, "query", "required"), SOUP)
+      and has(queryParam(searchRoute, "limit", "optional"), SOUP)) .
+  eq holds("lore-api-openapi:FR3b", SOUP) = true [owise] .
+
+  *** @stmt FR7 @44767aa2 operational paths are left out, and the leaving out is logged
+  ceq holds("lore-api-openapi:FR7", documentBuilt route(ROUTE) SOUP) = false
+    if not apiRoute(ROUTE) /\ (not has(logged(ROUTE), SOUP) or has(listedPath(pathOf(ROUTE)), SOUP)) .
+  eq holds("lore-api-openapi:FR7", SOUP) = true [owise] .
+
+  *** @stmt FR8 @282c9fd2 every operation has one declared category; only used categories declared
+  ceq holds("lore-api-openapi:FR8", operation(ROUTE, VERB, SECURITY, BODY) SOUP) = false
+    if not (has(tagged(ROUTE, categoryOf(ROUTE)), SOUP) and has(tagDeclared(categoryOf(ROUTE)), SOUP)) .
+  eq holds("lore-api-openapi:FR8", SOUP) = true [owise] .
+
+  *** @stmt FR9 @28310484 a declared success body replaces the generic 200, keeps scope; a clash is an error
+  ceq successOf(featuresRoute, SOUP) = "declared" if not withdrawn("lore-api-openapi:O1", SOUP) .
+  eq amendedBy("lore-api-openapi:O1") = "lore-api-openapi:FR9" .
+  eq holds("lore-api-openapi:FR9", success(featuresRoute, "generic 200") SOUP) = false .
+  eq holds("lore-api-openapi:FR9", documentBuilt nameReused SOUP) = false .
+  ceq holds("lore-api-openapi:FR9", operation(featuresRoute, VERB, SECURITY, BODY) SOUP) = false
+    if not hasExtension(featuresRoute, SOUP) .
+  eq holds("lore-api-openapi:FR9", SOUP) = true [owise] .
+  crl [component-name-reused] : { SOUP } => { nameReused SOUP }
+    if not has(nameReused, SOUP) /\ not has(documentBuilt, SOUP) .
+
+  *** @stmt FR10 @bf8332a5 the artifacts are committed; the drift check is red for stale or untracked
+  op redFor : Soup -> Soup .
+  eq redFor(artifact(FILE, stale) SOUP) = driftRed(FILE) redFor(SOUP) .
+  eq redFor(artifact(FILE, untracked) SOUP) = driftRed(FILE) redFor(SOUP) .
+  eq redFor(SOUP) = none [owise] .
+  crl [openapi-drift-runs] : { SOUP } => { driftChecked typesGenerated redFor(SOUP) SOUP }
+    if not has(driftChecked, SOUP) .
+  ceq holds("lore-api-openapi:FR10", driftChecked artifact(FILE, STATUS) SOUP) = false
+    if STATUS =/= inStep /\ not has(driftRed(FILE), SOUP) .
+  eq holds("lore-api-openapi:FR10", SOUP) = true [owise] .
+
+  *** @stmt FR11 @bf470aa6 the web UI reads the contract; the lint rule reports uppercase SQL only
+  eq amendedBy("lore-api-openapi:FR10") = "lore-api-openapi:FR11" .
+  op reportsOf : Soup -> Soup .
+  eq reportsOf(webText(upperSql) SOUP) = reported(upperSql) reportsOf(SOUP) .
+  eq reportsOf(SOUP) = none [owise] .
+  crl [lint-runs] : { SOUP } => { lintRan reportsOf(SOUP) SOUP } if not has(lintRan, SOUP) .
+  eq holds("lore-api-openapi:FR11", lintRan webText(upperSql) SOUP) = has(reported(upperSql), SOUP) .
+  eq holds("lore-api-openapi:FR11", reported(lowerSql) SOUP) = false .
+  eq holds("lore-api-openapi:FR11", reported(uiProse) SOUP) = false .
+  eq holds("lore-api-openapi:FR11", SOUP) = true [owise] .
+
+  eq say(queryParam(ROUTE, FIELD, NEED)) = "" .
+  eq say(tagged(ROUTE, NAME)) = "" .
+  eq say(tagDeclared(NAME)) = "" .
+  eq say(webText(TEXT)) = "" .
+  eq say(reported(TEXT)) = "The lint rule reports the SQL." .
+  eq say(lintRan) = "" .
+  eq say(artifact(FILE, STATUS)) = "" .
+  eq say(driftRed(FILE)) = "The drift check goes red." .
+  eq say(driftChecked) = "" .
+  eq say(typesGenerated) = "The web UI's client types are generated from the document." .
+  eq act('component-name-reused) = "A developer reuses a component name for another shape." .
+  eq act('openapi-drift-runs) = "The drift check regenerates the committed document and client types." .
+  eq act('lint-runs) = "The linter reads the web UI's strings." .
+  eq claim("lore-api-openapi:FR1") = "a zod route's body is the converted schema." .
+  eq claim("lore-api-openapi:FR2") = "no route definition changes." .
+  eq claim("lore-api-openapi:FR3b") = "a zod query is listed as query parameters." .
+  eq claim("lore-api-openapi:FR7") = "operational paths are left out and logged." .
+  eq claim("lore-api-openapi:FR8") = "every operation has a declared category." .
+  eq claim("lore-api-openapi:FR9") = "a declared success body replaces the 200, and a name clash builds nothing." .
+  eq claim("lore-api-openapi:FR10") = "a stale or untracked artifact turns the drift check red." .
+  eq claim("lore-api-openapi:FR11") = "only uppercase SQL is reported, and always." .
+endm

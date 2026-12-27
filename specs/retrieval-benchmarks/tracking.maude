@@ -1,0 +1,86 @@
+*** Server-side latency tracking: a retrieval tool is called and its timing lands in the audit log.
+*** @spec retrieval-benchmarks spec.md#FR-1,NFR-1
+mod RETRIEVAL-BENCHMARKS-TRACKING is
+  including SOUP .
+  protecting PHRASES .
+
+  sorts Tool Band Stage .
+  ops searchMemory queryGraph assembleContext getContext getAdrs : -> Tool [ctor] .
+  *** where a latency falls: at or under 200ms, over 200ms up to 500ms, over 500ms
+  ops upTo200 upTo500 over500 : -> Band [ctor] .
+  ops embedding vectorSearch keywordSearch rrfMerge sourceFetch budgeting totalTime : -> Stage [ctor] .
+
+  *** a retrieval tool the world offers, and one that has been called
+  op tool : Tool -> Fact [ctor] .
+  op invoked : Tool -> Fact [ctor] .
+  *** the latency_ms field of the call in memory.audit_log
+  op latency : Tool Band -> Fact [ctor] .
+  op timing : Tool Stage -> Fact [ctor] .
+
+  vars TOOL : Tool .
+  vars BAND : Band .
+  vars SOUP : Soup .
+
+  op toolName : Tool -> String .
+  eq toolName(searchMemory) = "lore_search_memory" .
+  eq toolName(queryGraph) = "lore_query_graph" .
+  eq toolName(assembleContext) = "lore_assemble_context" .
+  eq toolName(getContext) = "get_context" .
+  eq toolName(getAdrs) = "get_adrs" .
+
+  op bandName : Band -> String .
+  eq bandName(upTo200) = "at most 200ms" .
+  eq bandName(upTo500) = "over 200ms and at most 500ms" .
+  eq bandName(over500) = "over 500ms" .
+
+  *** @stmt T1 @b2db7ce7 the five retrieval tools are instrumented with timing
+  *** @stmt T2 @4f44fcbf latency is recorded per call in the audit log as latency_ms
+  op record : Tool Band Soup -> Soup .
+  eq record(TOOL, BAND, SOUP) = invoked(TOOL) latency(TOOL, BAND) breakdown(TOOL) SOUP [owise] .
+  crl [tool-answers-within-200] : { tool(TOOL) SOUP } => { record(TOOL, upTo200, tool(TOOL) SOUP) }
+    if not has(invoked(TOOL), SOUP) .
+  crl [tool-answers-within-500] : { tool(TOOL) SOUP } => { record(TOOL, upTo500, tool(TOOL) SOUP) }
+    if not has(invoked(TOOL), SOUP) .
+  crl [tool-answers-over-500] : { tool(TOOL) SOUP } => { record(TOOL, over500, tool(TOOL) SOUP) }
+    if not has(invoked(TOOL), SOUP) .
+
+  op timed : Soup -> Bool .
+  eq timed(invoked(TOOL) latency(TOOL, BAND) SOUP) = timed(SOUP) .
+  eq timed(invoked(TOOL) SOUP) = false [owise] .
+  eq timed(SOUP) = true [owise] .
+  eq holds("retrieval-benchmarks:T1", SOUP) = timed(SOUP) .
+  eq holds("retrieval-benchmarks:T2", SOUP) = timed(SOUP) .
+
+  op breakdown : Tool -> Soup .
+  *** @stmt T3 @b77e68f6 search latency is broken into embedding, vector search, keyword search and RRF merge
+  eq breakdown(searchMemory) = timing(searchMemory, embedding) timing(searchMemory, vectorSearch)
+    timing(searchMemory, keywordSearch) timing(searchMemory, rrfMerge) .
+  eq holds("retrieval-benchmarks:T3", invoked(searchMemory) SOUP) =
+    has(timing(searchMemory, embedding), SOUP) and has(timing(searchMemory, vectorSearch), SOUP)
+    and has(timing(searchMemory, keywordSearch), SOUP) and has(timing(searchMemory, rrfMerge), SOUP) .
+  eq holds("retrieval-benchmarks:T3", SOUP) = true [owise] .
+
+  *** @stmt T4 @b1442c17 context assembly is broken into per-source fetch, token budgeting and total
+  eq breakdown(assembleContext) = timing(assembleContext, sourceFetch) timing(assembleContext, budgeting)
+    timing(assembleContext, totalTime) .
+  eq holds("retrieval-benchmarks:T4", invoked(assembleContext) SOUP) =
+    has(timing(assembleContext, sourceFetch), SOUP) and has(timing(assembleContext, budgeting), SOUP)
+    and has(timing(assembleContext, totalTime), SOUP) .
+  eq holds("retrieval-benchmarks:T4", SOUP) = true [owise] .
+  eq breakdown(TOOL) = none [owise] .
+
+  *** @skip @edd8db51 how many milliseconds the instrumentation takes is not something the model walks
+  *** @skip @8134e120 the model does not walk database queries, so none can be counted
+
+  eq say(tool(TOOL)) = "" .
+  eq say(invoked(TOOL)) = toolName(TOOL) + " is called." .
+  eq say(latency(TOOL, BAND)) = "The audit log records a latency " + bandName(BAND) + " for " + toolName(TOOL) + "." .
+  eq say(timing(TOOL, STAGE:Stage)) = "" .
+  eq act('tool-answers-within-200) = "A retrieval tool answers within 200ms." .
+  eq act('tool-answers-within-500) = "A retrieval tool answers in over 200ms, within 500ms." .
+  eq act('tool-answers-over-500) = "A retrieval tool answers in over 500ms." .
+  eq claim("retrieval-benchmarks:T1") = "every call of a retrieval tool is timed." .
+  eq claim("retrieval-benchmarks:T2") = "every call has its latency_ms in the audit log." .
+  eq claim("retrieval-benchmarks:T3") = "a search call has its four sub-timings." .
+  eq claim("retrieval-benchmarks:T4") = "a context assembly call has its three timings." .
+endm

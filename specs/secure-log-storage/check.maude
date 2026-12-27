@@ -1,0 +1,20 @@
+*** What the check of the secure log storage spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load requirements.maude
+load components.maude
+load acceptance.maude
+load spec.maude
+
+mod SECURE-LOG-STORAGE-CHECK is
+  including SECURE-LOG-STORAGE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "secure-log-storage" .
+  eq start("logs") =
+    user(anna) user(ben) access(anna, repoOne) access(ben, repoTwo) targets(jobOne, repoOne) running(jobOne)
+    podLine(jobOne, plain) podLine(jobOne, envAssignment) podLine(jobOne, apiKey) podLine(jobOne, jwt)
+    podLine(jobOne, privateKey) podLine(jobOne, blob) podLine(jobOne, basicHeader) podLine(jobOne, custom) .
+  eq said(SOUP) = componentsSaid(SOUP) ;; acceptanceSaid(SOUP) .
+endm

@@ -1,0 +1,20 @@
+*** What the check of the spec-status-upkeep spec runs: the kernel, the parts, where a search starts.
+load ../../kernel/all.maude
+load ladder.maude
+load enforcement.maude
+load detector.maude
+load closing.maude
+load spec.maude
+
+mod SPEC-STATUS-UPKEEP-CHECK is
+  including SPEC-STATUS-UPKEEP .
+  including STORY .
+
+  eq checked = "spec-status-upkeep" .
+  *** one doc per start: docs do not act on each other
+  eq start("spec") =
+    doc(specFile, draft, stmt(3, requirement, unlinked) stmt(4, requirement, unlinked) stmt(5, prose, unlinked)) .
+  eq start("adr") = doc(adrFile, draft, stmt(3, requirement, unlinked)) .
+  eq start("bare") = doc(specFile, draft, stmt(3, prose, unlinked)) .
+  eq start("readme") = doc(otherFile, absent, stmt(3, requirement, unlinked)) .
+endm

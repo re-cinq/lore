@@ -1,0 +1,5 @@
+*** The feature page shows a planning line that failed, and shows a refusal from lore-api instead of crashing.
+*** @spec run-failure-visibility spec.md
+mod RUN-FAILURE-VISIBILITY is
+  including RUN-FAILURE-VISIBILITY-SUCCESS-CRITERIA .
+endm

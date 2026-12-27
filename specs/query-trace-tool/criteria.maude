@@ -1,0 +1,166 @@
+*** The acceptance criteria: what the tool answers about a spec's statements, and when it cannot.
+*** @spec query-trace-tool spec.md#Acceptance+Criteria
+mod QUERY-TRACE-TOOL-CRITERIA is
+  including QUERY-TRACE-TOOL-INTERFACE .
+
+  sorts Message .
+
+  ops noGraphData nothingToReport noMatch noRepoDetected howToPassRepo notConfigured : -> Message [ctor] .
+  ops scopeHint unreachableProse : -> Message [ctor] .
+  op message : Message -> Item [ctor] .
+  op coverage : -> Item [ctor] .
+  *** a statement's line in a listing, and a statement given in full with its grouped links
+  ops entry full : Nat -> Item [ctor] .
+  ops testLinks codeLinks adrLinks violatedFlag : Nat -> Item [ctor] .
+
+  vars QUE : Question .
+  vars CIRC : Circumstance .
+  vars WORD : Word .
+  vars ITEMS BEFORE AFTER : Items .
+  vars SOUP : Soup .
+  vars NUM OTHER : Nat .
+  vars FLAG : Flag .
+
+  op documentQuestion : Question -> Bool .
+  eq documentQuestion(summary) = true .
+  eq documentQuestion(ordinal(NUM)) = true .
+  eq documentQuestion(substring(WORD)) = true .
+  eq documentQuestion(QUE) = false [owise] .
+
+  op matches : Question Nat -> Bool .
+  eq matches(ordinal(NUM), OTHER) = NUM == OTHER .
+  eq matches(substring(shared), NUM) = NUM == 1 or NUM == 2 .
+  eq matches(substring(sharedInCapitals), NUM) = NUM == 1 or NUM == 2 .
+  eq matches(QUE, NUM) = false [owise] .
+
+  op entries : Flag Nat Soup -> Items .
+  eq entries(FLAG, NUM, SOUP) =
+    if NUM > 3 then noItem
+    else (if has(stmt(NUM, FLAG), SOUP) then entry(NUM) else noItem fi) entries(FLAG, NUM + 1, SOUP) fi .
+
+  op selected : Question Nat Soup -> Items .
+  eq selected(QUE, NUM, SOUP) =
+    if NUM > 3 then noItem
+    else (if matches(QUE, NUM) and exists(NUM, SOUP) then detail(NUM, SOUP) else noItem fi)
+      selected(QUE, NUM + 1, SOUP) fi .
+
+  op exists : Nat Soup -> Bool .
+  eq exists(NUM, stmt(NUM, FLAG) SOUP) = true .
+  eq exists(NUM, SOUP) = false [owise] .
+
+  op detail : Nat Soup -> Items .
+  eq detail(NUM, SOUP) = full(NUM) testLinks(NUM) codeLinks(NUM) adrLinks(NUM)
+    (if has(stmt(NUM, violated), SOUP) then violatedFlag(NUM) else noItem fi) .
+
+  op orElse : Items Message -> Items .
+  eq orElse(noItem, MESSAGE:Message) = message(MESSAGE:Message) .
+  eq orElse(ITEMS, MESSAGE:Message) = ITEMS [owise] .
+
+  op documentReply : Question Soup -> Items .
+  ceq documentReply(QUE, SOUP) = message(noGraphData) if emptyDocument(SOUP) .
+  ceq documentReply(summary, SOUP) =
+    coverage orElse(entries(violated, 1, SOUP) entries(untested, 1, SOUP), nothingToReport)
+    if not emptyDocument(SOUP) .
+  ceq documentReply(QUE, SOUP) = orElse(selected(QUE, 1, SOUP), noMatch)
+    if QUE =/= summary /\ not emptyDocument(SOUP) .
+
+  *** @stmt A1 @f68d1557 with no selector: coverage, then only violated and untested statements, in that order
+  ceq holds("query-trace-tool:A1", call(summary, CIRC) replied(ITEMS) SOUP) =
+    ITEMS == documentReply(summary, SOUP) if serves(CIRC) .
+  eq holds("query-trace-tool:A1", SOUP) = true [owise] .
+
+  *** @stmt A2 @bf04f442 an ordinal selector gives that statement in full, links grouped, flagged when violated
+  ceq holds("query-trace-tool:A2", call(ordinal(NUM), CIRC) replied(ITEMS) SOUP) =
+    ITEMS == detail(NUM, SOUP) if serves(CIRC) /\ exists(NUM, SOUP) .
+  eq holds("query-trace-tool:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @0077a0b9 a case-insensitive substring selector returns every matching statement
+  ceq holds("query-trace-tool:A3", call(substring(WORD), CIRC) replied(ITEMS) stmt(NUM, FLAG) SOUP) = false
+    if serves(CIRC) /\ matches(substring(WORD), NUM) /\ not lists(ITEMS, full(NUM)) .
+  eq holds("query-trace-tool:A3", SOUP) = true [owise] .
+
+  op lists : Items Item -> Bool .
+  eq lists(BEFORE ITEM:Item AFTER, ITEM:Item) = true .
+  eq lists(ITEMS, ITEM:Item) = false [owise] .
+
+  *** @stmt A4 @76b42d28 empty document, nothing to report and no match each get their own message
+  ceq holds("query-trace-tool:A4", call(QUE, CIRC) replied(ITEMS) SOUP) = ITEMS == message(noGraphData)
+    if serves(CIRC) /\ documentQuestion(QUE) /\ emptyDocument(SOUP) .
+  ceq holds("query-trace-tool:A4", call(summary, CIRC) replied(ITEMS) SOUP) = lists(ITEMS, message(nothingToReport))
+    if serves(CIRC) /\ not emptyDocument(SOUP) /\ entries(violated, 1, SOUP) entries(untested, 1, SOUP) == noItem .
+  ceq holds("query-trace-tool:A4", call(QUE, CIRC) replied(ITEMS) SOUP) = ITEMS == message(noMatch)
+    if serves(CIRC) /\ documentQuestion(QUE) /\ QUE =/= summary /\ not emptyDocument(SOUP)
+    /\ selected(QUE, 1, SOUP) == noItem .
+  eq holds("query-trace-tool:A4", SOUP) = true [owise] .
+
+  *** @stmt A5 @28432e89 the tool proxies a GET to the repo's trace/document route and formats the document
+  ceq answer(QUE, CIRC, SOUP) = readFrom(documentRoute) replied(documentReply(QUE, SOUP))
+    if serves(CIRC) /\ documentQuestion(QUE) .
+  ceq holds("query-trace-tool:A5", call(QUE, CIRC) replied(ITEMS) SOUP) = has(readFrom(documentRoute), SOUP)
+    if serves(CIRC) /\ documentQuestion(QUE) .
+  eq holds("query-trace-tool:A5", SOUP) = true [owise] .
+
+  *** @stmt A6 @4e695799 an omitted repo is detected, and it is reported clearly when none can be
+  eq answer(QUE, noRepoFound, SOUP) = replied(message(noRepoDetected)) .
+  eq holds("query-trace-tool:A6", call(QUE, noRepoFound) replied(ITEMS) SOUP) = ITEMS == message(noRepoDetected) .
+  eq holds("query-trace-tool:A6", SOUP) = true [owise] .
+
+  *** @stmt A7 @42c72395 in the agent gateway a call naming no repo is refused, saying how to pass one
+  eq answer(QUE, gatewayNoRepo, SOUP) = replied(message(howToPassRepo)) .
+  eq holds("query-trace-tool:A7", call(QUE, gatewayNoRepo) replied(ITEMS) SOUP) = ITEMS == message(howToPassRepo) .
+  eq holds("query-trace-tool:A7", SOUP) = true [owise] .
+
+  *** @stmt A8 @fe58bac1 with the API URL or token unset the tool answers not-configured text
+  eq answer(QUE, unconfigured, SOUP) = replied(message(notConfigured)) .
+  eq holds("query-trace-tool:A8", call(QUE, unconfigured) replied(ITEMS) SOUP) = ITEMS == message(notConfigured) .
+  eq holds("query-trace-tool:A8", SOUP) = true [owise] .
+
+  *** @stmt A9 @296a8e26 a 403 gives a read-scope hint; a non-403 unreachable error omits it
+  eq answer(QUE, forbidden, SOUP) = replied(message(unreachableProse) message(scopeHint)) .
+  eq answer(QUE, unreachable, SOUP) = replied(message(unreachableProse)) .
+  eq holds("query-trace-tool:A9", call(QUE, forbidden) replied(ITEMS) SOUP) = lists(ITEMS, message(scopeHint)) .
+  eq holds("query-trace-tool:A9", call(QUE, unreachable) replied(ITEMS) SOUP) =
+    ITEMS == message(unreachableProse) .
+  eq holds("query-trace-tool:A9", SOUP) = true [owise] .
+
+  *** @stmt I2 @ef739ac4 the tool's description: per-statement coverage, which are drifted or violated; read-only
+  ceq holds("query-trace-tool:I2", call(summary, CIRC) replied(ITEMS) stmt(NUM, FLAG) SOUP) = false
+    if serves(CIRC) /\ (FLAG == drifted or FLAG == violated) /\ not lists(ITEMS, entry(NUM)) .
+  eq holds("query-trace-tool:I2", SOUP) = true [owise] .
+
+  *** @stmt P2 @3627cd61 statement: an ordinal or unique substring narrowing to a single statement
+  ceq holds("query-trace-tool:P2", call(QUE, CIRC) replied(BEFORE full(NUM) ITEMS full(OTHER) AFTER) SOUP) = false
+    if serves(CIRC) .
+  eq holds("query-trace-tool:P2", SOUP) = true [owise] .
+
+  op told : Items -> String .
+  eq told(noItem) = "" .
+  eq told(coverage ITEMS) = " the coverage;" + told(ITEMS) .
+  eq told(entry(NUM) ITEMS) = " statement " + string(NUM, 10) + " listed;" + told(ITEMS) .
+  eq told(full(NUM) ITEMS) = " statement " + string(NUM, 10) + " in full;" + told(ITEMS) .
+  eq told(testLinks(NUM) ITEMS) = told(ITEMS) .
+  eq told(codeLinks(NUM) ITEMS) = told(ITEMS) .
+  eq told(adrLinks(NUM) ITEMS) = told(ITEMS) .
+  eq told(violatedFlag(NUM) ITEMS) = " flagged violated;" + told(ITEMS) .
+  eq told(message(noGraphData) ITEMS) = " no graph data;" + told(ITEMS) .
+  eq told(message(nothingToReport) ITEMS) = " nothing violated or untested;" + told(ITEMS) .
+  eq told(message(noMatch) ITEMS) = " no match;" + told(ITEMS) .
+  eq told(message(noRepoDetected) ITEMS) = " no repo detected;" + told(ITEMS) .
+  eq told(message(howToPassRepo) ITEMS) = " how to pass a repo;" + told(ITEMS) .
+  eq told(message(notConfigured) ITEMS) = " not configured;" + told(ITEMS) .
+  eq told(message(scopeHint) ITEMS) = " a read-scope hint;" + told(ITEMS) .
+  eq told(message(unreachableProse) ITEMS) = " the failure in prose;" + told(ITEMS) .
+
+  eq say(replied(ITEMS)) = "The reply:" + told(ITEMS) .
+  eq claim("query-trace-tool:A1") = "with no selector the reply is coverage, then violated, then untested." .
+  eq claim("query-trace-tool:A2") = "an ordinal gives that statement in full, flagged when violated." .
+  eq claim("query-trace-tool:A3") = "a substring selector returns every matching statement." .
+  eq claim("query-trace-tool:A4") = "an empty document, nothing to report and no match each say so." .
+  eq claim("query-trace-tool:A5") = "the tool reads the trace/document route." .
+  eq claim("query-trace-tool:A6") = "it is reported when no repo can be detected." .
+  eq claim("query-trace-tool:A7") = "the gateway refuses a call naming no repo and says how to pass one." .
+  eq claim("query-trace-tool:A8") = "an unconfigured tool answers not-configured text." .
+  eq claim("query-trace-tool:A9") = "an unreachable API is prose, and only a 403 adds the read-scope hint." .
+  eq claim("query-trace-tool:I2") = "the reply for a spec tells which statements are drifted or violated." .
+  eq claim("query-trace-tool:P2") = "a statement selector narrows the reply to a single statement." .
+endm

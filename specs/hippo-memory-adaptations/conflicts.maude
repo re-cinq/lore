@@ -1,0 +1,84 @@
+*** Scenario 3: a contradiction invalidates the old fact, and the pair is kept and shown.
+*** @spec hippo-memory-adaptations spec.md#Scenario+3
+mod HIPPO-MEMORY-ADAPTATIONS-CONFLICTS is
+  including HIPPO-MEMORY-ADAPTATIONS-CONFIDENCE .
+
+  *** a fact about to arrive: the new one, the old one it contradicts, their similarity in percent
+  op incoming : Item Item Nat -> Fact [ctor] .
+  op invalidated : Item -> Fact [ctor] .
+  op conflictRecord : Item Item -> Fact [ctor] .
+
+  vars ITEM NEWER OLDER : Item .
+  vars META OTHER : Meta .
+  vars LIKE TIME : Nat .
+  vars SOUP : Soup .
+
+  eq retrievable(ITEM, invalidated(ITEM) SOUP) = false .
+
+  *** @stmt C1 @4876b5a9 a new fact contradicts an existing one at similarity 0.92 or more
+  crl [contradicting-fact-arrives] : { incoming(NEWER, OLDER, LIKE) now(TIME) SOUP } =>
+    { contradicted(NEWER, OLDER, TIME) now(TIME) SOUP }
+    if LIKE >= 92 .
+
+  op contradicted : Item Item Nat -> Soup .
+  eq contradicted(NEWER, OLDER, TIME) =
+    written(NEWER, observed, TIME) invalidated(OLDER) conflictRecord(OLDER, NEWER) [owise] .
+
+  op recorded : Item Soup -> Bool .
+  eq recorded(OLDER, conflictRecord(OLDER, NEWER) SOUP) = true .
+  eq recorded(OLDER, SOUP) = false [owise] .
+
+  *** @stmt C2 @fecc590f no fact is invalidated by a contradiction without a conflict record
+  ceq holds("hippo-memory-adaptations:C2", invalidated(OLDER) SOUP) = false
+    if not recorded(OLDER, SOUP) .
+  eq holds("hippo-memory-adaptations:C2", SOUP) = true [owise] .
+
+  *** @stmt C5 @05079ba0 the conflict table links the old fact to the new one
+  eq holds("hippo-memory-adaptations:C5",
+      conflictRecord(OLDER, NEWER) row(OLDER, META) row(NEWER, OTHER) SOUP) = true .
+  eq holds("hippo-memory-adaptations:C5", conflictRecord(OLDER, NEWER) SOUP) = false [owise] .
+  eq holds("hippo-memory-adaptations:C5", SOUP) = true [owise] .
+
+  *** @stmt C6 @86b7651e the old fact is still invalidated, as well as recorded
+  ceq holds("hippo-memory-adaptations:C6", conflictRecord(OLDER, NEWER) SOUP) = false
+    if not has(invalidated(OLDER), SOUP) .
+  eq holds("hippo-memory-adaptations:C6", SOUP) = true [owise] .
+
+  op highStakes : Item -> Bool .
+  eq highStakes(deployFact) = true .
+  eq highStakes(ITEM) = false [owise] .
+
+  *** what assembled context says of one fact of a conflict
+  op marked : String Item -> Sayings .
+  eq marked(NAME:String, ITEM) =
+    answers(NAME:String, "lore_assemble_context", "conflict mark of " + called(ITEM), "[CONFLICT]") .
+
+  *** @stmt C3 @a1254d88 for high-stakes facts assembled context shows [CONFLICT]
+  op stakesSaid : Item -> Sayings .
+  eq stakesSaid(ITEM) =
+    if highStakes(ITEM) then marked("hippo-memory-adaptations:C3", ITEM) else nothingSaid fi .
+
+  *** @stmt C4 @75f78880 the agent can weigh the two facts
+  *** @stmt C7 @a2ed62e3 both facts of a conflict are shown, each marked [CONFLICT]
+  *** @stmt C8 @bbf9d478 lore_search_memory with include_invalidated=true shows the pair
+  op conflictSaid : Soup -> Sayings .
+  eq conflictSaid(conflictRecord(OLDER, NEWER) SOUP) =
+    stakesSaid(OLDER) ;; stakesSaid(NEWER) ;;
+    marked("hippo-memory-adaptations:C7", OLDER) ;; marked("hippo-memory-adaptations:C7", NEWER) ;;
+    answers("hippo-memory-adaptations:C4", "lore_assemble_context", "includes " + called(OLDER), "yes") ;;
+    answers("hippo-memory-adaptations:C7", "lore_assemble_context", "includes " + called(OLDER), "yes") ;;
+    answers("hippo-memory-adaptations:C7", "lore_assemble_context", "includes " + called(NEWER), "yes") ;;
+    answers("hippo-memory-adaptations:C8", "lore_search_memory with include_invalidated=true",
+      "conflict pair of " + called(OLDER), called(NEWER)) ;;
+    conflictSaid(SOUP) .
+  eq conflictSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(incoming(NEWER, OLDER, LIKE)) = "" .
+  eq say(invalidated(ITEM)) = called(ITEM) + " is invalidated." .
+  eq say(conflictRecord(OLDER, NEWER)) =
+    "The conflict between " + called(OLDER) + " and " + called(NEWER) + " is recorded." .
+  eq act('contradicting-fact-arrives) = "A fact arrives that contradicts an older one." .
+  eq claim("hippo-memory-adaptations:C2") = "no fact is invalidated without a conflict record." .
+  eq claim("hippo-memory-adaptations:C5") = "a conflict record links two facts that are kept." .
+  eq claim("hippo-memory-adaptations:C6") = "a recorded conflict's old fact is invalidated." .
+endm

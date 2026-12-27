@@ -1,0 +1,83 @@
+*** Success criteria, non-goals and resolved decisions of the split.
+*** @spec split-local-remote-api spec.md#Success,Non-Goals,Resolved
+mod SPLIT-LOCAL-REMOTE-API-ACCEPTANCE is
+  including SPLIT-LOCAL-REMOTE-API-REQUIREMENTS .
+
+  sorts Tools .
+  op everyTool : -> Tools [ctor] .
+  op registered : Tools -> Fact [ctor] .
+  op logged : String -> Fact [ctor] .
+  op assembled : Source -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars LINE : String .
+  vars SOURCE : Source .
+
+  crl [adapter-starts] : { SOUP } => { running(localApp) registered(everyTool) SOUP }
+    if has(installed(localApp), SOUP) /\ not has(running(localApp), SOUP) .
+  crl [gke-deploys-lore-api] : { SOUP } => { install(loreApi, SOUP) }
+    if not has(installed(loreApi), SOUP) .
+  crl [lore-api-starts] : { SOUP } => { running(loreApi) logged("Lore API listening") SOUP }
+    if has(installed(loreApi), SOUP) /\ not has(running(loreApi), SOUP) .
+  crl [smoke-assembles-context] : { apiUrl(isSet) SOUP } => { assembled(proxied) apiUrl(isSet) SOUP }
+    if has(running(localApp), SOUP) /\ has(running(loreApi), SOUP) /\ not has(assembled(proxied), SOUP) .
+
+  *** @stmt C1 @c7223828 a clean install of the local app installs no heavy dependency
+  eq holds("split-local-remote-api:C1", SOUP) = holds("split-local-remote-api:F3", SOUP) .
+
+  *** @skip @dc33c9ec whether build, typecheck and test pass is outside what the model walks
+
+  *** @stmt C4 @5e3b64b5 the adapter starts with every tool, and a smoke assemble_context is proxied
+  eq holds("split-local-remote-api:C4", running(localApp) SOUP) = has(registered(everyTool), SOUP) .
+  eq holds("split-local-remote-api:C4", assembled(fromFiles) SOUP) = false .
+  eq holds("split-local-remote-api:C4", SOUP) = true [owise] .
+
+  *** @stmt C5 @816d3e24 no mcp in the remote package name, image, boot log or env
+  eq holds("split-local-remote-api:C5", logged(LINE) SOUP) =
+    find(lowerCase(LINE), "mcp", 0) == notFound and find("@re-cinq/lore-api", "mcp", 0) == notFound
+    and find("ghcr.io/re-cinq/lore-api", "mcp", 0) == notFound .
+  eq holds("split-local-remote-api:C5", SOUP) = true [owise] .
+
+  *** @stmt C3 @ba8ddb4e the REST contract suite passes unchanged: same routes, auth, limits
+  *** @stmt C6 @57e4a7a3 GKE deploys lore-api, the local install provisions mcp-server, no MCP_TRANSPORT
+  *** @stmt G1 @bdf3cb7b no change to the API contract, auth model or tool semantics
+  *** @stmt G2 @814f5650 no change to which features exist
+  *** @stmt Q1 @431fde54 one folder per HTTP endpoint
+  *** @stmt Q2 @a9c57b89 names renamed in the split, infra identity renamed as the follow-up
+  *** @stmt Q3 @6724f95b the new library is @re-cinq/lore-server-core, distinct from lore-shared
+  op acceptanceSaid : Soup -> Sayings .
+  eq acceptanceSaid(infraIdentity(oldIdentity) SOUP) =
+    decisions ;; says("split-local-remote-api:Q2", "infra", "identity", identityName(oldIdentity)) .
+  eq acceptanceSaid(infraIdentity(newIdentity) SOUP) =
+    decisions ;; says("split-local-remote-api:Q2", "infra", "identity", identityName(newIdentity)) .
+  eq acceptanceSaid(SOUP) = nothingSaid [owise] .
+
+  op decisions : -> Sayings .
+  eq decisions =
+    answers("split-local-remote-api:C3", "/api/*", "paths, auth, body limits, status codes", "as before") ;;
+    says("split-local-remote-api:C6", "infra", "deploys", "apps/lore-api") ;;
+    says("split-local-remote-api:C6", "local developer scripts", "provision", "apps/mcp-server") ;;
+    says("split-local-remote-api:C6", "MCP_TRANSPORT", "env var", "removed") ;;
+    answers("split-local-remote-api:G1", "/api/*", "paths, auth, body limits, status codes", "as before") ;;
+    says("split-local-remote-api:G1", "lore_* tools", "semantics", "as before") ;;
+    says("split-local-remote-api:G2", "features", "set", "as before") ;;
+    says("split-local-remote-api:Q1", "lore-api routes", "layout", "one folder per endpoint") ;;
+    says("split-local-remote-api:Q2", "apps/lore-api", "package name", "@re-cinq/lore-api") ;;
+    says("split-local-remote-api:Q2", "apps/lore-api", "image", "ghcr.io/re-cinq/lore-api") ;;
+    says("split-local-remote-api:Q2", "apps/lore-api", "boot log", "Lore API listening") ;;
+    says("split-local-remote-api:Q2", "MCP_TRANSPORT", "env var", "removed") ;;
+    says("split-local-remote-api:Q3", "libs/server-core", "package name", "@re-cinq/lore-server-core") .
+
+  *** @skip @c5c55816 how much of the proxy code is rewritten is outside what the model walks
+
+  eq say(registered(everyTool)) = "Every lore_* tool is registered." .
+  eq say(logged(LINE)) = "The boot log says: " + LINE + "." .
+  eq say(assembled(SOURCE)) = "A smoke lore_assemble_context is proxied." .
+  eq act('adapter-starts) = "The local adapter starts over stdio." .
+  eq act('gke-deploys-lore-api) = "GKE deploys lore-api." .
+  eq act('lore-api-starts) = "lore-api starts over HTTP." .
+  eq act('smoke-assembles-context) = "A smoke lore_assemble_context is run." .
+  eq claim("split-local-remote-api:C1") = "a clean local install has no heavy dependency." .
+  eq claim("split-local-remote-api:C4") = "the adapter registers every tool and proxies assemble_context." .
+  eq claim("split-local-remote-api:C5") = "the remote app has no mcp in its names." .
+endm

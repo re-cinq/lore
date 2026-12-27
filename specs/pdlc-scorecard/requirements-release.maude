@@ -1,0 +1,76 @@
+*** Functional requirements, third and fourth groups: access, ownership and release.
+*** @spec pdlc-scorecard spec.md#Functional+Requirements
+mod PDLC-SCORECARD-REQUIREMENTS-RELEASE is
+  including PDLC-SCORECARD-REQUIREMENTS-DISPLAY .
+
+  vars FIGURE : Figure .
+  vars REPO : Repo .
+  vars RUN : Run .
+  vars SOUP : Soup .
+
+  op openedRun : Soup -> Bool .
+  ceq openedRun(page(runPage(RUN)) item(RUN, REPO) SOUP) = true if not has(readable(REPO), SOUP) .
+  ceq openedRun(page(pullRequestPage(RUN)) item(RUN, REPO) SOUP) = true if not has(readable(REPO), SOUP) .
+  ceq openedRun(page(ciChecksPage(RUN)) item(RUN, REPO) SOUP) = true if not has(readable(REPO), SOUP) .
+  eq openedRun(SOUP) = false [owise] .
+  op known : Run Soup -> Bool .
+  eq known(RUN, item(RUN, REPO) SOUP) = true .
+  eq known(RUN, SOUP) = false [owise] .
+  op untraced : Soup -> Bool .
+  ceq untraced(computedFrom(FIGURE, RUN) SOUP) = true if not known(RUN, SOUP) .
+  eq untraced(SOUP) = false [owise] .
+
+  *** @stmt R32 @b1fd4fa7 whoever can open Analytics and Spend can open the Scorecard
+  *** @stmt R33 @bfb87b2e the customer sees it live from a signed-in session
+  *** @stmt R34 @7e6aa975 no new roles or permissions
+  *** @stmt R35 @1462a586 only items of readable repositories are counted and linked
+  eq holds("pdlc-scorecard:R35", SOUP) = not (outOfScope(SOUP) or listsOutOfScope(SOUP)) .
+
+  *** @stmt R36 @812e33d8 a drill-down link never leads to a run the viewer could not open
+  eq holds("pdlc-scorecard:R36", SOUP) = not openedRun(SOUP) .
+
+  *** @skip @000ee355 which team owns the page is outside what the model walks
+  *** @skip @a8240116 who owns the page for the demo is outside what the model walks
+  *** @skip @d1c2fcc4 telling the floor team is outside what the model walks
+  *** @stmt R40 @f8d65f6e one read-only release without a feature flag, changing nothing
+  *** @skip @ddb554e2 what ships in one release is outside what the model walks: it holds one version of the page
+  *** @stmt R42 @6515a176 a figure that cannot be traced to items does not appear as a number
+  eq holds("pdlc-scorecard:R42", SOUP) = not untraced(SOUP) .
+
+  *** @stmt R43 @47c461d8 a figure that cannot be traced to items says not measured
+  eq holds("pdlc-scorecard:R43", SOUP) = not untraced(SOUP) .
+
+  *** @stmt R44 @350b7e12 every tile in place: three live with a link to runs, the rest not measured
+  *** @skip @f991ca92 which dataset the demo runs on is outside what the model walks
+  *** @skip @06d73c6d a check by hand before the demo is outside what the model walks
+  *** @stmt R47 @f896959b the factory-metrics definitions are reused and not changed
+  *** @stmt R48 @8760f103 the three gates and straight-through stay not measured until recorded per item
+  op releaseSaid : Soup -> Sayings .
+  eq releaseSaid(signedIn page(homePage) SOUP) =
+    shows("pdlc-scorecard:R32", "Scorecard nav entry", "action", "viewer-selects-scorecard") .
+  eq releaseSaid(page(scorecardPage) SOUP) =
+    shows("pdlc-scorecard:R33", "Scorecard page", "session", "signed in") ;;
+    shows("pdlc-scorecard:R40", "Scorecard page", "mode", "read-only") ;;
+    shows("pdlc-scorecard:R40", "Scorecard page", "feature flag", "none") ;;
+    shows("pdlc-scorecard:R47", "Scorecard page", "definitions", "those of factory metrics") ;;
+    liveBy("pdlc-scorecard:R44", qualityGate) ;; liveBy("pdlc-scorecard:R44", leadTimeFigure) ;;
+    liveBy("pdlc-scorecard:R44", costPerChange) ;; viewRunsBy("pdlc-scorecard:R44", qualityGate, SOUP) ;;
+    viewRunsBy("pdlc-scorecard:R44", leadTimeFigure, SOUP) ;;
+    viewRunsBy("pdlc-scorecard:R44", costPerChange, SOUP) ;;
+    gatesMarkedBy("pdlc-scorecard:R44") ;; markedBy("pdlc-scorecard:R44", straightThrough) ;;
+    markedBy("pdlc-scorecard:R44", interventions) ;; markedBy("pdlc-scorecard:R44", contextEval) ;;
+    markedBy("pdlc-scorecard:R44", ideaToQueued) ;; markedBy("pdlc-scorecard:R44", mergeToDeploy) ;;
+    gatesMarkedBy("pdlc-scorecard:R48") ;; markedBy("pdlc-scorecard:R48", straightThrough) .
+  eq releaseSaid(SOUP) = nothingSaid [owise] .
+
+  op releaseServes : -> Sayings .
+  eq releaseServes =
+    answers("pdlc-scorecard:R34", "GET /api/analytics/scorecard", "new roles or permissions", "none") .
+
+  *** @skip @44692033 a list of release risks; each is stated by another requirement
+
+  eq claim("pdlc-scorecard:R35") = "only readable repositories are counted and linked." .
+  eq claim("pdlc-scorecard:R36") = "no link leads to a run of an unreadable repository." .
+  eq claim("pdlc-scorecard:R42") = "no number stands on an item that cannot be traced." .
+  eq claim("pdlc-scorecard:R43") = "an untraceable figure is not measured." .
+endm

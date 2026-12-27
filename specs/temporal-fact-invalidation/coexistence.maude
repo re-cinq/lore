@@ -1,0 +1,39 @@
+*** Scenario 2: facts that are related and do not contradict each other both stay valid.
+*** @spec temporal-fact-invalidation spec.md#Scenario+2
+mod TEMPORAL-FACT-INVALIDATION-COEXISTENCE is
+  including TEMPORAL-FACT-INVALIDATION-DETECTION .
+
+  vars TEXT OTHER : Text .
+  vars FROM TIME : Nat .
+  vars SOUP : Soup .
+
+  op bothStored : -> Soup .
+  eq bothStored =
+    extract(grpc, memory(grpc) extract(rest, memory(rest) embedding(working) clockAt(0))) .
+
+  *** @stmt B1 @ecf604a0 an agent stores that the API uses REST for external clients
+  eq scenario("temporal-fact-invalidation:B1") = stored(rest, bothStored) .
+
+  *** @stmt B2 @0e4e33bc an agent stores that internal services use gRPC
+  eq scenario("temporal-fact-invalidation:B2") = stored(grpc, bothStored) .
+
+  *** @stmt B3 @f8f17b73 both are about APIs, complementary and not contradictory
+  eq scenario("temporal-fact-invalidation:B3") = not contradicts(rest, grpc) .
+
+  *** @stmt B4 @0805830d both facts remain valid
+  eq holds("temporal-fact-invalidation:B4", row(rest, FROM, atStep(TIME), byFact(grpc)) SOUP) = false .
+  eq holds("temporal-fact-invalidation:B4", row(grpc, FROM, atStep(TIME), byFact(rest)) SOUP) = false .
+  eq holds("temporal-fact-invalidation:B4", SOUP) = true [owise] .
+
+  *** @stmt B5 @dfab1988 the threshold is high enough not to invalidate related but different facts
+  ceq holds("temporal-fact-invalidation:B5", row(TEXT, FROM, atStep(TIME), byFact(OTHER)) SOUP) = false
+    if not contradicts(TEXT, OTHER) .
+  eq holds("temporal-fact-invalidation:B5", SOUP) = true [owise] .
+
+  *** @stmt B6 @84942b42 the threshold is configurable, 0.92 cosine similarity by default
+  eq scenario("temporal-fact-invalidation:B6") =
+    threshold(none) == 92 and threshold(configured(99)) == 99 .
+
+  eq claim("temporal-fact-invalidation:B4") = "the REST fact and the gRPC fact both remain valid." .
+  eq claim("temporal-fact-invalidation:B5") = "only a contradicting fact invalidates a fact." .
+endm

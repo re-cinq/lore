@@ -1,0 +1,49 @@
+*** A new edge that contradicts an older one ends it.
+*** @spec live-knowledge-graph spec.md#FR-3
+mod LIVE-KNOWLEDGE-GRAPH-INVALIDATION is
+  including LIVE-KNOWLEDGE-GRAPH-SCHEMA .
+
+  vars SOURCE TARGET ELSE : Name .
+  vars REL : Relation .
+  vars TRIPLE : Triple .
+  vars VALIDITY : Validity .
+  vars TEXT OTHER : Text .
+  vars SOUP : Soup .
+
+  *** which sources may have several targets of one relation: the spec names none
+  op manyTargets : Name Relation -> Bool .
+  eq manyTargets(SOURCE, REL) = false [owise] .
+
+  *** @stmt F1 @394447a2 same source and relation with another target: the old edge gets valid_to
+  op invalidate : Triple Soup -> Soup .
+  ceq invalidate(triple(SOURCE, REL, TARGET), link(triple(SOURCE, REL, ELSE), live, TEXT) SOUP) =
+    link(triple(SOURCE, REL, ELSE), ended, TEXT) invalidate(triple(SOURCE, REL, TARGET), SOUP)
+    if ELSE =/= TARGET /\ not manyTargets(SOURCE, REL) .
+  eq invalidate(TRIPLE, SOUP) = SOUP [owise] .
+  op writeEdge : Triple Text Soup -> Soup .
+  eq writeEdge(TRIPLE, TEXT, SOUP) = upsertEdge(TRIPLE, TEXT, invalidate(TRIPLE, SOUP)) [owise] .
+  ceq holds("live-knowledge-graph:F1",
+      link(triple(SOURCE, REL, TARGET), live, TEXT) link(triple(SOURCE, REL, ELSE), live, OTHER) SOUP) = false
+    if ELSE =/= TARGET /\ not manyTargets(SOURCE, REL) .
+  eq holds("live-knowledge-graph:F1", SOUP) = true [owise] .
+
+  *** @stmt F2 @590a713e auth-service uses Express is invalidated when uses Hono is added
+  eq scenario("live-knowledge-graph:F2") =
+    writeEdge(triple(authService, uses, hono), migrationNote,
+      link(triple(authService, uses, express), live, repoContent))
+    == link(triple(authService, uses, express), ended, repoContent)
+      link(triple(authService, uses, hono), live, migrationNote) .
+
+  *** @stmt F3 @e9381337 edges that do not contradict each other coexist
+  *** so every ended edge has an edge of the same source and relation with another target
+  op replaced : Name Relation Name Soup -> Bool .
+  ceq replaced(SOURCE, REL, TARGET, link(triple(SOURCE, REL, ELSE), VALIDITY, TEXT) SOUP) = true
+    if ELSE =/= TARGET .
+  eq replaced(SOURCE, REL, TARGET, SOUP) = false [owise] .
+  ceq holds("live-knowledge-graph:F3", link(triple(SOURCE, REL, TARGET), ended, TEXT) SOUP) = false
+    if not replaced(SOURCE, REL, TARGET, SOUP) .
+  eq holds("live-knowledge-graph:F3", SOUP) = true [owise] .
+
+  eq claim("live-knowledge-graph:F1") = "no two live edges of one source and relation point to different targets." .
+  eq claim("live-knowledge-graph:F3") = "only a contradicting edge ends an edge." .
+endm

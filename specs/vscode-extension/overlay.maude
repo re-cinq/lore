@@ -1,0 +1,88 @@
+*** Coverage is read for shown files and laid over the local index.
+*** @spec vscode-extension spec.md#Functional+Requirements
+mod VSCODE-EXTENSION-OVERLAY is
+  including VSCODE-EXTENSION-INDEXING .
+  ops shown wasShown cached : File -> Fact [ctor] .
+  *** bookkeeping for E3: coverage of one file was read a second time under one index
+  op readAgain : -> Fact [ctor] .
+
+  vars FILE : File .
+  vars STMT : Stmt .
+  vars LINE : Nat .
+  vars TARGET : Target .
+  vars RELATED TESTS CODE : Targets .
+  vars RANGE : Range .
+  vars ABOUT : About .
+  vars LAYER : Layer .
+  vars KIND : Qid .
+  vars ENTRY : Entry .
+  vars SOUP REST : Soup .
+
+  eq wasShown(FILE) wasShown(FILE) = wasShown(FILE) .
+
+  op inlineCovers : Stmt File Soup -> Bool .
+  eq inlineCovers(STMT, FILE,
+    local(entry(LAYER, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED)) REST) = true .
+  eq inlineCovers(STMT, FILE, SOUP) = false [owise] .
+
+  *** @stmt E4 @648e5b37 coverage an inline link already has is dropped; coverage with no inline counterpart is kept
+  op overlay : Soup Soup -> Soup .
+  eq overlay(local(ENTRY) REST, SOUP) = merged(ENTRY) overlay(REST, SOUP) .
+  eq overlay(coverage(entry(LAYER, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED)) REST, SOUP) =
+    (if inlineCovers(STMT, FILE, SOUP) then none
+     else merged(entry(LAYER, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED)) fi) overlay(REST, SOUP) .
+  eq overlay(REST, SOUP) = none [owise] .
+  op remerged : Soup -> Soup .
+  eq remerged(SOUP) = SOUP overlay(SOUP, SOUP) .
+  ceq holds("vscode-extension:E4",
+    merged(entry(covered, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED)) SOUP) = false
+    if inlineCovers(STMT, FILE, SOUP) .
+  ceq holds("vscode-extension:E4", coverage(entry(LAYER, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED)) SOUP)
+    = false
+    if not inlineCovers(STMT, FILE, SOUP)
+    /\ not has(merged(entry(LAYER, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED)), SOUP) .
+  eq holds("vscode-extension:E4", SOUP) = true [owise] .
+
+  *** a rebuild forgets everything derived from the last index
+  op cleared : Soup -> Soup .
+  eq cleared(local(ENTRY) SOUP) = cleared(SOUP) .
+  eq cleared(coverage(ENTRY) SOUP) = cleared(SOUP) .
+  eq cleared(merged(ENTRY) SOUP) = cleared(SOUP) .
+  eq cleared(lens(LINE, TESTS, CODE) SOUP) = cleared(SOUP) .
+  eq cleared(cached(FILE) SOUP) = cleared(SOUP) .
+  eq cleared(indexed SOUP) = cleared(SOUP) .
+  eq cleared(SOUP) = SOUP [owise] .
+
+  crl [index-built] : { extension SOUP } => { remerged(indexed extension localOf(SOUP, SOUP) SOUP) }
+    if not has(indexed, SOUP) .
+  rl [index-rebuilt] : { indexed SOUP } => { cleared(SOUP) } .
+  crl [editor-shows-file] : { extension SOUP } => { shown(FILE) wasShown(FILE) extension SOUP }
+    if (ran(TARGET, inFile(FILE, RANGE), ABOUT) REST) := SOUP /\ not has(shown(FILE), SOUP) .
+  rl [editor-closes-file] : { shown(FILE) SOUP } => { SOUP } .
+
+  *** @stmt E3 @5f97d4e5 coverage is read only for a shown file, once until the index is rebuilt, never the whole graph
+  op fetch : File Soup -> Soup .
+  eq fetch(FILE, SOUP) = remerged(cached(FILE) coverageOf(FILE, SOUP) SOUP
+    (if has(cached(FILE), SOUP) then readAgain else none fi)) [owise] .
+  crl [coverage-read] : { indexed shown(FILE) SOUP } => { fetch(FILE, indexed shown(FILE) SOUP) }
+    if not has(cached(FILE), SOUP) .
+  eq holds("vscode-extension:E3", readAgain SOUP) = false .
+  ceq holds("vscode-extension:E3", cached(FILE) SOUP) = false if not has(wasShown(FILE), SOUP) .
+  ceq holds("vscode-extension:E3",
+    coverage(entry(LAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED)) SOUP) = false
+    if not has(wasShown(FILE), SOUP) .
+  eq holds("vscode-extension:E3", SOUP) = true [owise] .
+
+  eq say(shown(FILE)) = "A file is on screen." .
+  eq unsay(shown(FILE), SOUP) = "The editor no longer shows the file." .
+  eq say(wasShown(FILE)) = "" .
+  eq say(cached(FILE)) = "The file's coverage is read." .
+  eq say(readAgain) = "The same file's coverage is read a second time." .
+  eq act('index-built) = "The index is built." .
+  eq act('index-rebuilt) = "The index is rebuilt." .
+  eq act('editor-shows-file) = "An editor shows a file." .
+  eq act('editor-closes-file) = "The editor closes a file." .
+  eq act('coverage-read) = "The extension reads the file's covering tests." .
+  eq claim("vscode-extension:E3") = "coverage is read only for a shown file, once per index." .
+  eq claim("vscode-extension:E4") = "inline links win over coverage, and unmatched coverage is kept." .
+endm

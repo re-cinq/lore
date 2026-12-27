@@ -1,0 +1,170 @@
+*** The comparison of two runs of one line: choosing them, time per station, differences and metrics.
+*** @spec web-ui-entity-compare spec.md#Compare
+mod WEB-UI-ENTITY-COMPARE-COMPARE is
+  including SOUP .
+  protecting SCREEN .
+  protecting PHRASES .
+
+  sorts Run Side Station .
+  *** newerRun is among the newest candidates, olderRun is not; both are of A's line in A's repository
+  ops newerRun olderRun : -> Run [ctor] .
+  ops aSide bSide : -> Side [ctor] .
+  ops planStation buildStation reviewStation : -> Station [ctor] .
+  ops compareOpen chosenA : -> Fact [ctor] .
+  op picked : Run -> Fact [ctor] .
+  *** one visit of a station by the run on that side, with its minutes
+  op visit : Side Station Nat -> Fact [ctor] .
+
+  vars RUN OTHER : Run .
+  vars SIDE : Side .
+  vars STATION : Station .
+  vars MINUTES FIRST SECOND : Nat .
+  vars SOUP : Soup .
+
+  op anyPicked : Soup -> Bool .
+  eq anyPicked(picked(RUN) SOUP) = true .
+  eq anyPicked(SOUP) = false [owise] .
+  op pickB : Run Soup -> Soup .
+  eq pickB(RUN, picked(OTHER) SOUP) = picked(RUN) SOUP .
+  eq pickB(RUN, SOUP) = picked(RUN) SOUP [owise] .
+
+  crl [run-chosen] : { compareOpen SOUP } => { compareOpen chosenA SOUP } if not has(chosenA, SOUP) .
+  crl [older-run-linked] : { chosenA SOUP } => { chosenA pickB(olderRun, SOUP) }
+    if not has(picked(olderRun), SOUP) .
+  crl [a-planned] : { chosenA SOUP } => { chosenA visit(aSide, planStation, 2) SOUP }
+    if not has(visit(aSide, planStation, 2), SOUP) .
+  crl [a-planned-again] : { visit(aSide, planStation, 2) SOUP } =>
+    { visit(aSide, planStation, 2) visit(aSide, planStation, 3) SOUP }
+    if not has(visit(aSide, planStation, 3), SOUP) .
+  crl [a-built] : { chosenA SOUP } => { chosenA visit(aSide, buildStation, 1) SOUP }
+    if not has(visit(aSide, buildStation, 1), SOUP) .
+  crl [b-planned] : { chosenA SOUP } => { chosenA visit(bSide, planStation, 4) SOUP }
+    if anyPicked(SOUP) /\ not has(visit(bSide, planStation, 4), SOUP) .
+  crl [b-built] : { chosenA SOUP } => { chosenA visit(bSide, buildStation, 1) SOUP }
+    if anyPicked(SOUP) /\ not has(visit(bSide, buildStation, 1), SOUP) .
+  crl [b-reviewed] : { chosenA SOUP } => { chosenA visit(bSide, reviewStation, 2) SOUP }
+    if anyPicked(SOUP) /\ not has(visit(bSide, reviewStation, 2), SOUP) .
+
+  *** @stmt FR2.1 @b92a1baf with no run chosen the page points to the run list
+  op compareSaid : Soup -> Sayings .
+  eq compareSaid(compareOpen chosenA SOUP) =
+    chipSaid(newerRun, chosenA SOUP) ;; chipSaid(olderRun, chosenA SOUP) ;;
+    (if anyPicked(SOUP) then sideBySide(SOUP) else nothingSaid fi) .
+  eq compareSaid(compareOpen SOUP) =
+    shows("web-ui-entity-compare:FR2.1", "compare notice", "label", "Pick a run from the run list") [owise] .
+  eq compareSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt FR2.2 @7c25fc5f the other runs of A's line in A's repository are chips that keep A and set B
+  *** @stmt FR2.2a @64e16e77 a picked B not among the newest candidates still shows as the active chip
+  op isChip : Run Soup -> Bool .
+  eq isChip(newerRun, SOUP) = true .
+  eq isChip(olderRun, SOUP) = has(picked(olderRun), SOUP) .
+  crl [run-picked] : { chosenA SOUP } => { chosenA pickB(newerRun, SOUP) } if not has(picked(newerRun), SOUP) .
+  op chipSaid : Run Soup -> Sayings .
+  eq chipSaid(RUN, SOUP) =
+    if not isChip(RUN, SOUP) then nothingSaid
+    else if has(picked(RUN), SOUP)
+    then shows("web-ui-entity-compare:FR2.2a", "chip of " + runName(RUN), "state", "active")
+    else shows("web-ui-entity-compare:FR2.2", "chip of " + runName(RUN), "action", "run-picked") fi fi .
+  eq holds("web-ui-entity-compare:FR2.2", chosenA SOUP) =
+    isChip(newerRun, SOUP) and isChip(olderRun, SOUP) .
+  eq holds("web-ui-entity-compare:FR2.2", SOUP) = true [owise] .
+  eq holds("web-ui-entity-compare:FR2.2a", picked(RUN) SOUP) = isChip(RUN, picked(RUN) SOUP) .
+  eq holds("web-ui-entity-compare:FR2.2a", SOUP) = true [owise] .
+
+  *** @stmt FR2.3 @a91e05e9 time per station sums every visit, A's stations first; bars scale to the longest
+  *** @stmt FR2.5 @fc579cc1 a difference is signed, a missing one is a dash
+  op spent : Side Station Soup -> Nat .
+  eq spent(SIDE, STATION, visit(SIDE, STATION, MINUTES) SOUP) = MINUTES + spent(SIDE, STATION, SOUP) .
+  eq spent(SIDE, STATION, SOUP) = 0 [owise] .
+  op slowest : Station Soup -> Nat .
+  eq slowest(STATION, SOUP) = max(spent(aSide, STATION, SOUP), spent(bSide, STATION, SOUP)) .
+  op longest : Soup -> Nat .
+  eq longest(SOUP) = max(slowest(planStation, SOUP), max(slowest(buildStation, SOUP), slowest(reviewStation, SOUP))) .
+  op named : Station -> String .
+  eq named(planStation) = "plan" .
+  eq named(buildStation) = "build" .
+  eq named(reviewStation) = "review" .
+  op ofA : Station Soup -> String .
+  eq ofA(STATION, SOUP) = if spent(aSide, STATION, SOUP) > 0 then named(STATION) + " " else "" fi .
+  op ownB : Station Soup -> String .
+  eq ownB(STATION, SOUP) =
+    if spent(aSide, STATION, SOUP) == 0 and spent(bSide, STATION, SOUP) > 0 then named(STATION) + " " else "" fi .
+  op stationOrder : Soup -> String .
+  eq stationOrder(SOUP) =
+    ofA(planStation, SOUP) + ofA(buildStation, SOUP) + ofA(reviewStation, SOUP)
+    + ownB(planStation, SOUP) + ownB(buildStation, SOUP) + ownB(reviewStation, SOUP) .
+  op difference : Station Soup -> String .
+  eq difference(STATION, SOUP) =
+    if spent(aSide, STATION, SOUP) > 0 and spent(bSide, STATION, SOUP) > 0
+    then signed(spent(aSide, STATION, SOUP), spent(bSide, STATION, SOUP)) else "a dash" fi .
+  op signed : Nat Nat -> String .
+  eq signed(FIRST, SECOND) =
+    (if FIRST > SECOND then "+" else (if FIRST < SECOND then "-" else "" fi) fi) + string(sd(FIRST, SECOND), 10) .
+  op rowSaid : Station Soup -> Sayings .
+  eq rowSaid(STATION, SOUP) =
+    if slowest(STATION, SOUP) == 0 then nothingSaid
+    else shows("web-ui-entity-compare:FR2.3", "A bar of " + named(STATION), "width",
+        string(spent(aSide, STATION, SOUP), 10) + " of " + string(longest(SOUP), 10)) ;;
+      shows("web-ui-entity-compare:FR2.3", "B bar of " + named(STATION), "width",
+        string(spent(bSide, STATION, SOUP), 10) + " of " + string(longest(SOUP), 10)) ;;
+      shows("web-ui-entity-compare:FR2.5", "difference of " + named(STATION), "label", difference(STATION, SOUP)) fi .
+  eq scenario("web-ui-entity-compare:FR2.3") =
+    spent(aSide, planStation, visit(aSide, planStation, 2) visit(aSide, planStation, 3)) == 5
+    and stationOrder(visit(aSide, buildStation, 1) visit(bSide, planStation, 4)) == "build plan "
+    and difference(buildStation, visit(aSide, buildStation, 1)) == "a dash" .
+  eq scenario("web-ui-entity-compare:FR2.5") =
+    signed(5, 4) == "+1" and signed(2, 4) == "-2" and difference(planStation, none) == "a dash" .
+
+  *** @stmt FR2.4 @153d5718 What's different names the largest gap and the slower run, or that they never differ
+  op gap : Station Soup -> Nat .
+  eq gap(STATION, SOUP) =
+    if spent(aSide, STATION, SOUP) > 0 and spent(bSide, STATION, SOUP) > 0
+    then sd(spent(aSide, STATION, SOUP), spent(bSide, STATION, SOUP)) else 0 fi .
+  op widest : Soup -> Station .
+  eq widest(SOUP) =
+    if gap(planStation, SOUP) >= gap(buildStation, SOUP) and gap(planStation, SOUP) >= gap(reviewStation, SOUP)
+    then planStation
+    else (if gap(buildStation, SOUP) >= gap(reviewStation, SOUP) then buildStation else reviewStation fi) fi .
+  op verdictOn : Soup -> String .
+  eq verdictOn(SOUP) =
+    if gap(widest(SOUP), SOUP) == 0 then "the runs never differ"
+    else named(widest(SOUP)) + (if spent(aSide, widest(SOUP), SOUP) > spent(bSide, widest(SOUP), SOUP)
+      then ", run A slower" else ", run B slower" fi) fi .
+  eq scenario("web-ui-entity-compare:FR2.4") =
+    verdictOn(visit(aSide, planStation, 2) visit(bSide, planStation, 4)) == "plan, run B slower"
+    and verdictOn(visit(aSide, buildStation, 1) visit(bSide, buildStation, 1)) == "the runs never differ" .
+
+  *** @stmt FR2.6 @72e7cb11 the metrics table sets status, duration, tokens, visits and pull request; no cost
+  op sideBySide : Soup -> Sayings .
+  eq sideBySide(SOUP) =
+    (if longest(SOUP) == 0 then nothingSaid
+     else shows("web-ui-entity-compare:FR2.3", "station rows", "order", stationOrder(SOUP)) fi) ;;
+    rowSaid(planStation, SOUP) ;; rowSaid(buildStation, SOUP) ;; rowSaid(reviewStation, SOUP) ;;
+    shows("web-ui-entity-compare:FR2.4", "what's different", "label", verdictOn(SOUP)) ;;
+    metric("status") ;; metric("duration") ;; metric("token count") ;; metric("station visits") ;;
+    metric("pull request") ;; hides("web-ui-entity-compare:FR2.6", "cost row") .
+  op metric : String -> Sayings .
+  eq metric(NAME:String) =
+    shows("web-ui-entity-compare:FR2.6", NAME:String + " row", "within", "metrics table") .
+
+  op runName : Run -> String .
+  eq runName(newerRun) = "the newer run" .
+  eq runName(olderRun) = "the older run" .
+  eq say(compareOpen) = "A reader is on the compare page." .
+  eq say(chosenA) = "Run A is chosen." .
+  eq say(picked(RUN)) = "B is " + runName(RUN) + "." .
+  eq say(visit(aSide, STATION, MINUTES)) = "A visits " + named(STATION) + " for " + string(MINUTES, 10) + " minutes." .
+  eq say(visit(bSide, STATION, MINUTES)) = "B visits " + named(STATION) + " for " + string(MINUTES, 10) + " minutes." .
+  eq act('run-chosen) = "A run is chosen as A." .
+  eq act('run-picked) = "The reader picks a chip as B." .
+  eq act('older-run-linked) = "A link names an older run as B." .
+  eq act('a-planned) = "Run A visits plan." .
+  eq act('a-planned-again) = "Run A visits plan again." .
+  eq act('a-built) = "Run A visits build." .
+  eq act('b-planned) = "Run B visits plan." .
+  eq act('b-built) = "Run B visits build." .
+  eq act('b-reviewed) = "Run B visits review." .
+  eq claim("web-ui-entity-compare:FR2.2") = "every other run of A's line in A's repository is a chip." .
+  eq claim("web-ui-entity-compare:FR2.2a") = "a picked B shows as a chip." .
+endm

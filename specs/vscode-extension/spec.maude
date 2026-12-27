@@ -1,0 +1,6 @@
+*** The whole VS Code extension spec: its parts together.
+*** @spec vscode-extension spec.md
+mod VSCODE-EXTENSION is
+  including VSCODE-EXTENSION-EDITOR .
+  including VSCODE-EXTENSION-CLIENT .
+endm

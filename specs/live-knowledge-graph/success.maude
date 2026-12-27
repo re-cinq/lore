@@ -1,0 +1,52 @@
+*** What has to be true for the feature to count as a success.
+*** @spec live-knowledge-graph spec.md#Success+Criteria
+mod LIVE-KNOWLEDGE-GRAPH-SUCCESS is
+  including LIVE-KNOWLEDGE-GRAPH-INVALIDATION .
+  including LIVE-KNOWLEDGE-GRAPH-POPULATION .
+
+  op populated : -> Prop [ctor] .
+
+  vars SOURCE TARGET : Name .
+  vars REL : Relation .
+  vars TRIPLE : Triple .
+  vars VALIDITY : Validity .
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  *** @stmt Z1 @732b0c67 a newly onboarded repo has a populated graph soon after first ingestion
+  eq { link(TRIPLE, VALIDITY, TEXT) SOUP } |= populated = true .
+  eq { SOUP } |= populated = false [owise] .
+  eq promise("live-knowledge-graph:Z1") = [] (there(onboarded) -> <> populated) .
+
+  *** @stmt Z2 @7272dcb1 writing a memory or episode that mentions entities updates the graph by itself
+  eq promise("live-knowledge-graph:Z2") =
+    [] (there(entityPending(repoContent)) -> <> there(extracted(repoContent))) /\
+    [] (there(entityPending(migrationNote)) -> <> there(extracted(migrationNote))) /\
+    [] (there(entityPending(restatement)) -> <> there(extracted(restatement))) .
+
+  *** @stmt Z3 @e4bcf806 contradictory relationships are automatically invalidated
+  eq holds("live-knowledge-graph:Z3", SOUP) = holds("live-knowledge-graph:F1", SOUP) .
+
+  *** @stmt Z4 @cc44785a the query tool answers what uses X and what a team owns
+  ceq holds("live-knowledge-graph:Z4", link(triple(SOURCE, REL, TARGET), live, TEXT) SOUP) = false
+    if not (has(link(triple(SOURCE, REL, TARGET), live, TEXT),
+        query(SOURCE, link(triple(SOURCE, REL, TARGET), live, TEXT) SOUP))
+      and has(link(triple(SOURCE, REL, TARGET), live, TEXT),
+        query(TARGET, link(triple(SOURCE, REL, TARGET), live, TEXT) SOUP))) .
+  eq holds("live-knowledge-graph:Z4", SOUP) = true [owise] .
+  eq scenario("live-knowledge-graph:Z4") =
+    narrowed(uses, query(express, extract(repoContent, none)))
+      == link(triple(authService, uses, express), live, repoContent) and
+    narrowed(owns, query(backendTeam, extract(repoContent, none)))
+      == link(triple(backendTeam, owns, authService), live, repoContent) .
+
+  *** @stmt Z5 @1beb3f55 augmented search surfaces related context that vector search misses
+  op successSaid : Soup -> Sayings .
+  eq successSaid(SOUP) =
+    answers("live-knowledge-graph:Z5", "lore_search_memory graph_augment=true", "graph results", "included") .
+
+  eq claim("live-knowledge-graph:Z1") = "an onboarded repo gets a populated graph." .
+  eq claim("live-knowledge-graph:Z2") = "every write that mentions entities updates the graph." .
+  eq claim("live-knowledge-graph:Z3") = "contradictory relationships are invalidated." .
+  eq claim("live-knowledge-graph:Z4") = "a query of either end of a live edge returns it." .
+endm

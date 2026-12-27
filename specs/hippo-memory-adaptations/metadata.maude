@@ -1,0 +1,79 @@
+*** FR-1: what a new fact or memory row starts with.
+*** @spec hippo-memory-adaptations spec.md#FR-1
+mod HIPPO-MEMORY-ADAPTATIONS-METADATA is
+  including HIPPO-MEMORY-ADAPTATIONS-RETRIEVAL .
+
+  sort RowKind .
+  ops factRow memoryRow : -> RowKind [ctor] .
+
+  *** a row not yet written, and bookkeeping: what it held when it was written
+  op unwritten : Item -> Fact [ctor] .
+  op born : Item Meta -> Fact [ctor] .
+
+  vars ITEM : Item .
+  vars TIER : Tier .
+  vars COUNT HALF TIME : Nat .
+  vars STAMP : Stamp .
+  vars KIND : RowKind .
+  vars SOUP : Soup .
+
+  op kindOf : Item -> RowKind .
+  eq kindOf(rankingNote) = memoryRow .
+  eq kindOf(freshNote) = memoryRow .
+  eq kindOf(ITEM) = factRow [owise] .
+
+  *** @stmt F1 @beacb364 facts get retrieval_count, default 0
+  *** @stmt F4 @70513616 memories get retrieval_count, default 0
+  op startCount : RowKind -> Nat .
+  eq startCount(factRow) = 0 .
+  eq startCount(memoryRow) = 0 .
+  ceq holds("hippo-memory-adaptations:F1", born(ITEM, meta(COUNT, STAMP, HALF, TIER)) SOUP) = false
+    if kindOf(ITEM) == factRow /\ COUNT =/= 0 .
+  eq holds("hippo-memory-adaptations:F1", SOUP) = true [owise] .
+  ceq holds("hippo-memory-adaptations:F4", born(ITEM, meta(COUNT, STAMP, HALF, TIER)) SOUP) = false
+    if kindOf(ITEM) == memoryRow /\ COUNT =/= 0 .
+  eq holds("hippo-memory-adaptations:F4", SOUP) = true [owise] .
+
+  *** @stmt F2 @31f5c125 facts get last_retrieved_at, empty at first
+  *** @stmt F5 @1d9a223f memories get last_retrieved_at, empty at first
+  op startStamp : RowKind -> Stamp .
+  eq startStamp(KIND) = never .
+  ceq holds("hippo-memory-adaptations:F2", born(ITEM, meta(COUNT, STAMP, HALF, TIER)) SOUP) = false
+    if kindOf(ITEM) == factRow /\ STAMP =/= never .
+  eq holds("hippo-memory-adaptations:F2", SOUP) = true [owise] .
+  ceq holds("hippo-memory-adaptations:F5", born(ITEM, meta(COUNT, STAMP, HALF, TIER)) SOUP) = false
+    if kindOf(ITEM) == memoryRow /\ STAMP =/= never .
+  eq holds("hippo-memory-adaptations:F5", SOUP) = true [owise] .
+
+  *** @stmt F3 @7ef6131b a fact's half_life_days defaults to 30
+  *** @stmt F6 @56e0d3ac a memory's half_life_days defaults to 60
+  op startHalf : RowKind -> Nat .
+  eq startHalf(factRow) = 30 .
+  eq startHalf(memoryRow) = 60 .
+  ceq holds("hippo-memory-adaptations:F3", born(ITEM, meta(COUNT, STAMP, HALF, TIER)) SOUP) = false
+    if kindOf(ITEM) == factRow /\ HALF =/= 30 .
+  eq holds("hippo-memory-adaptations:F3", SOUP) = true [owise] .
+  ceq holds("hippo-memory-adaptations:F6", born(ITEM, meta(COUNT, STAMP, HALF, TIER)) SOUP) = false
+    if kindOf(ITEM) == memoryRow /\ HALF =/= 60 .
+  eq holds("hippo-memory-adaptations:F6", SOUP) = true [owise] .
+
+  op startMeta : RowKind Tier -> Meta .
+  eq startMeta(KIND, TIER) = meta(startCount(KIND), startStamp(KIND), startHalf(KIND), TIER) .
+
+  op written : Item Tier Nat -> Soup .
+  eq written(ITEM, TIER, TIME) =
+    row(ITEM, startMeta(kindOf(ITEM), TIER)) made(ITEM, TIME) born(ITEM, startMeta(kindOf(ITEM), TIER)) .
+
+  crl [memory-written] : { unwritten(ITEM) now(TIME) SOUP } => { written(ITEM, noTier, TIME) now(TIME) SOUP }
+    if kindOf(ITEM) == memoryRow .
+
+  eq say(unwritten(ITEM)) = "" .
+  eq say(born(ITEM, META:Meta)) = "" .
+  eq act('memory-written) = "A memory is written." .
+  eq claim("hippo-memory-adaptations:F1") = "a new fact starts with no retrievals." .
+  eq claim("hippo-memory-adaptations:F2") = "a new fact has never been retrieved." .
+  eq claim("hippo-memory-adaptations:F3") = "a new fact has a half-life of 30 days." .
+  eq claim("hippo-memory-adaptations:F4") = "a new memory starts with no retrievals." .
+  eq claim("hippo-memory-adaptations:F5") = "a new memory has never been retrieved." .
+  eq claim("hippo-memory-adaptations:F6") = "a new memory has a half-life of 60 days." .
+endm

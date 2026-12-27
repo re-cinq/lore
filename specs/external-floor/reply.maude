@@ -1,0 +1,73 @@
+*** The reply line, and what each review line marks as its subject.
+*** @spec external-floor spec.md#The+pipelines
+mod EXTERNAL-FLOOR-REPLY is
+  including EXTERNAL-FLOOR-REVIEW-RUN .
+
+  sorts Step Key .
+  ops readReview replyStep postReply : -> Step [ctor] .
+  ops pullRequestKey headShaKey : -> Key [ctor] .
+  op replyAt : Step -> Fact [ctor] .
+  op failedOnce : Step -> Fact [ctor] .
+  op openRun : Key -> Fact [ctor] .
+  *** bookkeeping: the world in which reviews and re-checks are asked for
+  op asking : -> Fact [ctor] .
+
+  vars STEP : Step .
+  vars KEY : Key .
+  vars SOUP : Soup .
+
+  *** @stmt FR2.4 @9dac8515 code-review-reply enters at read-review and clones the repository with write access
+  rl [review-is-read] : { replyAt(readReview) SOUP } => { replyAt(replyStep) SOUP } .
+  rl [reply-is-written] : { replyAt(replyStep) SOUP } => { replyAt(postReply) SOUP } .
+  rl [reply-is-posted] : { replyAt(postReply) SOUP } => { settledAs(success) reviewPosted SOUP } .
+  *** a failed read-review or reply is retried once; a failed post-reply sends the agent round once more
+  crl [reply-visit-fails] : { replyAt(STEP) SOUP } => { replyAt(retryFrom(STEP)) failedOnce(STEP) SOUP }
+    if not has(failedOnce(STEP), SOUP) .
+  rl [reply-visit-fails-again] : { replyAt(STEP) failedOnce(STEP) SOUP } => { settledAs(iterationMax) SOUP } .
+  op retryFrom : Step -> Step .
+  eq retryFrom(postReply) = replyStep .
+  eq retryFrom(STEP) = STEP [owise] .
+
+  *** @stmt FR2.3 @86740f76 reviews of one pull request are one run, re-checks of one sha are one run, never joined
+  op joinRun : Key Soup -> Soup .
+  eq joinRun(KEY, openRun(KEY) SOUP) = openRun(KEY) SOUP .
+  eq joinRun(KEY, SOUP) = openRun(KEY) SOUP [owise] .
+  rl [review-is-asked] : { asking SOUP } => { asking joinRun(pullRequestKey, SOUP) } .
+  rl [recheck-is-asked] : { asking SOUP } => { asking joinRun(headShaKey, SOUP) } .
+  eq holds("external-floor:FR2.3", openRun(KEY) openRun(KEY) SOUP) = false .
+  eq holds("external-floor:FR2.3", SOUP) = true [owise] .
+
+  *** @stmt FR2.5 @7080d912 the reply agent takes an optional issue file, post-review an optional head_sha
+  *** @stmt FR2.14 @6f447ead the reply takes repository, pull request and review; answers land under that review
+  op replySaid : Soup -> Sayings .
+  eq replySaid(theFiles SOUP) =
+    says("external-floor:FR2.3", "line code-review", "subject", "pr_url") ;;
+    says("external-floor:FR2.3", "line code-review-recheck", "subject", "head_sha") ;;
+    says("external-floor:FR2.3", "line code-review-reply", "subject", "none") ;;
+    says("external-floor:FR2.4", "line code-review-reply", "enters at", "read-review") ;;
+    says("external-floor:FR2.4", "the reply agent station", "clone access", "write") ;;
+    says("external-floor:FR2.5", "the reply agent's need issue", "required", "optional") ;;
+    says("external-floor:FR2.5", "post-review's need head_sha", "required", "optional") ;;
+    says("external-floor:FR2.14", "line code-review-reply", "args", "repository, pull request, review") ;;
+    says("external-floor:FR2.14", "an answer of post-reply", "lands under", "a comment of that review") ;;
+    says("external-floor:FR2.14", "the reply prompt", "tells the agent to post", "nothing") .
+  eq replySaid(SOUP) = nothingSaid [owise] .
+
+  op stepName : Step -> String .
+  eq stepName(readReview) = "read-review" .
+  eq stepName(replyStep) = "reply" .
+  eq stepName(postReply) = "post-reply" .
+  eq say(replyAt(STEP)) = "The reply run is at " + stepName(STEP) + "." .
+  eq say(failedOnce(STEP)) = stepName(STEP) + " has failed once." .
+  eq say(openRun(pullRequestKey)) = "A review run of the pull request is open." .
+  eq say(openRun(headShaKey)) = "A re-check run of the sha is open." .
+  eq say(asking) = "" .
+  eq act('review-is-read) = "read-review succeeds." .
+  eq act('reply-is-written) = "The agent writes a reply." .
+  eq act('reply-is-posted) = "post-reply posts it." .
+  eq act('reply-visit-fails) = "The visit fails." .
+  eq act('reply-visit-fails-again) = "The visit fails again." .
+  eq act('review-is-asked) = "A review of the pull request is asked for." .
+  eq act('recheck-is-asked) = "A re-check of the head sha is asked for." .
+  eq claim("external-floor:FR2.3") = "one key has one open run." .
+endm

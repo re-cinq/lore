@@ -1,0 +1,79 @@
+*** The routes the server registers: the one list everything else is walked from.
+*** @spec lore-api-openapi spec.md#Problem+Statement
+mod LORE-API-OPENAPI-PROBLEM is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Route Verb Contract .
+  ops memoryRoute webhookRoute featuresRoute tokensRoute searchRoute runRoute healthRoute : -> Route [ctor] .
+  ops bareRoute strayRoute tokensList tokensWrite : -> Route [ctor] .
+  ops get post anyVerb : -> Verb [ctor] .
+  ops zodBody sidecarBody noContract : -> Contract [ctor] .
+
+  op route : Route -> Fact [ctor] .
+  op documentBuilt : -> Fact [ctor] .
+  op routesSplit : -> Fact [ctor] .
+  op operation : Route Verb String String -> Fact [ctor] .
+
+  vars ROUTE : Route .
+  vars VERB : Verb .
+  vars SOUP : Soup .
+  vars SECURITY BODY : String .
+
+  op declaredVerb : Route -> Verb .
+  eq declaredVerb(tokensRoute) = anyVerb .
+  eq declaredVerb(strayRoute) = anyVerb .
+  eq declaredVerb(searchRoute) = get .
+  eq declaredVerb(runRoute) = get .
+  eq declaredVerb(healthRoute) = get .
+  eq declaredVerb(tokensList) = get .
+  eq declaredVerb(ROUTE) = post [owise] .
+
+  op apiRoute : Route -> Bool .
+  eq apiRoute(healthRoute) = false .
+  eq apiRoute(ROUTE) = true [owise] .
+
+  op pathOf : Route -> String .
+  eq pathOf(memoryRoute) = "/api/memory" .
+  eq pathOf(strayRoute) = "/api/memory" .
+  eq pathOf(webhookRoute) = "/api/webhooks" .
+  eq pathOf(featuresRoute) = "/api/features" .
+  eq pathOf(tokensRoute) = "/api/tokens" .
+  eq pathOf(tokensList) = "/api/tokens" .
+  eq pathOf(tokensWrite) = "/api/tokens" .
+  eq pathOf(searchRoute) = "/api/search" .
+  eq pathOf(runRoute) = "/api/runs" .
+  eq pathOf(healthRoute) = "/healthz" .
+  eq pathOf(bareRoute) = "/api/bare" .
+
+  *** what a route declares about its body; a wildcard turned into a 405 fallback declares nothing
+  op contractOf : Route Soup -> Contract .
+  eq contractOf(featuresRoute, SOUP) = sidecarBody .
+  eq contractOf(tokensWrite, SOUP) = sidecarBody .
+  eq contractOf(tokensRoute, routesSplit SOUP) = noContract .
+  eq contractOf(tokensRoute, SOUP) = sidecarBody [owise] .
+  eq contractOf(bareRoute, SOUP) = noContract .
+  eq contractOf(strayRoute, SOUP) = noContract .
+  eq contractOf(ROUTE, SOUP) = zodBody [owise] .
+
+  *** @stmt B1 @c448d9ff the routes are registered in one place, the single source of truth
+  ceq holds("lore-api-openapi:B1", operation(ROUTE, VERB, SECURITY, BODY) SOUP) = false
+    if not has(route(ROUTE), SOUP) .
+  eq holds("lore-api-openapi:B1", SOUP) = true [owise] .
+
+  *** @skip @683d518c describes the wrapper before this feature; recovering the schema is FR1
+
+  op routeName : Route -> String .
+  eq routeName(tokensList) = "GET /api/tokens" .
+  eq routeName(tokensWrite) = "POST /api/tokens" .
+  eq routeName(strayRoute) = "a second wildcard on /api/memory" .
+  eq routeName(ROUTE) = pathOf(ROUTE) [owise] .
+
+  eq say(route(ROUTE)) = "The server registers " + routeName(ROUTE) + "." .
+  eq say(documentBuilt) = "The document is built." .
+  eq say(routesSplit) = "The tokens wildcard is now only a 405 fallback." .
+  eq say(operation(ROUTE, VERB, SECURITY, BODY)) = "" .
+  eq claim("lore-api-openapi:B1") = "every operation comes from a route in the one route list." .
+endm

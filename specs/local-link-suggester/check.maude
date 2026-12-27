@@ -1,0 +1,15 @@
+*** What the check of the local link suggester runs: the kernel, the parts of the spec, where a search starts.
+load ../../kernel/all.maude
+load problem.maude
+load solution.maude
+load acceptance.maude
+load limitations.maude
+load spec.maude
+
+mod LOCAL-LINK-SUGGESTER-CHECK is
+  including LOCAL-LINK-SUGGESTER .
+  including STORY .
+
+  eq checked = "local-link-suggester" .
+  eq start("two specs") = link(specOne, noLink) link(specTwo, noLink) skillFile(draft) .
+endm

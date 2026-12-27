@@ -1,0 +1,107 @@
+*** FR3: a refusal from lore-api is shown, not thrown.
+*** @spec run-failure-visibility spec.md#FR3
+mod RUN-FAILURE-VISIBILITY-REFUSAL is
+  including RUN-FAILURE-VISIBILITY-FAILED-PHASE .
+
+  sorts Action Answer Result .
+  ops refine createSpecFile split delete : -> Action [ctor] .
+  ops accepted refusal serverFault unreachable : -> Answer [ctor] .
+  ops proceeded routeError : -> Result [ctor] .
+  op errorShown : String -> Result [ctor] .
+
+  op asked : Action -> Fact [ctor] .
+  op ended : Action Answer Result -> Fact [ctor] .
+
+  vars STATUS : Status .
+  vars OUTCOME : Outcome .
+  vars REASON : Reason .
+  vars ACTION : Action .
+  vars ANSWER : Answer .
+  vars RESULT : Result .
+  vars SOUP : Soup .
+  vars MESSAGE : String .
+
+  *** one click is followed per path: its bookkeeping keeps the world finite
+  op clicked : Soup -> Bool .
+  eq clicked(asked(ACTION) SOUP) = true .
+  eq clicked(ended(ACTION, ANSWER, RESULT) SOUP) = true .
+  eq clicked(SOUP) = false [owise] .
+
+  crl [author-creates-spec-file] : { run(parked, OUTCOME, REASON) SOUP } =>
+    { asked(createSpecFile) run(parked, OUTCOME, REASON) SOUP } if not clicked(SOUP) /\ not has(failedRow, SOUP) .
+  crl [author-refines] : { SOUP } => { asked(refine) SOUP } if not clicked(SOUP) .
+  crl [author-splits] : { SOUP } => { asked(split) SOUP } if not clicked(SOUP) .
+  crl [author-deletes] : { SOUP } => { asked(delete) SOUP } if not clicked(SOUP) .
+
+  op called : Action -> String .
+  eq called(refine) = "refine" .
+  eq called(createSpecFile) = "create-spec-file" .
+  eq called(split) = "split" .
+  eq called(delete) = "delete" .
+
+  *** what lore-api said when it refused
+  op loreSaid : -> String .
+  eq loreSaid = "no plan is waiting to be accepted" .
+
+  op handle : Action Answer -> Result .
+  eq handle(ACTION, accepted) = proceeded [owise] .
+  eq handle(ACTION, refusal) = errorShown(called(ACTION) + " failed: " + loreSaid) [owise] .
+  eq handle(ACTION, serverFault) = routeError [owise] .
+  eq handle(ACTION, unreachable) = routeError [owise] .
+
+  op isShown : Result -> Bool .
+  eq isShown(errorShown(MESSAGE)) = true .
+  eq isShown(RESULT) = false [owise] .
+
+  op after : Action Status -> Status .
+  eq after(createSpecFile, parked) = awaitingMerge .
+  eq after(ACTION, STATUS) = STATUS [owise] .
+  crl [lore-accepts] : { asked(ACTION) run(STATUS, OUTCOME, REASON) SOUP } =>
+    { ended(ACTION, accepted, handle(ACTION, accepted)) run(after(ACTION, STATUS), OUTCOME, REASON) SOUP }
+    if ACTION =/= createSpecFile or STATUS == parked .
+  rl [lore-refuses] : { asked(ACTION) SOUP } => { ended(ACTION, refusal, handle(ACTION, refusal)) SOUP } .
+  rl [lore-faults] : { asked(ACTION) SOUP } => { ended(ACTION, serverFault, handle(ACTION, serverFault)) SOUP } .
+  rl [lore-unreachable] : { asked(ACTION) SOUP } =>
+    { ended(ACTION, unreachable, handle(ACTION, unreachable)) SOUP } .
+
+  *** @stmt R7 @1ca34d82 a 4xx refusal is an error rendered on the feature page
+  eq holds("run-failure-visibility:R7", ended(ACTION, refusal, RESULT) SOUP) = isShown(RESULT) .
+  eq holds("run-failure-visibility:R7", SOUP) = true [owise] .
+  op errorSaid : Soup -> Sayings .
+  eq errorSaid(ended(ACTION, ANSWER, errorShown(MESSAGE)) SOUP) =
+    shows("run-failure-visibility:R7", "action-error", "label", MESSAGE) .
+  eq errorSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt R8 @3b606235 a 5xx or an unreachable lore-api behaves as today
+  eq holds("run-failure-visibility:R8", ended(ACTION, serverFault, RESULT) SOUP) = RESULT == routeError .
+  eq holds("run-failure-visibility:R8", ended(ACTION, unreachable, RESULT) SOUP) = RESULT == routeError .
+  eq holds("run-failure-visibility:R8", SOUP) = true [owise] .
+
+  *** @stmt R9 @787627b2 refine, create-spec-file, split and delete handle a refusal the same way
+  eq holds("run-failure-visibility:R9", SOUP) =
+    isShown(handle(refine, refusal)) and isShown(handle(createSpecFile, refusal))
+    and isShown(handle(split, refusal)) and isShown(handle(delete, refusal)) .
+
+  *** @stmt R10 @eb580324 the message is "<action> failed: <what lore-api said>"
+  eq holds("run-failure-visibility:R10", ended(ACTION, refusal, errorShown(MESSAGE)) SOUP) =
+    MESSAGE == called(ACTION) + " failed: " + loreSaid .
+  eq holds("run-failure-visibility:R10", SOUP) = true [owise] .
+
+  eq say(asked(ACTION)) = "The author asks to " + called(ACTION) + "." .
+  eq say(ended(ACTION, accepted, RESULT)) = "lore-api accepts " + called(ACTION) + "." .
+  eq say(ended(ACTION, refusal, RESULT)) = "lore-api refuses " + called(ACTION) + "." .
+  eq say(ended(ACTION, serverFault, RESULT)) = "lore-api answers " + called(ACTION) + " with a 5xx." .
+  eq say(ended(ACTION, unreachable, RESULT)) = "lore-api is unreachable for " + called(ACTION) + "." .
+  eq act('author-creates-spec-file) = "The author clicks Create the spec PR." .
+  eq act('author-refines) = "The author refines." .
+  eq act('author-splits) = "The author splits." .
+  eq act('author-deletes) = "The author deletes." .
+  eq act('lore-accepts) = "lore-api accepts." .
+  eq act('lore-refuses) = "lore-api refuses." .
+  eq act('lore-faults) = "lore-api faults." .
+  eq act('lore-unreachable) = "lore-api cannot be reached." .
+  eq claim("run-failure-visibility:R7") = "a refusal is shown on the page." .
+  eq claim("run-failure-visibility:R8") = "a server fault behaves as today." .
+  eq claim("run-failure-visibility:R9") = "all four actions show a refusal." .
+  eq claim("run-failure-visibility:R10") = "the message names the refused action." .
+endm

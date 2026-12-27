@@ -1,0 +1,30 @@
+*** What the check of the query-trace-tool spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load interface.maude
+load criteria.maude
+load covering.maude
+load callers.maude
+load retired.maude
+load spec.maude
+
+mod QUERY-TRACE-TOOL-CHECK is
+  including QUERY-TRACE-TOOL .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "query-trace-tool" .
+
+  *** a spec with a violated, a drifted and an untested statement, and every way of asking
+  eq start("troubled") = idle stmt(1, violated) stmt(2, drifted) stmt(3, untested)
+    offer(summary, ready) offer(summary, repoFromCwd) offer(ordinal(1), ready) offer(ordinal(9), ready)
+    offer(substring(shared), ready) offer(substring(sharedInCapitals), ready) offer(substring(missing), ready)
+    offer(summary, noRepoFound) offer(summary, gatewayNoRepo) offer(summary, unconfigured)
+    offer(summary, forbidden) offer(summary, unreachable) offer(coveringSome, unreachable)
+    offer(callersSome, unreachable) offer(coveringSome, ready) offer(coveringNone, ready)
+    offer(callersSome, ready) offer(callersNone, ready) offer(failures, ready) .
+  eq start("clean") = idle stmt(1, clean) offer(summary, ready) .
+  eq start("empty") = idle offer(summary, ready) offer(ordinal(1), ready) offer(substring(shared), ready) .
+
+  eq said(SOUP) = interfaceSaid(SOUP) ;; coveringSaid(SOUP) ;; callersSaid(SOUP) ;; retiredSaid(SOUP) .
+endm

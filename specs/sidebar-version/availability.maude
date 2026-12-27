@@ -1,0 +1,74 @@
+*** Whether an update is available: versions, the comparison and what a page load makes of it.
+*** @spec sidebar-version spec.md#FR1
+mod SIDEBAR-VERSION-AVAILABILITY is
+  including SOUP .
+  including PHRASES .
+  protecting CONVERSION .
+
+  *** a vX.Y.Z tag, a short SHA, or no known release; what one page load knows about an update
+  sorts Version Verdict .
+  op tag : Nat Nat Nat -> Version [ctor] .
+  ops shortSha noRelease : -> Version [ctor] .
+  op unread : -> Verdict [ctor] .
+  op noVerdict : -> Verdict [ctor] .
+  op answered : Version Bool -> Verdict [ctor] .
+
+  op chartTag : Version -> Fact [ctor] .
+  op page : Verdict -> Fact [ctor] .
+
+  vars RUNNING LATEST : Version .
+  vars MAJOR MINOR PATCH MAJ MIN PAT : Nat .
+  vars SOUP : Soup .
+
+  op show : Version -> String .
+  eq show(tag(MAJOR, MINOR, PATCH)) =
+    "v" + string(MAJOR, 10) + "." + string(MINOR, 10) + "." + string(PATCH, 10) .
+  eq show(shortSha) = "0caa086" .
+  eq show(noRelease) = "null" .
+
+  op isTag : Version -> Bool .
+  eq isTag(tag(MAJOR, MINOR, PATCH)) = true .
+  eq isTag(RUNNING) = false [owise] .
+
+  op newer : Version Version -> Bool .
+  eq newer(tag(MAJOR, MINOR, PATCH), tag(MAJ, MIN, PAT)) =
+    MAJOR > MAJ or (MAJOR == MAJ and (MINOR > MIN or (MINOR == MIN and PATCH > PAT))) .
+  eq newer(LATEST, RUNNING) = false [owise] .
+
+  op updateAvailable : Version Version -> Bool .
+  eq updateAvailable(RUNNING, LATEST) = isTag(RUNNING) and isTag(LATEST) and newer(LATEST, RUNNING) [owise] .
+
+  *** @stmt V1 @4cba825b available only when both are tags and the latest is greater, compared as numbers
+  eq holds("sidebar-version:V1", chartTag(RUNNING) page(answered(LATEST, true)) SOUP) =
+    isTag(RUNNING) and isTag(LATEST) and newer(LATEST, RUNNING) .
+  eq holds("sidebar-version:V1", SOUP) = true [owise] .
+  eq scenario("sidebar-version:V1") =
+    updateAvailable(tag(1, 2, 3), tag(1, 3, 0)) and not updateAvailable(tag(1, 10, 0), tag(1, 9, 0)) == true .
+
+  *** @stmt V2 @ae0e73b7 an equal tag is no update
+  eq holds("sidebar-version:V2", chartTag(RUNNING) page(answered(RUNNING, true)) SOUP) = false .
+  eq holds("sidebar-version:V2", SOUP) = true [owise] .
+  eq scenario("sidebar-version:V2") = updateAvailable(tag(1, 3, 0), tag(1, 3, 0)) == false .
+
+  *** @stmt V3 @c422dcaf a short SHA build never has an update
+  eq holds("sidebar-version:V3", chartTag(shortSha) page(answered(LATEST, true)) SOUP) = false .
+  eq holds("sidebar-version:V3", SOUP) = true [owise] .
+  eq scenario("sidebar-version:V3") = updateAvailable(shortSha, tag(1, 3, 0)) == false .
+
+  *** @stmt V4 @8d3973a0 no known latest release, or a latest that is not a tag, is no update
+  eq holds("sidebar-version:V4", page(answered(LATEST, true)) SOUP) = isTag(LATEST) .
+  eq holds("sidebar-version:V4", SOUP) = true [owise] .
+  eq scenario("sidebar-version:V4") =
+    updateAvailable(tag(1, 2, 3), noRelease) or updateAvailable(tag(1, 2, 3), shortSha) == false .
+
+  eq say(chartTag(RUNNING)) = "The chart runs build " + show(RUNNING) + "." .
+  eq say(page(unread)) = "The page has not read the release yet." .
+  eq say(page(noVerdict)) = "The sidebar shows no verdict." .
+  eq say(page(answered(LATEST, true))) = "The sidebar learns that " + show(LATEST) + " is an update." .
+  eq say(page(answered(LATEST, false))) =
+    "The sidebar learns that the latest release " + show(LATEST) + " is no update." .
+  eq claim("sidebar-version:V1") = "an update is available only when both are tags and the latest is greater." .
+  eq claim("sidebar-version:V2") = "an equal tag is no update." .
+  eq claim("sidebar-version:V3") = "a short SHA build never has an update." .
+  eq claim("sidebar-version:V4") = "no known latest release, or one that is not a tag, is no update." .
+endm

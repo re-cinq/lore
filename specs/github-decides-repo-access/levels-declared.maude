@@ -1,0 +1,74 @@
+*** Step 2: what each route declares, and the answers the section states outright.
+*** @spec github-decides-repo-access spec.md#Step+2
+mod GITHUB-DECIDES-REPO-ACCESS-LEVELS-DECLARED is
+  including SERVICE .
+
+  vars TAG ROUTE LEVEL : String .
+
+  op levelOf : String String String -> Saying .
+  eq levelOf(TAG, LEVEL, ROUTE) = answers("github-decides-repo-access:" + TAG, ROUTE, "level", LEVEL) .
+
+  *** @skip @80149cae what a test over the codebase lists is outside what the model walks
+  *** @skip @d260d571 how that test collects factory routes is outside what the model walks
+  *** @stmt FR-004 @2b6171ce POST /api/onboard declares write
+  *** @stmt FR-006 @5bc47824 no route returns a webhook signing secret
+  *** @stmt FR-166 @04ab1969 settings need maintain
+  *** @stmt FR-167 @0250ebab webhook ensure needs admin
+  *** @stmt FR-168 @e1f93760 utopia setup needs admin
+  *** @stmt FR-169 @23e5ddf7 utopia backfill needs admin
+  *** @stmt FR-170 @e092eb12 utopia reset needs admin
+  *** @stmt FR-171 @4ce7f0ef utopia commits needs admin
+  *** @stmt FR-196 @8ee6fd28 utopia memory needs admin
+  *** @stmt FR-197 @5e8fc371 utopia releases needs admin
+  *** @stmt FR-198 @4fa7584d utopia tracker needs admin
+  *** @stmt FR-199 @5db8ca6a the loop switch needs maintain
+  *** @stmt FR-200 @3d1ed12f loop resume needs maintain
+  *** @stmt FR-201 @a3cc23a1 creating an agent definition needs admin
+  *** @stmt FR-202 @1f960da4 updating an agent definition needs admin
+  *** @stmt FR-203 @4adc45b2 deleting an agent definition needs admin
+  *** @stmt FR-476 @7585d21f moving the mirror needs admin
+  *** @stmt FR-493 @1f9c4d86 backfill coverage needs admin
+  *** @stmt FR-723 @ddb5d87f edge switch needs admin
+  *** @stmt FR-494 @53978e36 minting the CI token needs admin
+  *** @stmt FR-510 @b6667d4d marking a repository onboarded needs admin
+  *** @stmt FR-701 @7c8153c5 the onboarding webhook route needs admin
+  *** @stmt FR-735 @c95eb3ca the three secrets routes need maintain
+  *** @stmt FR-490 @9540098e a plan route carries the person, so the App writes nothing while serving them
+  *** @stmt FR-712 @9fd664e7 onboarding is serialised on the repository's identity
+  op levelsDeclared : -> Sayings .
+  eq levelsDeclared =
+    levelOf("FR-004", "write", "POST /api/onboard") ;;
+    answers("github-decides-repo-access:FR-006", "GET /api/repos/{owner}/{repo}/webhook/secret", "status", "404") ;;
+    levelOf("FR-166", "maintain", "PUT /api/repos/{owner}/{repo}/settings") ;;
+    levelOf("FR-167", "admin", "POST /api/repos/{owner}/{repo}/webhook/ensure") ;;
+    levelOf("FR-168", "admin", "POST /api/repos/{owner}/{repo}/utopia/setup") ;;
+    levelOf("FR-169", "admin", "POST /api/repos/{owner}/{repo}/utopia/backfill") ;;
+    levelOf("FR-170", "admin", "POST /api/repos/{owner}/{repo}/utopia/reset") ;;
+    levelOf("FR-171", "admin", "POST /api/repos/{owner}/{repo}/utopia/commits") ;;
+    levelOf("FR-196", "admin", "POST /api/repos/{owner}/{repo}/utopia/memory") ;;
+    levelOf("FR-197", "admin", "POST /api/repos/{owner}/{repo}/utopia/releases") ;;
+    levelOf("FR-198", "admin", "POST /api/repos/{owner}/{repo}/utopia/tracker") ;;
+    levelOf("FR-199", "maintain", "PUT /api/repos/{owner}/{repo}/loops/{key}") ;;
+    levelOf("FR-200", "maintain", "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause") ;;
+    levelOf("FR-201", "admin", "POST /api/repos/{owner}/{repo}/agent-definitions") ;;
+    levelOf("FR-202", "admin", "PUT /api/repos/{owner}/{repo}/agent-definitions/{name}") ;;
+    levelOf("FR-203", "admin", "DELETE /api/repos/{owner}/{repo}/agent-definitions/{name}") ;;
+    levelOf("FR-476", "admin", "POST /api/repos/{owner}/{repo}/mirror/move") ;;
+    levelOf("FR-493", "admin", "POST /api/repos/{owner}/{repo}/utopia/backfill/coverage") ;;
+    levelOf("FR-723", "admin", "POST /api/repos/{owner}/{repo}/utopia/edge-switch") ;;
+    levelOf("FR-494", "admin", "POST /api/repos/{owner}/{repo}/ci-token") ;;
+    levelOf("FR-510", "admin", "PUT /api/repos/{owner}/{repo}/onboarded") ;;
+    levelOf("FR-701", "admin", "POST /api/repos/{owner}/{repo}/onboarding/webhook") ;;
+    levelOf("FR-735", "maintain", "GET /api/repos/{owner}/{repo}/secrets") ;;
+    levelOf("FR-735", "maintain", "PUT /api/repos/{owner}/{repo}/secrets/{key}") ;;
+    levelOf("FR-735", "maintain", "DELETE /api/repos/{owner}/{repo}/secrets/{key}") ;;
+    answers("github-decides-repo-access:FR-265", "GET /api/chunk-types", "body", "every repository's types") ;;
+    answers("github-decides-repo-access:FR-265", "GET /api/chunk-types", "GitHub lookups", "none") ;;
+    answers("github-decides-repo-access:FR-266", "GET /api/repo-status", "body", "{ onboarded: false }") ;;
+    answersTo("github-decides-repo-access:FR-490", "a person", "a GitHub write by the App in a plan route",
+      "result", "fails") ;;
+    answersTo("github-decides-repo-access:FR-490", "a service token", "a GitHub write by the App in a plan route",
+      "result", "made") ;;
+    answers("github-decides-repo-access:FR-712", "two onboardings of one repository at once",
+      "left", "one row, one task, one run") .
+endm

@@ -1,0 +1,81 @@
+*** The week of a changelog and what it holds.
+*** @spec repo-changelog spec.md#FR1,FR2
+mod REPO-CHANGELOG-WEEK is
+  including DAILY-DIGEST-COLLECTED .
+  protecting AGREEMENT .
+
+  sort Stamp .
+  ops inWeek atNextMonday : -> Stamp [ctor] .
+  op mergedAt : Nat Person Stamp -> Fact [ctor] .
+  op closedAt : Nat Assignees Stamp -> Fact [ctor] .
+  *** closesIssue(pull request, issue)
+  op closesIssue : Nat Nat -> Fact [ctor] .
+  ops gatheringWeek weekGathered : -> Fact [ctor] .
+  op weekEntry : Owner Nat -> Fact [ctor] .
+
+  vars AUTHOR ONE TWO : Person .
+  vars OWNER : Owner .
+  vars WHO : Assignees .
+  vars STAMP : Stamp .
+  vars NUMBER OTHER HOUR : Nat .
+  vars SOUP REST WORLD : Soup .
+
+  *** @stmt W1 @5cd9a8ea a week runs from Monday 00:00 to the next Monday 00:00
+  *** hours counted from a Monday 00:00
+  op weekOf : Nat -> Nat .
+  eq weekOf(HOUR) = HOUR quo 168 .
+  eq scenario("repo-changelog:W1") = weekOf(0) == 0 and weekOf(167) == 0 and weekOf(168) == 1 .
+
+  *** @stmt W2 @5ed0f5b4 the finished weeks are those before the current one, newest first
+  op newestFinished : Nat -> Nat .
+  eq newestFinished(HOUR) = sd(weekOf(HOUR), 1) .
+  eq scenario("repo-changelog:W2") = newestFinished(342) == 1 and newestFinished(504) == 2 .
+
+  op entriesUnder : Assignees Nat -> Soup .
+  eq entriesUnder(AUTHOR, NUMBER) = weekEntry(AUTHOR, NUMBER) .
+  eq entriesUnder(both(ONE, TWO), NUMBER) = weekEntry(ONE, NUMBER) weekEntry(TWO, NUMBER) .
+  eq entriesUnder(nobody, NUMBER) = weekEntry(unassigned, NUMBER) .
+
+  op closedByMerged : Nat Soup -> Bool .
+  eq closedByMerged(NUMBER, closesIssue(OTHER, NUMBER) mergedAt(OTHER, AUTHOR, inWeek) SOUP) = true .
+  eq closedByMerged(NUMBER, SOUP) = false [owise] .
+
+  op entriesOf : Soup Soup -> Soup .
+  eq entriesOf(mergedAt(NUMBER, AUTHOR, inWeek) REST, WORLD) = weekEntry(AUTHOR, NUMBER) entriesOf(REST, WORLD) .
+  eq entriesOf(closedAt(NUMBER, WHO, inWeek) REST, WORLD) =
+    (if closedByMerged(NUMBER, WORLD) then none else entriesUnder(WHO, NUMBER) fi) entriesOf(REST, WORLD) .
+  eq entriesOf(REST, WORLD) = none [owise] .
+  rl [week-gathered] : { gatheringWeek SOUP } => { weekGathered entriesOf(SOUP, SOUP) SOUP } .
+
+  *** @stmt H1 @dc36141b merged pull requests under their author and closed issues under their assignees, newest first
+  eq holds("repo-changelog:H1", weekGathered mergedAt(NUMBER, AUTHOR, inWeek) SOUP) =
+    has(weekEntry(AUTHOR, NUMBER), SOUP) .
+  eq holds("repo-changelog:H1", weekGathered closedAt(NUMBER, both(ONE, TWO), inWeek) SOUP) =
+    closedByMerged(NUMBER, SOUP) or (has(weekEntry(ONE, NUMBER), SOUP) and has(weekEntry(TWO, NUMBER), SOUP)) .
+  eq holds("repo-changelog:H1", SOUP) = true [owise] .
+  op weekSaid : Soup -> Sayings .
+  eq weekSaid(weekGathered SOUP) = says("repo-changelog:H1", "a week's changes", "order", "newest first") .
+  eq weekSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt H2 @af4d6925 a change at the next Monday 00:00 belongs to the next week
+  eq holds("repo-changelog:H2", mergedAt(NUMBER, AUTHOR, atNextMonday) weekEntry(OWNER, NUMBER) SOUP) = false .
+  eq holds("repo-changelog:H2", closedAt(NUMBER, WHO, atNextMonday) weekEntry(OWNER, NUMBER) SOUP) = false .
+  eq holds("repo-changelog:H2", SOUP) = true [owise] .
+
+  *** @stmt H3 @5af44176 an issue a pull request of the week closes is listed once, as the pull request
+  eq holds("repo-changelog:H3", closesIssue(OTHER, NUMBER) mergedAt(OTHER, AUTHOR, inWeek)
+    weekEntry(OWNER, NUMBER) SOUP) = false .
+  eq holds("repo-changelog:H3", SOUP) = true [owise] .
+
+  eq say(mergedAt(NUMBER, AUTHOR, STAMP)) = "Pull request " + string(NUMBER, 10) + " is merged." .
+  eq say(closedAt(NUMBER, WHO, STAMP)) = "Issue " + string(NUMBER, 10) + " is closed." .
+  eq say(closesIssue(NUMBER, OTHER)) =
+    "Pull request " + string(NUMBER, 10) + " closes issue " + string(OTHER, 10) + "." .
+  eq say(gatheringWeek) = "" .
+  eq say(weekGathered) = "The week is gathered." .
+  eq say(weekEntry(OWNER, NUMBER)) = "Number " + string(NUMBER, 10) + " is under " + personName(OWNER) + "." .
+  eq act('week-gathered) = "The week's changes are gathered." .
+  eq claim("repo-changelog:H1") = "a week lists each change under its author or assignees." .
+  eq claim("repo-changelog:H2") = "a change at the next Monday 00:00 is not in the week." .
+  eq claim("repo-changelog:H3") = "an issue a pull request closes is listed once, as the pull request." .
+endm

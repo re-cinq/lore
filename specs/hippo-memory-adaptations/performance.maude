@@ -1,0 +1,14 @@
+*** NFR-1: what of the performance requirements the model can walk.
+*** @spec hippo-memory-adaptations spec.md#NFR-1
+mod HIPPO-MEMORY-ADAPTATIONS-PERFORMANCE is
+  including HIPPO-MEMORY-ADAPTATIONS-STRENGTHENING .
+
+  *** @stmt M1 @90b61016 the update is fire-and-forget: the search answers first and the update lands later
+  *** the 10ms it may add is a duration the model has no measure of
+  eq promise("hippo-memory-adaptations:M1") = promise("hippo-memory-adaptations:G2") .
+
+  *** @skip @2dc2d846 milliseconds, and whether a database is queried, are outside what the model walks
+  *** @skip @f8b9b18c how the UPDATE statement is issued is outside what the model walks
+
+  eq claim("hippo-memory-adaptations:M1") = "a search does not wait for its update, which still lands." .
+endm

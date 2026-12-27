@@ -1,0 +1,41 @@
+*** The callers shape: the route's answers and what comes back for each caller.
+*** @spec query-trace-tool spec.md#The+`callers`
+mod QUERY-TRACE-TOOL-CALLERS is
+  including QUERY-TRACE-TOOL-CRITERIA .
+
+  ops callersSome callersNone : -> Question [ctor] .
+  op callersRoute : -> Route [ctor] .
+  ops callerRow noCallersFound : -> Item [ctor] .
+
+  vars CIRC : Circumstance .
+  vars ITEMS : Items .
+  vars SOUP : Soup .
+
+  *** @stmt C2 @ec768e75 each caller comes back with its file, symbol name and start line
+  ceq answer(callersSome, CIRC, SOUP) = readFrom(callersRoute) replied(callerRow) if serves(CIRC) .
+  ceq answer(callersNone, CIRC, SOUP) = readFrom(callersRoute) replied(noCallersFound) if serves(CIRC) .
+  ceq holds("query-trace-tool:C2", call(callersSome, CIRC) replied(ITEMS) SOUP) = ITEMS == callerRow
+    if serves(CIRC) .
+  eq holds("query-trace-tool:C2", SOUP) = true [owise] .
+
+  op callersGet : -> String .
+  eq callersGet = "GET /api/repos/{owner}/{repo}/trace/callers" .
+
+  *** @stmt C1 @31549a24 the route names the symbol, walks callers or callees one hop, and refuses depth over 1
+  *** @stmt C3 @142c2c16 with no graph configured it answers an empty list
+  *** @stmt C4 @141b9a4f a request naming no symbol is refused with 400
+  op callersSaid : Soup -> Sayings .
+  eq callersSaid(SOUP) =
+    answers("query-trace-tool:C1", callersGet, "walks", "reverse references, one hop") ;;
+    answers("query-trace-tool:C1", callersGet + " with direction=callees", "walks", "references, one hop") ;;
+    answers("query-trace-tool:C1", callersGet + " with depth over 1", "status", "400") ;;
+    answers("query-trace-tool:C3", callersGet + " with no graph configured", "result", "empty list") ;;
+    answers("query-trace-tool:C4", callersGet + " with no symbol", "status", "400") .
+
+  eq called(callersSome) = "the callers of a symbol that has some" .
+  eq called(callersNone) = "the callers of a symbol that has none" .
+  eq told(callerRow ITEMS) = " one line per caller with file, symbol and line;" + told(ITEMS) .
+  eq told(noCallersFound ITEMS) = " no callers found;" + told(ITEMS) .
+  eq say(readFrom(callersRoute)) = "The tool reads the callers route." .
+  eq claim("query-trace-tool:C2") = "each caller comes back with file, symbol and line." .
+endm

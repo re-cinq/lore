@@ -1,0 +1,184 @@
+*** Step 2: one request on one repository, the level GitHub gives the person, and what the guard answers.
+*** @spec github-decides-repo-access spec.md#Step+2
+mod GITHUB-DECIDES-REPO-ACCESS-LEVELS is
+  including PROMISE .
+  including SERVICE .
+
+  sorts Caller Asker .
+  ops person service : Nat -> Caller [ctor] .
+  ops asApp ownToken notAsked : -> Asker [ctor] .
+  op offer : Caller -> Fact [ctor] .
+  op menu : String -> Fact [ctor] .
+  op call : Caller String -> Fact [ctor] .
+  ops gives granted : Nat Bool -> Fact [ctor] .
+  op step : Nat -> Fact [ctor] .
+  op done : Caller String Nat Asker -> Fact [ctor] .
+  op rows : Bool Bool -> Fact [ctor] .
+  ops merged noRepoId : -> Fact [ctor] .
+  op onboarded : Nat -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var ROUTE : String .
+  vars CALLER : Caller .
+  vars ASKER : Asker .
+  vars NUM SCOPE PERM LEVEL STATUS : Nat .
+  vars FLAG SHOWN HIDDEN : Bool .
+
+  ops readLevel writeLevel maintainLevel adminLevel : -> Nat .
+  eq readLevel = 1 .
+  eq writeLevel = 2 .
+  eq maintainLevel = 3 .
+  eq adminLevel = 4 .
+  *** @stmt FR-736 @f45209d6 maintain comes from role_name or the maintain flag, never lifting below write
+  op reading : Nat Bool -> Nat .
+  eq reading(PERM, FLAG) = if FLAG and PERM == writeLevel then maintainLevel else PERM fi .
+
+  op needs : String -> Nat .
+  eq needs("POST /api/task") = writeLevel .
+  eq needs("POST /api/onboard") = writeLevel .
+  eq needs("plan write") = writeLevel .
+  eq needs("PUT settings") = maintainLevel .
+  eq needs("PUT settings of another kind") = maintainLevel .
+  eq needs("PUT settings auto-merge") = maintainLevel .
+  eq needs("PUT loop") = maintainLevel .
+  eq needs("secrets") = maintainLevel .
+  eq needs("POST ci-token") = adminLevel .
+  *** @stmt FR-673 @45f5aee0 the pack check needs admin
+  eq needs("POST pack/check") = adminLevel .
+  eq needs(ROUTE) = readLevel [owise] .
+  ops changes spans adminList maintainList : String -> Bool .
+  eq changes(ROUTE) = needs(ROUTE) > readLevel .
+  eq spans(ROUTE) = ROUTE == "GET /api/chunks" or ROUTE == "GET /api/repos" .
+  eq adminList(ROUTE) = ROUTE == "POST ci-token" .
+  eq maintainList(ROUTE) = ROUTE == "PUT settings" or ROUTE == "PUT settings of another kind"
+      or ROUTE == "PUT settings auto-merge" or ROUTE == "PUT loop" or ROUTE == "secrets" .
+
+  op answerTo : Caller String Nat -> Nat .
+  eq answerTo(person(SCOPE), "missing plan", LEVEL) = 404 .
+  eq answerTo(person(SCOPE), "plan without repository", LEVEL) = if SCOPE >= writeLevel then 200 else 403 fi .
+  eq answerTo(person(SCOPE), "PUT settings of another kind", LEVEL) =
+    if LEVEL >= adminLevel then 200 else 403 fi .
+  eq answerTo(person(SCOPE), ROUTE, LEVEL) =
+    if spans(ROUTE) or LEVEL >= needs(ROUTE) then 200 else 403 fi [owise] .
+  eq answerTo(service(SCOPE), ROUTE, LEVEL) =
+    if (changes(ROUTE) or ROUTE == "plan without repository") and SCOPE < writeLevel then 403 else 200 fi .
+  op asks : Caller Nat -> Asker .
+  eq asks(service(SCOPE), NUM) = notAsked .
+  eq asks(person(SCOPE), NUM) = if NUM == 2 then asApp else ownToken fi .
+  op found : Caller String Nat -> Soup .
+  eq found(person(SCOPE), ROUTE, LEVEL) = if spans(ROUTE) then rows(LEVEL >= readLevel, false) else none fi .
+  eq found(service(SCOPE), ROUTE, LEVEL) = if spans(ROUTE) then rows(true, true) else none fi .
+
+  rl [caller-calls] : { menu(ROUTE) offer(CALLER) gives(PERM, FLAG) step(NUM) SOUP } =>
+    { call(CALLER, ROUTE) granted(PERM, FLAG) step(NUM) } .
+  *** 2 is writeLevel: Maude does not reduce a name in the pattern of a rule
+  rl [level-falls] : { call(CALLER, ROUTE) granted(2, false) SOUP } =>
+    { call(CALLER, ROUTE) granted(readLevel, false) SOUP } .
+  rl [guard-answers] : { call(CALLER, ROUTE) granted(PERM, FLAG) step(NUM) SOUP } =>
+    { done(CALLER, ROUTE, answerTo(CALLER, ROUTE, reading(PERM, FLAG)), asks(CALLER, NUM))
+      found(CALLER, ROUTE, reading(PERM, FLAG)) granted(PERM, FLAG) step(NUM) SOUP } .
+
+  ops onboarding decided : Soup -> Bool .
+  eq onboarding(call(person(SCOPE), "POST /api/onboard") SOUP) = true .
+  eq onboarding(done(person(SCOPE), "POST /api/onboard", 200, ASKER) SOUP) = not decided(SOUP) .
+  eq onboarding(SOUP) = false [owise] .
+  eq decided(onboarded(STATUS) SOUP) = true .
+  eq decided(SOUP) = false [owise] .
+  crl [onboarding-pr-merges] : { SOUP } => { merged SOUP } if onboarding(SOUP) /\ not has(merged, SOUP) .
+  crl [github-gives-no-id] : { SOUP } => { noRepoId SOUP } if onboarding(SOUP) /\ not has(noRepoId, SOUP) .
+  op transaction : Nat Soup -> Nat .
+  eq transaction(LEVEL, SOUP) = if has(noRepoId, SOUP) and not has(merged, SOUP) then 503
+    else if has(merged, SOUP) and LEVEL < adminLevel then 403 else 201 fi fi [owise] .
+  crl [onboarding-decided] : { done(person(SCOPE), "POST /api/onboard", 200, ASKER) granted(PERM, FLAG) SOUP } =>
+    { done(person(SCOPE), "POST /api/onboard", 200, ASKER) granted(PERM, FLAG)
+      onboarded(transaction(reading(PERM, FLAG), SOUP)) SOUP }
+    if not decided(SOUP) .
+
+  op servedBelow : String Nat Soup -> Bool .
+  eq servedBelow(ROUTE, LEVEL, done(person(SCOPE), ROUTE, 200, ASKER) granted(PERM, FLAG) SOUP) =
+    reading(PERM, FLAG) < LEVEL .
+  eq servedBelow(ROUTE, LEVEL, SOUP) = false [owise] .
+
+  *** @stmt FR-001 @7c65bebf every route that concerns a repository declares its level
+  *** @stmt FR-257 @10e281a5 and how its repository is found
+  *** @stmt FR-258 @86484245 a repository from a query, payload or record is checked like one in the path
+  *** @stmt FR-007 @286c269a a person below the declared level is answered 403
+  eq holds("github-decides-repo-access:FR-007", done(person(SCOPE), ROUTE, STATUS, ASKER) granted(PERM, FLAG) SOUP) =
+    spans(ROUTE) or ROUTE == "plan without repository" or ROUTE == "missing plan"
+      or reading(PERM, FLAG) >= needs(ROUTE) or STATUS == 403 .
+  eq holds("github-decides-repo-access:FR-007", SOUP) = true [owise] .
+  *** @stmt FR-008 @df46e713 in Step 2 GitHub is asked as the App
+  *** @stmt FR-009 @b80a33f7 from Step 3 GitHub is asked with the person's own token
+  eq holds("github-decides-repo-access:FR-008", done(person(SCOPE), ROUTE, STATUS, ASKER) step(NUM) SOUP) =
+    ASKER == (if NUM == 2 then asApp else ownToken fi) .
+  eq holds("github-decides-repo-access:FR-008", SOUP) = true [owise] .
+  *** @stmt FR-002 @933a3f4b a route that changes nothing needs read
+  eq holds("github-decides-repo-access:FR-002", done(person(SCOPE), ROUTE, STATUS, ASKER) granted(PERM, FLAG) SOUP) =
+    needs(ROUTE) =/= readLevel or spans(ROUTE) or ROUTE == "plan without repository" or ROUTE == "missing plan"
+      or (STATUS == 200) == (reading(PERM, FLAG) >= readLevel) .
+  eq holds("github-decides-repo-access:FR-002", SOUP) = true [owise] .
+  *** @stmt FR-003 @c15e1662 a route that changes anything needs write or more
+  *** @stmt FR-005 @70808632 a write or admin route asks GitHub at the time of the request, never a cache
+  eq holds("github-decides-repo-access:FR-003", done(person(SCOPE), ROUTE, 200, ASKER) granted(PERM, FLAG) SOUP) =
+    not changes(ROUTE) or reading(PERM, FLAG) >= writeLevel .
+  eq holds("github-decides-repo-access:FR-003", SOUP) = true [owise] .
+
+  *** @stmt FR-259 @a8963bbe a route over several repositories declares that it spans them
+  *** @stmt FR-260 @c5c88bb3 a spanning route returns a person only rows of repositories they can read
+  *** @stmt FR-261 @01ff8340 GET /api/chunks with no repo returns only readable chunks
+  eq holds("github-decides-repo-access:FR-260", done(person(SCOPE), ROUTE, STATUS, ASKER) rows(SHOWN, HIDDEN)
+      granted(PERM, FLAG) SOUP) = not HIDDEN and (SHOWN implies reading(PERM, FLAG) >= readLevel) .
+  eq holds("github-decides-repo-access:FR-260", SOUP) = true [owise] .
+  *** @stmt FR-262 @38a79dd9 GET /api/chunks?repo= refused without read
+  *** @stmt FR-263 @5f5da95b GET /api/context?repo= refused without read
+  *** @stmt FR-264 @a65ea24e GET /api/context-evals/documents?repo= refused without read
+  *** @stmt FR-265 @c3840fc1 GET /api/chunk-types?repo= refused without read
+  *** @stmt FR-266 @bd66576f GET /api/repo-status?repo= refused without read
+  eq holds("github-decides-repo-access:FR-262", SOUP) =
+    not servedBelow("GET /api/chunks?repo=", readLevel, SOUP)
+      and not servedBelow("GET /api/context?repo=", readLevel, SOUP)
+      and not servedBelow("GET /api/context-evals/documents?repo=", readLevel, SOUP)
+      and not servedBelow("GET /api/chunk-types?repo=", readLevel, SOUP)
+      and not servedBelow("GET /api/repo-status?repo=", readLevel, SOUP) .
+
+  op mayChange : Caller Nat -> Bool .
+  eq mayChange(person(SCOPE), LEVEL) = LEVEL >= writeLevel .
+  eq mayChange(service(SCOPE), LEVEL) = SCOPE >= writeLevel .
+  *** @stmt FR-488 @0672bb6a a plan route asks read for GET and write otherwise; others go by token scope
+  eq holds("github-decides-repo-access:FR-488", done(CALLER, "plan write", 200, ASKER) granted(PERM, FLAG) SOUP) =
+    mayChange(CALLER, reading(PERM, FLAG)) .
+  eq holds("github-decides-repo-access:FR-488", SOUP) = true [owise] .
+  *** @stmt FR-489 @1673d542 a missing plan is 404 to a person; a service token reaches plans with no lookup
+  eq holds("github-decides-repo-access:FR-489", done(person(SCOPE), "missing plan", STATUS, ASKER) SOUP) =
+    STATUS == 404 .
+  eq holds("github-decides-repo-access:FR-489", done(service(SCOPE), "missing plan", STATUS, ASKER) SOUP) =
+    STATUS == 200 and ASKER == notAsked .
+  eq holds("github-decides-repo-access:FR-489", SOUP) = true [owise] .
+
+  *** @stmt FR-165 @b358ba5d a test holds the list of admin routes and fails for any other declaring admin
+  eq holds("github-decides-repo-access:FR-165", call(CALLER, ROUTE) SOUP) =
+    needs(ROUTE) =/= adminLevel or adminList(ROUTE) .
+  eq holds("github-decides-repo-access:FR-165", SOUP) = true [owise] .
+  *** @stmt FR-737 @c2d2485f the maintain routes are exactly those of FR-166, 199, 200 and 735
+  eq holds("github-decides-repo-access:FR-737", call(CALLER, ROUTE) SOUP) =
+    (needs(ROUTE) == maintainLevel) == maintainList(ROUTE) .
+  eq holds("github-decides-repo-access:FR-737", SOUP) = true [owise] .
+  *** @stmt FR-738 @01f324d1 a maintainer changing a setting outside the list is refused
+  eq holds("github-decides-repo-access:FR-738", SOUP) =
+    not servedBelow("PUT settings of another kind", adminLevel, SOUP) .
+  *** @stmt FR-739 @b0ef0e88 switching auto-merge needs maintain, by the loop or the settings
+  eq holds("github-decides-repo-access:FR-739", done(person(SCOPE), ROUTE, STATUS, ASKER) granted(PERM, FLAG) SOUP) =
+    (ROUTE =/= "PUT loop" and ROUTE =/= "PUT settings auto-merge")
+      or (STATUS == 200) == (reading(PERM, FLAG) >= maintainLevel) .
+  eq holds("github-decides-repo-access:FR-739", SOUP) = true [owise] .
+
+  *** @stmt FR-697 @c1e78ad1 a repository whose onboarding PR merged needs admin to onboard
+  *** @stmt FR-698 @e947317b decided inside the transaction, with the level of that moment
+  *** @stmt FR-699 @63f9d275 decided on the repository's identity, whatever name was typed
+  eq holds("github-decides-repo-access:FR-697", onboarded(201) merged granted(PERM, FLAG) SOUP) =
+    reading(PERM, FLAG) >= adminLevel .
+  eq holds("github-decides-repo-access:FR-697", SOUP) = true [owise] .
+  *** @stmt FR-700 @6f1d6f55 a first onboarding with no repository id is refused 503 and creates nothing
+  eq holds("github-decides-repo-access:FR-700", onboarded(201) noRepoId SOUP) = has(merged, SOUP) .
+  eq holds("github-decides-repo-access:FR-700", SOUP) = true [owise] .
+endm

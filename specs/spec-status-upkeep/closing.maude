@@ -1,0 +1,45 @@
+*** What the spec leaves out of scope, and how it says the whole is verified.
+*** @spec spec-status-upkeep spec.md#Out+of+Scope,Verification
+mod SPEC-STATUS-UPKEEP-CLOSING is
+  including SPEC-STATUS-UPKEEP-ENFORCEMENT .
+  including SPEC-STATUS-UPKEEP-DETECTOR .
+
+  vars KIND : DocKind .
+  vars STATUS : Status .
+  vars STMTS : Stmts .
+  vars SOUP : Soup .
+  vars TALLY : Report .
+  vars WRITE : String .
+  vars PLACE : Anchor .
+
+  *** @skip @d6689b9d a non-goal about amendment prose, which no action of this spec touches
+  *** @skip @85de8d08 a clean-up of prose sections that nothing reads, left to a later sweep
+
+  *** @stmt O2 @a0f7411d rejected is never inferred, and the linter skips rejected and retired
+  op proposed : Report -> String .
+  eq proposed(noReport) = "" .
+  eq proposed(report(TALLY, WRITE, PLACE)) = WRITE .
+  ceq holds("spec-status-upkeep:O2", doc(KIND, STATUS, STMTS) SOUP) = false
+    if proposed(lint(KIND, STATUS, STMTS)) == "caller bug"
+      or terminal(STATUS) and lint(KIND, STATUS, STMTS) =/= noReport .
+  eq holds("spec-status-upkeep:O2", SOUP) = true [owise] .
+
+  *** @stmt V1 @5871dac0 a reconciled corpus is clean; any status edited off its tier gives one error on that row
+  ceq holds("spec-status-upkeep:V1", doc(KIND, STATUS, STMTS) SOUP) = false
+    if KIND =/= otherFile /\ STATUS == entitled(STMTS) /\ lint(KIND, STATUS, STMTS) =/= noReport .
+  ceq holds("spec-status-upkeep:V1", doc(KIND, STATUS, STMTS) SOUP) = false
+    if KIND =/= otherFile /\ testable(STMTS) > 0 /\ STATUS =/= entitled(STMTS)
+      /\ lint(KIND, STATUS, STMTS) == noReport .
+  eq holds("spec-status-upkeep:V1", SOUP) = true [owise] .
+
+  *** @stmt V2 @55772b54 an implemented draft spec gives one finding; honest headers give none
+  eq holds("spec-status-upkeep:V2", falseAlarm(KIND) SOUP) = false .
+  eq holds("spec-status-upkeep:V2", SOUP) = true [owise] .
+  eq scenario("spec-status-upkeep:V2") =
+    sweep(doc(specFile, draft, stmt(3, requirement, grounded)) built(specFile))
+    == doc(specFile, draft, stmt(3, requirement, grounded)) built(specFile) issue(specFile) .
+
+  eq claim("spec-status-upkeep:O2") = "rejected is never inferred and terminal docs are never linted." .
+  eq claim("spec-status-upkeep:V1") = "a status edited off its coverage tier gives one error, a matching one none." .
+  eq claim("spec-status-upkeep:V2") = "a header that is honest gets no detector finding." .
+endm

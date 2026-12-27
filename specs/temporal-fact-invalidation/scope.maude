@@ -1,0 +1,24 @@
+*** In scope: the four pieces of work, each shown by what it changes.
+*** @spec temporal-fact-invalidation spec.md#In+Scope
+mod TEMPORAL-FACT-INVALIDATION-SCOPE is
+  including TEMPORAL-FACT-INVALIDATION-DETECTION .
+  including TEMPORAL-FACT-INVALIDATION-SEARCH .
+  including TEMPORAL-FACT-INVALIDATION-MONITORING .
+
+  *** @stmt K1 @a4ce2efb the schema of memory.facts is migrated
+  eq scenario("temporal-fact-invalidation:K1") =
+    backfill(github, legacy(github, 1)) == row(github, 1, unset, nobody) .
+
+  *** @stmt K2 @4743c561 the extraction pipeline detects contradictions
+  eq scenario("temporal-fact-invalidation:K2") =
+    invalidatedCount(
+      extract(gitlab, memory(gitlab) embedding(working) clockAt(1) row(github, 1, unset, nobody))) == 1 .
+
+  *** @stmt K3 @c5cdd044 search filters out invalidated facts
+  eq scenario("temporal-fact-invalidation:K3") = search(row(github, 1, atStep(2), byFact(gitlab))) == none .
+
+  *** @stmt K4 @1dc39486 the stats of the MCP tools are updated
+  eq scenario("temporal-fact-invalidation:K4") =
+    monitoringSaid(none) ==
+      answers("temporal-fact-invalidation:M1", "lore_agent_stats", "invalidated facts", "0") .
+endm

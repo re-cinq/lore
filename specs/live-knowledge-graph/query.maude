@@ -1,0 +1,65 @@
+*** Reading the graph: the MCP tool, the HTTP route and the knowledge facade.
+*** @spec live-knowledge-graph spec.md#FR-4
+mod LIVE-KNOWLEDGE-GRAPH-QUERY is
+  including LIVE-KNOWLEDGE-GRAPH-SCHEMA .
+
+  vars NAME SOURCE TARGET : Name .
+  vars REL OTHER : Relation .
+  vars TRIPLE : Triple .
+  vars VALIDITY : Validity .
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  *** @stmt G1 @06cb08c0 the tool returns the entity's relationships, one hop
+  op query : Name Soup -> Soup .
+  eq query(NAME, link(triple(SOURCE, REL, TARGET), VALIDITY, TEXT) SOUP) =
+    (if VALIDITY == live and (SOURCE == NAME or TARGET == NAME)
+     then link(triple(SOURCE, REL, TARGET), VALIDITY, TEXT) else none fi) query(NAME, SOUP) .
+  eq query(NAME, SOUP) = none [owise] .
+  op narrowed : Relation Soup -> Soup .
+  eq narrowed(REL, link(triple(SOURCE, OTHER, TARGET), VALIDITY, TEXT) SOUP) =
+    (if REL == OTHER then link(triple(SOURCE, OTHER, TARGET), VALIDITY, TEXT) else none fi) narrowed(REL, SOUP) .
+  eq narrowed(REL, SOUP) = none [owise] .
+  eq scenario("live-knowledge-graph:G1") =
+    query(postgres, link(triple(authService, dependsOn, postgres), live, repoContent)
+      link(triple(backendTeam, owns, authService), live, repoContent))
+    == link(triple(authService, dependsOn, postgres), live, repoContent) .
+
+  *** @stmt G3 @a1a3f90b results are filtered to live edges by default
+  op noneEnded : Soup -> Bool .
+  eq noneEnded(link(TRIPLE, ended, TEXT) SOUP) = false .
+  eq noneEnded(SOUP) = true [owise] .
+  eq holds("live-knowledge-graph:G3", SOUP) =
+    noneEnded(query(authService, SOUP)) and noneEnded(query(postgres, SOUP)) .
+
+  *** @stmt G2 @d90a353d the depth parameter is dropped: one hop, no depth
+  *** @stmt G4 @103f1015 optional repo scope; the read binds the queried repo
+  *** @stmt G5 @1410ab07 what the /api/graph route passes through and answers
+  *** @stmt G6 @9e2fa7d4 the facade lists specs and ADRs from the team schema or org_shared
+  *** @stmt G7 @f70822ea the in-memory knowledge double mirrors the Pg adapter
+  op querySaid : Soup -> Sayings .
+  eq querySaid(SOUP) =
+    answers("live-knowledge-graph:G1", "lore_query_graph", "returns", "entities and relationships") ;;
+    answers("live-knowledge-graph:G1", "lore_query_graph", "hops", "1") ;;
+    answers("live-knowledge-graph:G2", "lore_query_graph", "depth parameter", "none") ;;
+    answers("live-knowledge-graph:G3", "lore_query_graph", "invalidated edges", "excluded") ;;
+    answers("live-knowledge-graph:G4", "lore_query_graph", "repo parameter", "optional, bound to the read") ;;
+    answers("live-knowledge-graph:G5", "GET /api/graph", "passes to the read",
+      "entity, relation_type, repo, include_invalidated") ;;
+    answersTo("live-knowledge-graph:G5", "no database pool", "GET /api/graph", "status", "503") ;;
+    answersTo("live-knowledge-graph:G5", "repo not owner/name", "GET /api/graph", "status", "400") ;;
+    answersTo("live-knowledge-graph:G5", "failing read", "GET /api/graph", "status", "500") ;;
+    answersTo("live-knowledge-graph:G6", "valid team", "list specs and ADRs", "chunks read from", "the team schema") ;;
+    answersTo("live-knowledge-graph:G6", "invalid team schema", "list specs and ADRs", "chunks read from",
+      "org_shared") ;;
+    answersTo("live-knowledge-graph:G6", "unprovisioned team schema", "list specs and ADRs", "chunks read from",
+      "org_shared") ;;
+    answers("live-knowledge-graph:G7", "in-memory spec and ADR listing", "returns",
+      "distinct sorted .md paths, title = path") ;;
+    answersTo("live-knowledge-graph:G7", "no term", "in-memory graph read", "returns", "all seeded rows") ;;
+    answersTo("live-knowledge-graph:G7", "a term", "in-memory graph read", "matches entity", "case-insensitively") ;;
+    answers("live-knowledge-graph:G7", "in-memory queryTrace", "returns", "the not-deployed sentence") ;;
+    answers("live-knowledge-graph:G7", "in-memory assembleContext", "returns", "the seeded canned text") .
+
+  eq claim("live-knowledge-graph:G3") = "a query returns no invalidated edge by default." .
+endm

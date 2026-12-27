@@ -1,0 +1,12 @@
+*** Dependencies: what is there already for the work to be built on.
+*** @spec hippo-memory-adaptations spec.md#Dependencies
+mod HIPPO-MEMORY-ADAPTATIONS-DEPENDENCIES is
+  including HIPPO-MEMORY-ADAPTATIONS-RETRIEVAL .
+
+  *** @skip @6ab20bac names tables that already exist; NFR-2 states what happens to their rows
+  *** @skip @bc3d8cee names existing search code, not a behaviour of this spec
+  *** @skip @b823ec67 names existing jobs, not a behaviour of this spec
+  *** @skip @87f2ea9d names existing outcome detection; Scenario 5 states what is done with it
+  *** @skip @1a45bb07 names an existing template system, not a behaviour of this spec
+  *** @skip @bdf2e874 names an outside embedding service, which the model does not walk
+endm

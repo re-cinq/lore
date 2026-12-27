@@ -1,0 +1,66 @@
+*** What Lore keeps: the floors it knows and one row for each cluster.
+*** @spec running-stations-in-any-k8s-cluster spec.md#Floors+and+clusters
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-LORE is
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-FLOOR .
+
+  sorts Url Who .
+  ops homeFloor strangerUrl : -> Url [ctor] .
+  ops admin nobody : -> Who [ctor] .
+
+  op floorKnown : Url -> Fact [ctor] .
+  op row : Cluster Url Who -> Fact [ctor] .
+  *** a request that names a URL or an id, and bookkeeping for a floor asked before the refusal
+  op asking : Url -> Fact [ctor] .
+  ops askingBadName floorAsked probe : -> Fact [ctor] .
+
+  vars CLUSTER : Cluster .
+  vars SOUP : Soup .
+  vars URL : Url .
+  vars WHO OTHER : Who .
+
+  *** @stmt FR8 @683963bc Lore knows its floors by public URL; today one
+  eq holds("running-stations-in-any-k8s-cluster:FR8", floorKnown(strangerUrl) SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR8", SOUP) = true [owise] .
+
+  *** @stmt FR9 @2af63e31 one row per cluster Lore knows, keyed on floor URL and id
+  eq holds("running-stations-in-any-k8s-cluster:FR9", row(CLUSTER, URL, WHO) row(CLUSTER, URL, OTHER) SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR9", SOUP) = true [owise] .
+
+  *** @stmt FR10 @3814ad4c a cluster found on a known floor with no row is listed and gets its row
+  op hasRow : Cluster Soup -> Bool .
+  eq hasRow(CLUSTER, row(CLUSTER, URL, WHO) SOUP) = true .
+  eq hasRow(CLUSTER, SOUP) = false [owise] .
+  crl [lore-lists-clusters] : { floorKnown(URL) onFloor(CLUSTER) SOUP } =>
+    { row(CLUSTER, URL, nobody) floorKnown(URL) onFloor(CLUSTER) SOUP }
+    if not hasRow(CLUSTER, SOUP) .
+
+  *** @stmt FR11 @8232d2e0 connecting to an unknown floor URL is refused 422 before any floor is asked
+  *** @stmt FR12 @be89798b an id that is not a DNS label is refused before any floor is asked
+  crl [admin-names-an-unknown-floor] : { probe SOUP } => { asking(strangerUrl) SOUP } if not has(floorAsked, SOUP) .
+  crl [admin-names-a-bad-id] : { probe SOUP } => { askingBadName SOUP } if not has(floorAsked, SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:FR11", asking(strangerUrl) floorAsked SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR11", SOUP) = true [owise] .
+  eq holds("running-stations-in-any-k8s-cluster:FR12", askingBadName floorAsked SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR12", SOUP) = true [owise] .
+
+  op loreSaid : Soup -> Sayings .
+  eq loreSaid(asking(strangerUrl) SOUP) =
+    answers("running-stations-in-any-k8s-cluster:FR11", "POST /api/clusters", "status", "422") ;;
+    answers("running-stations-in-any-k8s-cluster:FR11", "POST /api/clusters", "code", "unknown_floor") .
+  eq loreSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(floorKnown(URL)) = "Lore knows a floor by its public URL." .
+  eq say(row(CLUSTER, URL, WHO)) = "Lore has a row for " + called(CLUSTER) + "." .
+  eq unsay(row(CLUSTER, URL, WHO), SOUP) = "Lore's row for " + called(CLUSTER) + " is deleted." .
+  eq say(asking(URL)) = "A connect names a floor URL Lore does not know." .
+  eq say(askingBadName) = "A connect names an id that is not a DNS label." .
+  eq say(floorAsked) = "A floor is asked." .
+  eq say(probe) = "" .
+  eq act('lore-lists-clusters) = "Lore lists the clusters." .
+  eq act('admin-names-an-unknown-floor) = "An admin connects to an unknown floor URL." .
+  eq act('admin-names-a-bad-id) = "An admin connects with a bad id." .
+  eq claim("running-stations-in-any-k8s-cluster:FR8") = "Lore knows only the floors it is configured with." .
+  eq claim("running-stations-in-any-k8s-cluster:FR9") = "there is one row per floor URL and cluster id." .
+  eq claim("running-stations-in-any-k8s-cluster:FR11") = "an unknown floor URL is refused before a floor is asked." .
+  eq claim("running-stations-in-any-k8s-cluster:FR12") = "a bad id is refused before a floor is asked." .
+endm

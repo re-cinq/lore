@@ -1,0 +1,5 @@
+*** Splits the local stdio MCP adapter from the remote REST API: the whole of the four parts.
+*** @spec split-local-remote-api spec.md
+mod SPLIT-LOCAL-REMOTE-API is
+  including SPLIT-LOCAL-REMOTE-API-ACCEPTANCE .
+endm

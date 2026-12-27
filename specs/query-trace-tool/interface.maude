@@ -1,0 +1,94 @@
+*** The tool's interface: what a call and a reply are made of, and what the registration says.
+*** @spec query-trace-tool spec.md#Interface
+mod QUERY-TRACE-TOOL-INTERFACE is
+  including SOUP .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Flag Word Question Circumstance Route Item Items .
+  subsort Item < Items .
+
+  ops violated drifted untested clean : -> Flag [ctor] .
+  ops shared sharedInCapitals missing : -> Word [ctor] .
+  op summary : -> Question [ctor] .
+  op ordinal : Nat -> Question [ctor] .
+  op substring : Word -> Question [ctor] .
+  ops ready repoFromCwd noRepoFound gatewayNoRepo unconfigured forbidden unreachable : -> Circumstance [ctor] .
+  op documentRoute : -> Route [ctor] .
+
+  op noItem : -> Items [ctor] .
+  op __ : Items Items -> Items [ctor assoc id: noItem] .
+
+  *** a statement of the spec's graph, by its ordinal
+  op stmt : Nat Flag -> Fact [ctor] .
+  op idle : -> Fact [ctor] .
+  op offer : Question Circumstance -> Fact [ctor] .
+  op call : Question Circumstance -> Fact [ctor] .
+  op replied : Items -> Fact [ctor] .
+  op readFrom : Route -> Fact [ctor] .
+
+  vars QUE : Question .
+  vars CIRC : Circumstance .
+  vars ITEMS : Items .
+  vars SOUP : Soup .
+  vars NUM : Nat .
+  vars FLAG : Flag .
+
+  *** the facts a call's answer adds
+  op answer : Question Circumstance Soup -> Soup .
+
+  rl [developer-asks] : { idle offer(QUE, CIRC) SOUP } => { call(QUE, CIRC) SOUP } .
+
+  crl [tool-answers] : { call(QUE, CIRC) SOUP } => { answer(QUE, CIRC, SOUP) call(QUE, CIRC) SOUP }
+    if not answered(SOUP) .
+
+  op answered : Soup -> Bool .
+  eq answered(replied(ITEMS) SOUP) = true .
+  eq answered(SOUP) = false [owise] .
+
+  op serves : Circumstance -> Bool .
+  eq serves(CIRC) = CIRC == ready or CIRC == repoFromCwd .
+
+  op emptyDocument : Soup -> Bool .
+  eq emptyDocument(stmt(NUM, FLAG) SOUP) = false .
+  eq emptyDocument(SOUP) = true [owise] .
+
+  *** @stmt I1 @bd5b93b0 the tool is named lore-query-trace
+  *** @stmt P1 @a972c8c0 the spec parameter is required
+  *** @stmt P3 @9618e9b1 the repo parameter is optional and defaults to the one detected from cwd
+  op interfaceSaid : Soup -> Sayings .
+  eq interfaceSaid(SOUP) =
+    answers("query-trace-tool:I1", "registration", "name", "lore-query-trace") ;;
+    answers("query-trace-tool:P1", "registration", "spec-parameter", "required") ;;
+    answers("query-trace-tool:P3", "registration", "repo-parameter", "optional, detected from cwd") .
+
+  op called : Question -> String .
+  eq called(summary) = "the whole spec, with no selector" .
+  eq called(ordinal(NUM)) = "statement number " + string(NUM, 10) .
+  eq called(substring(shared)) = "the statements containing a word two of them share" .
+  eq called(substring(sharedInCapitals)) = "the statements containing that shared word, typed in capitals" .
+  eq called(substring(missing)) = "a word no statement contains" .
+
+  op where : Circumstance -> String .
+  eq where(ready) = "" .
+  eq where(repoFromCwd) = " (repo omitted, one detected)" .
+  eq where(noRepoFound) = " (repo omitted, none detected)" .
+  eq where(gatewayNoRepo) = " (in the agent gateway, no repo named)" .
+  eq where(unconfigured) = " (LORE_API_URL or token unset)" .
+  eq where(forbidden) = " (the remote says 403 insufficient scope)" .
+  eq where(unreachable) = " (the remote is unreachable)" .
+
+  op named : Flag -> String .
+  eq named(violated) = "violated" .
+  eq named(drifted) = "drifted" .
+  eq named(untested) = "untested" .
+  eq named(clean) = "tested and clean" .
+
+  eq say(stmt(NUM, FLAG)) = "Statement " + string(NUM, 10) + " of the spec is " + named(FLAG) + "." .
+  eq say(idle) = "" .
+  eq say(offer(QUE, CIRC)) = "" .
+  eq say(call(QUE, CIRC)) = "The developer asks for " + called(QUE) + where(CIRC) + "." .
+  eq say(readFrom(documentRoute)) = "The tool reads the trace/document route." .
+  eq act('developer-asks) = "A developer calls lore-query-trace." .
+  eq act('tool-answers) = "The tool answers." .
+endm

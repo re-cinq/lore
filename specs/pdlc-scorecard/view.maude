@@ -1,0 +1,100 @@
+*** User Story 1: opening the Scorecard from the side navigation, and what its tiles show.
+*** @spec pdlc-scorecard spec.md#User+Story+1
+mod PDLC-SCORECARD-VIEW is
+  including SOUP .
+  protecting SCREEN .
+  protecting PHRASES .
+
+  sorts Repo Run Tile Figure Unmeasured Page .
+  subsorts Figure Unmeasured < Tile .
+  ops alpha beta : -> Repo [ctor] .
+  ops runOne runTwo runThree : -> Run [ctor] .
+  ops qualityGate leadTimeFigure costPerChange : -> Figure [ctor] .
+  ops planGate specGate securityGate straightThrough interventions : -> Unmeasured [ctor] .
+  ops contextEval ideaToQueued mergeToDeploy : -> Unmeasured [ctor] .
+  ops homePage scorecardPage : -> Page [ctor] .
+
+  op signedIn : -> Fact [ctor] .
+  op readable : Repo -> Fact [ctor] .
+  op item : Run Repo -> Fact [ctor] .
+  op page : Page -> Fact [ctor] .
+  *** bookkeeping: a run that a figure on the opened page was computed from
+  op computedFrom : Figure Run -> Fact [ctor] .
+
+  vars FIGURE : Figure .
+  vars TILE : Unmeasured .
+  vars REPO : Repo .
+  vars RUN : Run .
+  vars SOUP REST : Soup .
+
+  op called : Tile -> String .
+  eq called(qualityGate) = "Quality gate" .
+  eq called(leadTimeFigure) = "Lead time" .
+  eq called(costPerChange) = "Cost per merged change" .
+  eq called(planGate) = "Plan gate" .
+  eq called(specGate) = "Spec gate" .
+  eq called(securityGate) = "Security gate" .
+  eq called(straightThrough) = "Straight-through processing" .
+  eq called(interventions) = "Interventions per merged change" .
+  eq called(contextEval) = "Context-eval answered rate" .
+  eq called(ideaToQueued) = "Idea to ticket queued" .
+  eq called(mergeToDeploy) = "Merge to deploy" .
+
+  op gathered : Figure Soup Soup -> Soup .
+  eq gathered(FIGURE, item(RUN, REPO) REST, SOUP) =
+    if has(readable(REPO), SOUP) then computedFrom(FIGURE, RUN) else none fi gathered(FIGURE, REST, SOUP) .
+  eq gathered(FIGURE, REST, SOUP) = none [owise] .
+
+  op outOfScope : Soup -> Bool .
+  ceq outOfScope(computedFrom(FIGURE, RUN) item(RUN, REPO) SOUP) = true if not has(readable(REPO), SOUP) .
+  eq outOfScope(SOUP) = false [owise] .
+
+  *** @stmt V1 @682ff7dd selecting Scorecard shows 30-day figures of readable repositories: three live, others not
+  op openScorecard : Soup -> Soup .
+  eq openScorecard(SOUP) =
+    gathered(qualityGate, SOUP, SOUP) gathered(leadTimeFigure, SOUP, SOUP) gathered(costPerChange, SOUP, SOUP)
+    SOUP [owise] .
+  rl [viewer-selects-scorecard] : { signedIn page(homePage) SOUP } =>
+    { signedIn page(scorecardPage) openScorecard(SOUP) } .
+  eq holds("pdlc-scorecard:V1", SOUP) = not outOfScope(SOUP) .
+  eq scenario("pdlc-scorecard:V1") =
+    openScorecard(readable(alpha) item(runOne, alpha) item(runThree, beta))
+    == readable(alpha) item(runOne, alpha) item(runThree, beta)
+       computedFrom(qualityGate, runOne) computedFrom(leadTimeFigure, runOne) computedFrom(costPerChange, runOne) .
+  op liveSaid : Figure -> Sayings .
+  eq liveSaid(FIGURE) = shows("pdlc-scorecard:V1", called(FIGURE), "status", "live") .
+  op markedSaid : Unmeasured -> Sayings .
+  eq markedSaid(TILE) =
+    shows("pdlc-scorecard:V1", called(TILE), "status", "not measured") ;;
+    shows("pdlc-scorecard:V1", "reason of " + called(TILE), "within", called(TILE)) ;;
+    shows("pdlc-scorecard:V1", "target of " + called(TILE), "within", called(TILE)) .
+  op viewSaid : Soup -> Sayings .
+  eq viewSaid(signedIn page(homePage) SOUP) =
+    shows("pdlc-scorecard:V1", "Scorecard nav entry", "within", "side navigation") ;;
+    shows("pdlc-scorecard:V1", "Scorecard nav entry", "beside", "Analytics and Spend") ;;
+    shows("pdlc-scorecard:V1", "Scorecard nav entry", "action", "viewer-selects-scorecard") .
+  eq viewSaid(page(scorecardPage) SOUP) =
+    shows("pdlc-scorecard:V1", "Scorecard page", "window", "30 days") ;;
+    shows("pdlc-scorecard:V1", "Scorecard page", "scope", "readable repositories") ;;
+    liveSaid(qualityGate) ;; liveSaid(leadTimeFigure) ;; liveSaid(costPerChange) ;;
+    markedSaid(planGate) ;; markedSaid(specGate) ;; markedSaid(securityGate) ;; markedSaid(straightThrough) ;;
+    markedSaid(interventions) ;; markedSaid(contextEval) ;; markedSaid(ideaToQueued) ;; markedSaid(mergeToDeploy) .
+  eq viewSaid(SOUP) = nothingSaid [owise] .
+
+  op runName : Run -> String .
+  eq runName(runOne) = "run one" .
+  eq runName(runTwo) = "run two" .
+  eq runName(runThree) = "run three" .
+  op repoName : Repo -> String .
+  eq repoName(alpha) = "alpha" .
+  eq repoName(beta) = "beta" .
+
+  eq say(signedIn) = "The viewer is signed in." .
+  eq say(readable(REPO)) = "The viewer can read repository " + repoName(REPO) + "." .
+  eq say(item(RUN, REPO)) = "Repository " + repoName(REPO) + " has " + runName(RUN) + "." .
+  eq say(page(homePage)) = "The viewer is on another Lore page." .
+  eq say(page(scorecardPage)) = "The viewer is on the Scorecard page." .
+  eq say(computedFrom(FIGURE, RUN)) = called(FIGURE) + " is computed from " + runName(RUN) + "." .
+  eq act('viewer-selects-scorecard) = "The viewer selects Scorecard in the side navigation." .
+  eq claim("pdlc-scorecard:V1") = "the figures are computed only from readable repositories." .
+endm

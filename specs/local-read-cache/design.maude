@@ -1,0 +1,198 @@
+*** The Design section: the entry files, the key, the TTL, eviction, enablement and the read-through wrapper.
+*** @spec local-read-cache spec.md#Design
+mod LOCAL-READ-CACHE-DESIGN is
+  including SOUP .
+  including CLOCK .
+
+  sorts Tool Arg Args Repo Key Health Perm Had ReadKind Cause Env Mode .
+  subsort Arg < Args .
+
+  ops searchMemory queryGraph assembleContext taskLogs : -> Tool [ctor] .
+  ops queryArg limitArg undefinedArg : -> Arg [ctor] .
+  op noArgs : -> Args [ctor] .
+  op _&_ : Args Args -> Args [ctor assoc comm id: noArgs] .
+  ops repoA repoB : -> Repo [ctor] .
+  op key : Tool Args Repo -> Key [ctor] .
+  ops sound corrupt superseded : -> Health [ctor] .
+  op mode600 : -> Perm [ctor] .
+  ops noCopy brokenCopy freshCopy expiredCopy : -> Had [ctor] .
+  ops hit live staleCopy denial rejection outageError notConfigured : -> ReadKind [ctor] .
+  ops noCall okay okayIncomplete okayUnwritten outage refusedStatus authDenied unconfigured : -> Cause [ctor] .
+  ops envUnset envTrue envFalse : -> Env [ctor] .
+  ops localStdio gkeServer gateway : -> Mode [ctor] .
+
+  *** the world: where the adapter runs, how it is set up, which reads the session makes
+  op mode : Mode -> Fact [ctor] .
+  op envEnabled : Env -> Fact [ctor] .
+  op configEnabled : Bool -> Fact [ctor] .
+  op maxEntries : Nat -> Fact [ctor] .
+  op override : Tool Nat -> Fact [ctor] .
+  op known : Key -> Fact [ctor] .
+  op unlabeled : Key -> Fact [ctor] .
+  op entry : Key Nat Health Perm -> Fact [ctor] .
+  *** bookkeeping: the last read, what it met and what copy it had; a cache write; a denial not yet lifted
+  op answered : Key ReadKind Cause Had -> Fact [ctor] .
+  op wrote : -> Fact [ctor] .
+  op revoked : Key -> Fact [ctor] .
+
+  vars TOOL : Tool .
+  vars ARGS : Args .
+  vars REPO : Repo .
+  vars KEY : Key .
+  vars HEALTH : Health .
+  vars PERM : Perm .
+  vars KIND : ReadKind .
+  vars CAUSE : Cause .
+  vars HAD : Had .
+  vars SOUP : Soup .
+  vars TIME STORED TTL LIMIT : Nat .
+  vars FLAG : Bool .
+
+  eq wrote wrote = wrote .
+  eq revoked(KEY) revoked(KEY) = revoked(KEY) .
+  *** @stmt D2 @94ad71aa the key is made of tool, canonical args and repo; argument order never changes it
+  op canonical : Args -> Args .
+  eq canonical(undefinedArg & ARGS) = canonical(ARGS) .
+  eq canonical(ARGS) = ARGS [owise] .
+  op keyOf : Tool Args Repo -> Key .
+  eq keyOf(TOOL, ARGS, REPO) = key(TOOL, canonical(ARGS), REPO) .
+  eq scenario("local-read-cache:D2") =
+    keyOf(searchMemory, queryArg & limitArg & undefinedArg, repoA) == keyOf(searchMemory, limitArg & queryArg, repoA) .
+
+  *** @stmt D3 @f1ebd28d a per-tool TTL on the policy, optionally overridden per tool by config.json
+  op policyTtl : Tool -> Nat .
+  eq policyTtl(taskLogs) = 24 .
+  eq policyTtl(TOOL) = 1 [owise] .
+  op ttlOf : Tool Soup -> Nat .
+  eq ttlOf(TOOL, override(TOOL, TTL) SOUP) = TTL .
+  eq ttlOf(TOOL, SOUP) = policyTtl(TOOL) [owise] .
+
+  op copyOf : Key Soup -> Had .
+  eq copyOf(key(TOOL, ARGS, REPO), entry(key(TOOL, ARGS, REPO), STORED, sound, PERM) now(TIME) SOUP) =
+    if sd(TIME, STORED) < ttlOf(TOOL, SOUP) then freshCopy else expiredCopy fi .
+  eq copyOf(KEY, entry(KEY, STORED, corrupt, PERM) SOUP) = brokenCopy .
+  eq copyOf(KEY, SOUP) = noCopy [owise] .
+
+  *** @stmt D5 @e65d515b LORE_CACHE_ENABLED wins over config.json's enabled, which defaults to enabled
+  op enabled : Soup -> Bool .
+  eq enabled(envEnabled(envTrue) SOUP) = true .
+  eq enabled(envEnabled(envFalse) SOUP) = false .
+  eq enabled(envEnabled(envUnset) configEnabled(FLAG) SOUP) = FLAG .
+  eq enabled(SOUP) = true [owise] .
+
+  op active : Soup -> Bool .
+  eq active(mode(gkeServer) SOUP) = false .
+  eq active(SOUP) = enabled(SOUP) [owise] .
+
+  *** @stmt D4 @b4e847ba past max_entries (default 2000) the oldest entries by storedAt are removed
+  op limitOf : Soup -> Nat .
+  eq limitOf(maxEntries(LIMIT) SOUP) = LIMIT .
+  eq limitOf(SOUP) = 2000 [owise] .
+  op entries : Soup -> Nat .
+  eq entries(entry(KEY, STORED, HEALTH, PERM) SOUP) = s entries(SOUP) .
+  eq entries(SOUP) = 0 [owise] .
+  op oldest : Soup Nat -> Nat .
+  eq oldest(entry(KEY, STORED, HEALTH, PERM) SOUP, TIME) = oldest(SOUP, min(STORED, TIME)) .
+  eq oldest(SOUP, TIME) = TIME [owise] .
+  op dropAt : Nat Soup -> Soup .
+  eq dropAt(STORED, entry(KEY, STORED, HEALTH, PERM) SOUP) = SOUP .
+  *** evict(ROOM, soup) drops the oldest until at most ROOM entries remain
+  op evict : Nat Soup -> Soup .
+  eq evict(LIMIT, SOUP) = if entries(SOUP) > LIMIT then evict(LIMIT, dropAt(oldest(SOUP, 1000), SOUP)) else SOUP fi .
+  eq scenario("local-read-cache:D4") =
+    evict(1, maxEntries(1) entry(key(searchMemory, noArgs, repoA), 0, sound, mode600)
+      entry(key(queryGraph, noArgs, repoA), 1, sound, mode600))
+    == maxEntries(1) entry(key(queryGraph, noArgs, repoA), 1, sound, mode600) .
+
+  op forget : Key Soup -> Soup .
+  eq forget(KEY, entry(KEY, STORED, HEALTH, PERM) SOUP) = forget(KEY, SOUP) .
+  eq forget(KEY, SOUP) = SOUP [owise] .
+
+  *** @stmt D1 @169d06f8 one file per entry, files 0600 (the directory mode and its path are not walked)
+  op store : Key Soup -> Soup .
+  *** the entry just written is the newest, even when the coarse clock gives it the same step as another
+  eq store(KEY, now(TIME) SOUP) =
+    wrote entry(KEY, TIME, sound, mode600) now(TIME) evict(sd(limitOf(SOUP), 1), forget(KEY, SOUP)) .
+
+  op record : Key ReadKind Cause Soup -> Soup .
+  eq record(KEY, KIND, CAUSE, SOUP) = answered(KEY, KIND, CAUSE, copyOf(KEY, SOUP)) unanswered(SOUP) .
+  op unanswered : Soup -> Soup .
+  eq unanswered(answered(KEY, KIND, CAUSE, HAD) SOUP) = SOUP .
+  eq unanswered(SOUP) = SOUP [owise] .
+
+  op cacheable : Key Cause -> Bool .
+  eq cacheable(key(taskLogs, ARGS, REPO), okayIncomplete) = false .
+  eq cacheable(KEY, CAUSE) = CAUSE =/= okayUnwritten [owise] .
+
+  *** @stmt D6 @619035b1 the wrapper: fresh hit, store on ok, stale when unreachable, nothing when denied
+  op succeed : Key Cause Soup -> Soup .
+  eq succeed(KEY, CAUSE, SOUP) =
+    if active(SOUP) and cacheable(KEY, CAUSE) then store(KEY, revive(KEY, record(KEY, live, CAUSE, SOUP)))
+    else revive(KEY, record(KEY, live, CAUSE, SOUP)) fi [owise] .
+  op revive : Key Soup -> Soup .
+  eq revive(KEY, revoked(KEY) SOUP) = SOUP .
+  eq revive(KEY, SOUP) = SOUP [owise] .
+  op fail : Key Cause Soup -> Soup .
+  eq fail(KEY, outage, SOUP) =
+    if active(SOUP) and (copyOf(KEY, SOUP) == expiredCopy or copyOf(KEY, SOUP) == freshCopy)
+    then record(KEY, staleCopy, outage, SOUP) else record(KEY, outageError, outage, SOUP) fi [owise] .
+  eq fail(KEY, refusedStatus, SOUP) = record(KEY, rejection, refusedStatus, SOUP) [owise] .
+  eq fail(KEY, authDenied, SOUP) = revoked(KEY) record(KEY, denial, authDenied, SOUP) [owise] .
+  eq fail(KEY, unconfigured, SOUP) = record(KEY, notConfigured, unconfigured, SOUP) [owise] .
+  eq holds("local-read-cache:D6", answered(KEY, KIND, CAUSE, expiredCopy) SOUP) =
+    not active(SOUP) or (CAUSE =/= outage and CAUSE =/= refusedStatus) or KIND == staleCopy .
+  eq holds("local-read-cache:D6", SOUP) = true [owise] .
+  eq claim("local-read-cache:D6") = "when unreachable, a stale entry is served if one exists." .
+
+  op goesOut : Key Soup -> Bool .
+  eq goesOut(KEY, SOUP) = not (active(SOUP) and copyOf(KEY, SOUP) == freshCopy) .
+
+  crl [read-hits-fresh] : { known(KEY) SOUP } => { record(KEY, hit, noCall, known(KEY) SOUP) }
+    if not goesOut(KEY, known(KEY) SOUP) .
+  crl [read-succeeds] : { known(KEY) SOUP } => { succeed(KEY, okay, known(KEY) SOUP) }
+    if goesOut(KEY, known(KEY) SOUP) .
+  crl [read-finds-job-unfinished] : { known(KEY) SOUP } => { succeed(KEY, okayIncomplete, known(KEY) SOUP) }
+    if goesOut(KEY, known(KEY) SOUP) .
+  crl [read-succeeds-write-fails] : { known(KEY) SOUP } => { succeed(KEY, okayUnwritten, known(KEY) SOUP) }
+    if goesOut(KEY, known(KEY) SOUP) .
+  crl [read-finds-outage] : { known(KEY) SOUP } => { fail(KEY, outage, known(KEY) SOUP) }
+    if goesOut(KEY, known(KEY) SOUP) .
+  crl [read-is-refused] : { known(KEY) SOUP } => { fail(KEY, refusedStatus, known(KEY) SOUP) }
+    if goesOut(KEY, known(KEY) SOUP) .
+  crl [read-is-denied] : { known(KEY) SOUP } => { fail(KEY, authDenied, known(KEY) SOUP) }
+    if goesOut(KEY, known(KEY) SOUP) .
+  crl [read-is-unconfigured] : { known(KEY) SOUP } => { fail(KEY, unconfigured, known(KEY) SOUP) }
+    if goesOut(KEY, known(KEY) SOUP) .
+  rl [entry-is-damaged] : { entry(KEY, STORED, sound, PERM) SOUP } => { entry(KEY, STORED, corrupt, PERM) SOUP } .
+
+  eq say(mode(localStdio)) = "The adapter runs locally over stdio." .
+  eq say(mode(gkeServer)) = "This is the GKE server." .
+  eq say(mode(gateway)) = "This is the lore-mcp gateway." .
+  eq say(envEnabled(envTrue)) = "LORE_CACHE_ENABLED is true." .
+  eq say(envEnabled(envFalse)) = "LORE_CACHE_ENABLED is false." .
+  eq say(envEnabled(envUnset)) = "" .
+  eq say(configEnabled(FLAG)) = "" .
+  eq say(maxEntries(LIMIT)) = "The cache holds at most " + string(LIMIT, 10) + " entries." .
+  eq say(override(TOOL, TTL)) = "config.json overrides a TTL with " + string(TTL, 10) + "." .
+  eq say(unlabeled(KEY)) = "One caller asks for unlabeled answers." .
+  eq say(known(KEY)) = "" .
+  op called : Key -> String .
+  eq called(key(searchMemory, ARGS, REPO)) = "the memory search" .
+  eq called(key(queryGraph, ARGS, REPO)) = "the graph query" .
+  eq called(key(assembleContext, ARGS, repoA)) = "the context assembly in repo A" .
+  eq called(key(assembleContext, ARGS, repoB)) = "the context assembly in repo B" .
+  eq called(key(taskLogs, ARGS, REPO)) = "the job log read" .
+  eq say(entry(KEY, STORED, sound, PERM)) = "A copy of " + called(KEY) + " is stored." .
+  eq say(entry(KEY, STORED, corrupt, PERM)) = "The stored copy of " + called(KEY) + " is damaged." .
+  eq say(wrote) = "" .
+  eq say(revoked(KEY)) = "The backend has denied access to " + called(KEY) + "." .
+  eq act('read-hits-fresh) = "A read finds a fresh copy." .
+  eq act('read-succeeds) = "A read reaches the backend and gets an answer." .
+  eq act('read-finds-job-unfinished) = "A read gets an answer that is not complete." .
+  eq act('read-succeeds-write-fails) = "A read gets an answer but the cache write fails." .
+  eq act('read-finds-outage) = "A read finds the backend unreachable, with no status." .
+  eq act('read-is-refused) = "A read gets a non-auth 4xx refusal with a status." .
+  eq act('read-is-denied) = "A read is denied with 401 or 403." .
+  eq act('read-is-unconfigured) = "A read finds no API URL or token." .
+  eq act('entry-is-damaged) = "A stored entry gets corrupted." .
+endm

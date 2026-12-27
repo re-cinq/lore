@@ -1,0 +1,50 @@
+*** Memory search that can follow the graph one hop.
+*** @spec live-knowledge-graph spec.md#Scenario+3,FR-5
+mod LIVE-KNOWLEDGE-GRAPH-SEARCH is
+  including LIVE-KNOWLEDGE-GRAPH-SCHEMA .
+
+  op related : Name -> Fact [ctor] .
+
+  vars NAME SOURCE TARGET : Name .
+  vars REL : Relation .
+  vars VALIDITY : Validity .
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  eq related(NAME) related(NAME) = related(NAME) .
+  eq say(related(NAME)) = "" .
+
+  *** @stmt C2 @742238ba facts are found and edges followed to related entities
+  op neighbors : Name Soup -> Soup .
+  eq neighbors(NAME, link(triple(SOURCE, REL, TARGET), VALIDITY, TEXT) SOUP) =
+    (if VALIDITY == live and SOURCE == NAME then related(TARGET) else none fi)
+    (if VALIDITY == live and TARGET == NAME then related(SOURCE) else none fi) neighbors(NAME, SOUP) .
+  eq neighbors(NAME, SOUP) = none [owise] .
+  eq scenario("live-knowledge-graph:C2") =
+    neighbors(postgres, link(triple(authService, dependsOn, postgres), live, repoContent)
+      link(triple(backendTeam, owns, authService), live, repoContent))
+    == related(authService) .
+
+  *** @stmt C1 @094e7102 an agent searches for database performance
+  *** @stmt C3 @37037353 results include direct matches and graph-traversal results
+  *** @stmt C4 @baaa494f search optionally follows one hop
+  *** @stmt C5 @4c05771e graph-augmented results are clearly marked
+  *** @stmt C6 @0c634d6c an agent can opt out of graph augmentation
+  *** @stmt H1 @7f132229 lore_search_memory takes graph_augment, false by default
+  *** @stmt H2 @06fa77d3 when enabled, results get one-hop neighbors of matched entities
+  *** @stmt H3 @eb8f010f graph results weigh less than direct matches
+  op searchSaid : Soup -> Sayings .
+  eq searchSaid(SOUP) =
+    answers("live-knowledge-graph:C1", "lore_search_memory", "direct matches", "included") ;;
+    answers("live-knowledge-graph:C3", "lore_search_memory graph_augment=true", "direct matches", "included") ;;
+    answers("live-knowledge-graph:C3", "lore_search_memory graph_augment=true", "graph results", "included") ;;
+    answers("live-knowledge-graph:C4", "lore_search_memory graph_augment=true", "hops", "1") ;;
+    answers("live-knowledge-graph:C5", "lore_search_memory graph_augment=true", "graph results marked", "yes") ;;
+    answers("live-knowledge-graph:C6", "lore_search_memory", "graph results", "none") ;;
+    answers("live-knowledge-graph:H1", "lore_search_memory", "graph_augment default", "false") ;;
+    answers("live-knowledge-graph:H1", "lore_search_memory", "graph results", "none") ;;
+    answers("live-knowledge-graph:H2", "lore_search_memory graph_augment=true", "graph results", "included") ;;
+    answers("live-knowledge-graph:H2", "lore_search_memory graph_augment=true", "hops", "1") ;;
+    answers("live-knowledge-graph:H3", "lore_search_memory graph_augment=true", "graph result weight",
+      "below direct matches") .
+endm

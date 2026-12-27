@@ -1,0 +1,103 @@
+*** The walked flow of one run, and what must be true of it and of the files the skill ships.
+*** @spec local-link-suggester spec.md#Acceptance+Criteria
+mod LOCAL-LINK-SUGGESTER-ACCEPTANCE is
+  including LOCAL-LINK-SUGGESTER-SOLUTION .
+
+  sorts Release .
+  ops draft checkedIn : -> Release [ctor] .
+  op skillFile : Release -> Fact [ctor] .
+  ops listed exampleShown : -> Fact [ctor] .
+  *** bookkeeping for A3 and A6: a PR of another shape, a run refused; no rule of this spec adds either
+  ops otherShape turnedAway : Spec -> Fact [ctor] .
+
+  vars SPEC : Spec .
+  vars SOUP : Soup .
+
+  *** @stmt A1 @f5a2c99f the skill file, once checked in, is in the list of available skills
+  *** @stmt A7 @d5b05fa5 an example transcript shows one full happy path
+  rl [skill-is-checked-in] : { skillFile(draft) SOUP } => { skillFile(checkedIn) listed exampleShown SOUP } .
+  eq holds("local-link-suggester:A1", skillFile(checkedIn) SOUP) = has(listed, SOUP) .
+  eq holds("local-link-suggester:A1", SOUP) = true [owise] .
+  eq holds("local-link-suggester:A7", skillFile(checkedIn) SOUP) = has(exampleShown, SOUP) .
+  eq holds("local-link-suggester:A7", SOUP) = true [owise] .
+
+  *** @stmt A2 @3fb7d07c the skill reads, picks, discovers, judges, edits, then commits and opens a PR
+  op begin : Spec Soup -> Soup .
+  eq begin(SPEC, SOUP) = run(SPEC, asked) SOUP [owise] .
+  crl [developer-runs-skill] : { link(SPEC, noLink) SOUP } => { begin(SPEC, link(SPEC, noLink) SOUP) }
+    if not hasRun(SPEC, SOUP) .
+  crl [developer-runs-skill-on-linked-spec] : { link(SPEC, byHand) SOUP } => { begin(SPEC, link(SPEC, byHand) SOUP) }
+    if not hasRun(SPEC, SOUP) .
+  rl [skill-reads-and-picks] : { run(SPEC, asked) SOUP } => { run(SPEC, picked) done(SPEC, wasRead) SOUP } .
+  crl [skill-discovers-tests] : { run(SPEC, picked) SOUP } => { run(SPEC, found) SOUP } if not noisy(SPEC) .
+  rl [skill-finds-a-match] : { run(SPEC, found) link(SPEC, noLink) SOUP } =>
+    { judge(SPEC, matched, link(SPEC, noLink) SOUP) } .
+  rl [skill-finds-no-match] : { run(SPEC, found) SOUP } => { judge(SPEC, unmatched, SOUP) } .
+  rl [skill-edits-spec] : { run(SPEC, matched) SOUP } => { run(SPEC, edited) insert(SPEC, SOUP) } .
+  rl [skill-opens-pr] : { run(SPEC, approved) SOUP } => { run(SPEC, opened) openPr(SPEC, SOUP) } .
+  ceq holds("local-link-suggester:A2", pullRequest(bySkill, SPEC) link(SPEC, suggested) SOUP) = false
+    if not (has(done(SPEC, wasRead), SOUP) and has(done(SPEC, wasJudged), SOUP)) .
+  eq holds("local-link-suggester:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @c53c9068 commit message, branch name and labels match the cron's
+  eq holds("local-link-suggester:A3", otherShape(SPEC) SOUP) = false .
+  eq holds("local-link-suggester:A3", SOUP) = true [owise] .
+
+  *** @stmt A4 @08071dfa a statement that already has a test link is skipped
+  op insert : Spec Soup -> Soup .
+  eq insert(SPEC, link(SPEC, noLink) SOUP) = link(SPEC, suggested) SOUP .
+  eq insert(SPEC, SOUP) = SOUP [owise] .
+  eq holds("local-link-suggester:A4", done(SPEC, authored) link(SPEC, suggested) SOUP) = false .
+  eq holds("local-link-suggester:A4", SOUP) = true [owise] .
+
+  *** @stmt A5 @5d954cff with no match it says so and asks; a no-op PR only on request, else it stops
+  rl [developer-asks-for-empty-pr] : { run(SPEC, unmatched) SOUP } =>
+    { run(SPEC, emptyAccepted) done(SPEC, acceptedEmpty) SOUP } .
+  rl [run-stops-by-default] : { run(SPEC, unmatched) SOUP } => { run(SPEC, stopped) SOUP } .
+  rl [skill-opens-empty-pr] : { run(SPEC, emptyAccepted) SOUP } => { run(SPEC, opened) openPr(SPEC, SOUP) } .
+  ceq holds("local-link-suggester:A5", pullRequest(bySkill, SPEC) SOUP) = false
+    if not has(link(SPEC, suggested), SOUP) /\ not has(done(SPEC, acceptedEmpty), SOUP) .
+  eq holds("local-link-suggester:A5", SOUP) = true [owise] .
+
+  *** @stmt A6 @a3c1c762 works on any checked-out repo, onboarded or not, with no call to or data from Lore
+  ceq holds("local-link-suggester:A6", turnedAway(SPEC) SOUP) = false if not onboarded(SPEC) .
+  eq holds("local-link-suggester:A6", serverTouched(SPEC) SOUP) = false .
+  eq holds("local-link-suggester:A6", SOUP) = true [owise] .
+
+  eq say(run(SPEC, asked)) = "The developer runs the skill on " + called(SPEC) + "." .
+  eq say(run(SPEC, picked)) = "The skill has read the spec and picked statements." .
+  eq say(run(SPEC, narrowing)) = "The skill waits for a narrower scope." .
+  eq say(run(SPEC, found)) = "The skill has candidate tests." .
+  eq say(run(SPEC, matched)) = "The skill has matched a test to the statement." .
+  eq say(run(SPEC, unmatched)) = "The skill reports no match and asks what to do." .
+  eq say(run(SPEC, edited)) = "The skill has finished its edit of " + called(SPEC) + "." .
+  eq say(run(SPEC, approved)) = "The author has approved the PR." .
+  eq say(run(SPEC, emptyAccepted)) = "The developer wants a PR with no suggestion." .
+  eq say(run(SPEC, opened)) = "The run ends with a PR." .
+  eq say(run(SPEC, stopped)) = "The run stops." .
+  eq say(skillFile(draft)) = "The skill file is not checked in." .
+  eq say(skillFile(checkedIn)) = "The skill file is checked in." .
+  eq say(listed) = "The skill is in the list of available skills." .
+  eq say(exampleShown) = "The example transcript is there." .
+  eq say(otherShape(SPEC)) = "A PR of another shape is opened." .
+  eq say(turnedAway(SPEC)) = "The run on " + called(SPEC) + " is refused." .
+  eq act('skill-is-checked-in) = "Someone checks the skill file in." .
+  eq act('developer-runs-skill) = "The developer runs the skill." .
+  eq act('developer-runs-skill-on-linked-spec) = "The developer runs the skill on a linked spec." .
+  eq act('skill-reads-and-picks) = "The skill reads, segments, classifies and picks." .
+  eq act('skill-discovers-tests) = "The skill searches for candidate tests." .
+  eq act('skill-finds-a-match) = "The skill judges and finds a match." .
+  eq act('skill-finds-no-match) = "The skill judges and finds no match." .
+  eq act('skill-edits-spec) = "The skill edits the spec." .
+  eq act('skill-opens-pr) = "The skill commits and opens the PR." .
+  eq act('developer-asks-for-empty-pr) = "The developer asks for a PR anyway." .
+  eq act('run-stops-by-default) = "The developer gives no go-ahead." .
+  eq act('skill-opens-empty-pr) = "The skill opens a PR with no suggestion." .
+  eq claim("local-link-suggester:A1") = "a checked-in skill file is listed as a skill." .
+  eq claim("local-link-suggester:A2") = "a suggestion is in a PR only after the spec was read and judged." .
+  eq claim("local-link-suggester:A3") = "every PR of the skill has the cron's shape." .
+  eq claim("local-link-suggester:A4") = "a hand-written link is never replaced by the skill." .
+  eq claim("local-link-suggester:A5") = "a PR with no suggestion is opened only when the developer asks." .
+  eq claim("local-link-suggester:A6") = "no run is refused for a repo outside Lore, and none touches Lore." .
+  eq claim("local-link-suggester:A7") = "the example transcript ships with the skill." .
+endm

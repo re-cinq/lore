@@ -1,0 +1,54 @@
+*** What the spec sets out to reach: the problem, the scope and the success criteria.
+*** @spec retrieval-benchmarks spec.md#Problem+Statement,In+Scope,Out+of+Scope,Success+Criteria
+mod RETRIEVAL-BENCHMARKS-OUTCOMES is
+  including RETRIEVAL-BENCHMARKS-DASHBOARD .
+  including RETRIEVAL-BENCHMARKS-BASELINE .
+  including PROMISE .
+
+  vars TOOL : Tool .
+  vars BAND : Band .
+  vars SOUP : Soup .
+
+  *** @skip @71fd9d0f why the feature is wanted: knowing whether performance degrades as data grows
+  *** @skip @8753011a why the feature is wanted: setting realistic SLAs
+  *** @skip @3e750f29 why the feature is wanted: finding the bottleneck
+  *** @skip @47e1f0dc why the feature is wanted: deciding on later features
+  *** @skip @98547f59 names what is left out: there is no client-side tracking to walk
+  *** @skip @3367a0d1 names what is left out: distributed tracing
+  *** @skip @bfa4239e names what is left out: automatic tuning
+
+  *** @stmt S1 @25637267 every retrieval MCP call has a latency_ms field in the audit log
+  *** @stmt I1 @655bf6a1 server-side latency instrumentation
+  *** @stmt I2 @42f26225 audit log metadata for latency
+  eq holds("retrieval-benchmarks:S1", SOUP) = timed(SOUP) .
+
+  *** @stmt S2 @da64dc85 the dashboard shows p50, p95 and p99 for the last 7 days
+  *** @stmt I3 @669da059 the analytics dashboard widget
+  op criteriaRows : Soup -> Sayings .
+  eq criteriaRows(latency(TOOL, BAND) SOUP) =
+    shows("retrieval-benchmarks:S2", "row of " + toolName(TOOL), "columns", "p50, p95, p99") ;;
+    shows("retrieval-benchmarks:S2", "row of " + toolName(TOOL), "window", "last 7 days") ;;
+    criteriaRows(SOUP) .
+  eq criteriaRows(SOUP) = nothingSaid [owise] .
+
+  *** @stmt S3 @ace27484 baseline p95 measurements are established
+  *** @stmt I4 @3bddf095 the benchmark script
+  op scheduled : -> Fact [ctor] .
+  eq promise("retrieval-benchmarks:S3") = [] (there(scheduled) -> <> there(reported)) .
+
+  *** @stmt S4 @3fef4426 the team knows whether Lore is under or over the 200ms target
+  op badged : Soup -> Bool .
+  eq badged(latency(TOOL, BAND) SOUP) =
+    has(says("retrieval-benchmarks:D4", "screen badge of " + toolName(TOOL), "label",
+      if BAND == upTo200 then "OK" else ">200ms" fi), toolRows(latency(TOOL, BAND))) and badged(SOUP) .
+  eq badged(SOUP) = true [owise] .
+  op has : Saying Sayings -> Bool .
+  eq has(SAYING:Saying, SAYING:Saying ;; SAYINGS:Sayings) = true .
+  eq has(SAYING:Saying, SAYINGS:Sayings) = false [owise] .
+  eq holds("retrieval-benchmarks:S4", SOUP) = badged(SOUP) .
+
+  eq say(scheduled) = "" .
+  eq claim("retrieval-benchmarks:S1") = "every retrieval call has latency_ms in the audit log." .
+  eq claim("retrieval-benchmarks:S3") = "a scheduled benchmark establishes a baseline in the end." .
+  eq claim("retrieval-benchmarks:S4") = "every measured tool is badged as under or over 200ms." .
+endm

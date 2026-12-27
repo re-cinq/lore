@@ -1,0 +1,37 @@
+*** The static graph file is imported into the tables once, and then left behind.
+*** @spec live-knowledge-graph spec.md#FR-6
+mod LIVE-KNOWLEDGE-GRAPH-MIGRATION is
+  including LIVE-KNOWLEDGE-GRAPH-POPULATION .
+
+  ops staticGraph migrated : -> Fact [ctor] .
+  op graphFile : -> Text [ctor] .
+
+  vars SOUP : Soup .
+
+  *** the spec does not say what graph.json holds: a small snapshot from before the auth migration
+  op fileEntities : -> Founds .
+  eq fileEntities = found(authService, service) & found(express, technology) & found(backendTeam, team) .
+  op fileEdges : -> Triples .
+  eq fileEdges = triple(authService, uses, express) ## triple(backendTeam, owns, authService) .
+
+  *** @stmt M1 @a189f2b5 graph.json is imported into the new tables by a one-time script
+  op importFile : Soup -> Soup .
+  eq importFile(SOUP) = writeEdges(fileEdges, graphFile, upsertEntities(fileEntities, migrated SOUP)) [owise] .
+  rl [static-graph-imported] : { staticGraph SOUP } => { importFile(SOUP) } .
+  eq holds("live-knowledge-graph:M1", migrated SOUP) = linked(fileEdges, SOUP) .
+  eq holds("live-knowledge-graph:M1", SOUP) = true [owise] .
+
+  *** @stmt M2 @ec4f8307 after migration nothing depends on the static graph file
+  *** @stmt M3 @217e9a83 the offline graph build process is deprecated
+  op migrationSaid : Soup -> Sayings .
+  eq migrationSaid(SOUP) =
+    (if has(migrated, SOUP)
+     then answers("live-knowledge-graph:M2", "lore_query_graph", "reads graphrag/graph.json", "no")
+     else nothingSaid fi) ;;
+    answers("live-knowledge-graph:M3", "offline graph build", "status", "deprecated") .
+
+  eq say(staticGraph) = "The static graph file has not been imported." .
+  eq say(migrated) = "The static graph file is imported." .
+  eq act('static-graph-imported) = "The migration script imports graph.json." .
+  eq claim("live-knowledge-graph:M1") = "what the static graph held is in the new tables after migration." .
+endm

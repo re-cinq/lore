@@ -1,0 +1,183 @@
+*** Releases take the place of weeks.
+*** @spec repo-changelog spec.md#FR7
+mod REPO-CHANGELOG-RELEASES is
+  including REPO-CHANGELOG-TAB .
+
+  sorts Refusal Since .
+  ops mirrorRefusal unavailable otherFailure : -> Refusal [ctor] .
+  ops sinceRelease beforeRelease : -> Since [ctor] .
+  ops releaseEnabled storedRelease laterPage pendingStart : -> Fact [ctor] .
+  op change : Nat Since -> Fact [ctor] .
+  op unreleased : Nat -> Fact [ctor] .
+  op gatheringUnreleased : -> Fact [ctor] .
+  op startedRun : Bool -> Fact [ctor] .
+  op refusal : Refusal -> Fact [ctor] .
+
+  vars NUMBER COUNT : Nat .
+  vars SINCE : Since .
+  vars JOINED : Bool .
+  vars WHY : Refusal .
+  vars SOUP : Soup .
+
+  op releases : Soup -> Bool .
+  eq releases(SOUP) = has(releaseEnabled, SOUP) or has(storedRelease, SOUP) .
+
+  *** @stmt R1 @22411c04 release.enabled or a stored release: mode releases, weeks empty; neither: as before
+  op modeSaid : Soup -> Sayings .
+  eq modeSaid(SOUP) =
+    if releases(SOUP)
+    then answers("repo-changelog:R1", "GET changelog", "mode", "releases") ;;
+      answers("repo-changelog:R1", "GET changelog", "weeks", "empty")
+    else answers("repo-changelog:R1", "GET changelog", "mode", "no new keys") fi .
+
+  *** @stmt R2 @60d32532 releases newest first, paged by the end of the last; a before of the other kind is 400
+  op cursorSaid : Soup -> Sayings .
+  eq cursorSaid(SOUP) =
+    if releases(SOUP)
+    then answers("repo-changelog:R2", "GET changelog", "before", "the end of the last release") ;;
+      answers("repo-changelog:R2", "GET changelog", "status for before=a week key", "400") ;;
+      answers("repo-changelog:R2", "GET changelog", "releases order", "newest first") ;;
+      answers("repo-changelog:R2", "GET changelog", "each release",
+        "version, bump, range end, summary, changes, GitHub link, where published")
+    else answers("repo-changelog:R2", "GET changelog", "status for before=a timestamp", "400") fi .
+
+  *** @stmt R3 @d9d80f9c the first page carries what is unreleased for one GitHub read; a later page neither
+  op countSince : Soup -> Nat .
+  eq countSince(change(NUMBER, sinceRelease) SOUP) = s countSince(SOUP) .
+  eq countSince(SOUP) = 0 [owise] .
+  rl [unreleased-read] : { gatheringUnreleased SOUP } => { unreleased(countSince(SOUP)) SOUP } .
+  eq holds("repo-changelog:R3", unreleased(COUNT) SOUP) = COUNT == countSince(SOUP) .
+  eq holds("repo-changelog:R3", SOUP) = true [owise] .
+  op blockSaid : Soup -> Sayings .
+  eq blockSaid(laterPage SOUP) =
+    hides("repo-changelog:R3", "unreleased block") ;;
+    answers("repo-changelog:R3", "GET changelog", "unreleased reads of a later page", "0") .
+  eq blockSaid(unreleased(COUNT) SOUP) =
+    if releases(SOUP)
+    then answers("repo-changelog:R3", "GET changelog", "unreleased reads of the first page", "1") ;;
+      headingSaid
+    else nothingSaid fi [owise] .
+  eq blockSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt R4 @c2fa5e3a releases with range, summary, changes and links, Older releases; without releases, weeks
+  op listSaid : Soup -> Sayings .
+  eq listSaid(SOUP) =
+    if releases(SOUP)
+    then shows("repo-changelog:R4", "changelog list", "lists", "releases") ;;
+      shows("repo-changelog:R4", "release title", "text", "the version") ;;
+      shows("repo-changelog:R4", "release date range", "text", "start to end") ;;
+      shows("repo-changelog:R4", "release summary", "text", "markdown") ;;
+      shows("repo-changelog:R4", "release changes", "grouped", "like a week's") ;;
+      says("repo-changelog:R4", "GitHub release link", "shown", "when there is one") ;;
+      says("repo-changelog:R4", "Published to line", "shown", "when it was published") ;;
+      shows("repo-changelog:R4", "older releases link", "slot", "changelog pager")
+    else shows("repo-changelog:R4", "changelog list", "lists", "weeks") fi .
+
+  *** @stmt R5 @2a2d3f9f Unreleased above the releases; with no release yet, Release now apart from the weeks
+  op apartSaid : -> Sayings .
+  eq apartSaid =
+    shows("repo-changelog:R5", "release now", "apart from", "the weeks") ;;
+    shows("repo-changelog:R5", "changelog list", "lists", "weeks") ;;
+    shows("repo-changelog:R5", "release now note", "text", "from the first release on, releases are listed") .
+  op offerSaid : Soup -> Sayings .
+  eq offerSaid(laterPage SOUP) = nothingSaid .
+  eq offerSaid(unreleased(COUNT) SOUP) =
+    (if has(storedRelease, SOUP)
+     then shows("repo-changelog:R5", "unreleased block", "place", "above the releases")
+     else apartSaid fi) ;; pressSaid(COUNT, SOUP) .
+  eq offerSaid(SOUP) = if releases(SOUP) then nothingSaid else apartSaid ;; uncountedSaid(SOUP) fi [owise] .
+
+  *** @stmt R6 @97d1be3b Release now counts the unreleased changes; with none it is disabled and says so
+  op nothingLabel : Soup -> String .
+  eq nothingLabel(SOUP) =
+    if has(storedRelease, SOUP) then "Nothing merged since vX.Y.Z" else "Nothing merged yet" fi .
+  op pressSaid : Nat Soup -> Sayings .
+  eq pressSaid(COUNT, pendingStart SOUP) =
+    shows("repo-changelog:R8", "release now", "state", "pending") .
+  eq pressSaid(0, SOUP) =
+    shows("repo-changelog:R6", "release now", "state", "disabled") ;;
+    shows("repo-changelog:R6", "release now", "label", nothingLabel(SOUP)) [owise] .
+  eq pressSaid(COUNT, SOUP) =
+    shows("repo-changelog:R6", "release now", "state", "enabled") ;;
+    shows("repo-changelog:R6", "release now", "count", string(COUNT, 10)) ;; actionSaid(SOUP) [owise] .
+  *** a response without the new keys carries no unreleased changes to count
+  op uncountedSaid : Soup -> Sayings .
+  eq uncountedSaid(pendingStart SOUP) = shows("repo-changelog:R8", "release now", "state", "pending") .
+  eq uncountedSaid(SOUP) = shows("repo-changelog:R6", "release now", "state", "enabled") ;; actionSaid(SOUP) [owise] .
+  eq holds("repo-changelog:R6", tabOpen SOUP) = releases(SOUP) or has(laterPage, SOUP) or counted(SOUP) .
+  eq holds("repo-changelog:R6", SOUP) = true [owise] .
+  op counted : Soup -> Bool .
+  eq counted(unreleased(COUNT) SOUP) = true .
+  eq counted(SOUP) = false [owise] .
+
+  *** @stmt R7 @9ec940d7 Release now sits directly under the block's heading, above the changes
+  op headingSaid : -> Sayings .
+  eq headingSaid =
+    shows("repo-changelog:R7", "release now", "within", "unreleased block") ;;
+    shows("repo-changelog:R7", "release now", "place", "under the unreleased heading") .
+
+  *** @stmt R8 @da67b40e pressing posts, pends so it cannot be pressed twice, then links to the run, saying if joined
+  crl [release-now-pressed] : { tabOpen SOUP } => { tabOpen pendingStart cleared(SOUP) } if pressable(SOUP) .
+  rl [release-started] : { pendingStart SOUP } => { startedRun(false) SOUP } .
+  rl [release-joined] : { pendingStart SOUP } => { startedRun(true) SOUP } .
+  op started : Soup -> Bool .
+  eq started(startedRun(JOINED) SOUP) = true .
+  eq started(SOUP) = false [owise] .
+  op someUnreleased : Soup -> Bool .
+  eq someUnreleased(unreleased(s COUNT) SOUP) = true .
+  eq someUnreleased(SOUP) = false [owise] .
+  op pressable : Soup -> Bool .
+  eq pressable(SOUP) = not has(pendingStart, SOUP) and not started(SOUP) and not has(laterPage, SOUP)
+    and (someUnreleased(SOUP) or not releases(SOUP)) .
+  op actionSaid : Soup -> Sayings .
+  eq actionSaid(SOUP) =
+    if started(SOUP) then nothingSaid
+    else shows("repo-changelog:R8", "release now", "action", "release-now-pressed") fi .
+  eq holds("repo-changelog:R8", pendingStart startedRun(JOINED) SOUP) = false .
+  eq holds("repo-changelog:R8", SOUP) = true [owise] .
+  op joinText : Bool -> String .
+  eq joinText(true) = "joined the run already open" .
+  eq joinText(false) = "started a run" .
+
+  *** @stmt R9 @e13ab276 a refusal is a plain sentence, never swallowed, and the button can be pressed again
+  rl [release-refused-mirror] : { pendingStart SOUP } => { refusal(mirrorRefusal) SOUP } .
+  rl [release-refused-unavailable] : { pendingStart SOUP } => { refusal(unavailable) SOUP } .
+  rl [release-failed] : { pendingStart SOUP } => { refusal(otherFailure) SOUP } .
+  *** pressing again puts the sentence away
+  op cleared : Soup -> Soup .
+  eq cleared(refusal(WHY) SOUP) = SOUP .
+  eq cleared(SOUP) = SOUP [owise] .
+  op sentence : Refusal -> String .
+  eq sentence(mirrorRefusal) = "the repository is another's public mirror" .
+  eq sentence(unavailable) = "Lore has no floor or database right now" .
+  eq sentence(otherFailure) = "lore-api's message" .
+  op resultSaid : Soup -> Sayings .
+  eq resultSaid(startedRun(JOINED) SOUP) = shows("repo-changelog:R8", "run link", "text", joinText(JOINED)) .
+  eq resultSaid(refusal(WHY) SOUP) = shows("repo-changelog:R9", "release error", "text", sentence(WHY)) .
+  eq resultSaid(SOUP) = nothingSaid [owise] .
+
+  op releasesSaid : Soup -> Sayings .
+  eq releasesSaid(tabOpen SOUP) =
+    modeSaid(SOUP) ;; cursorSaid(SOUP) ;; blockSaid(SOUP) ;; listSaid(SOUP) ;; offerSaid(SOUP) ;; resultSaid(SOUP) .
+  eq releasesSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(releaseEnabled) = "The repository has release.enabled on." .
+  eq say(storedRelease) = "The repository has a stored release." .
+  eq say(laterPage) = "A later page is shown." .
+  eq say(pendingStart) = "The release is starting." .
+  eq say(change(NUMBER, SINCE)) = "" .
+  eq say(gatheringUnreleased) = "" .
+  eq say(unreleased(COUNT)) = string(COUNT, 10) + " changes are unreleased." .
+  eq say(startedRun(JOINED)) = "The page links to the run." .
+  eq say(refusal(WHY)) = "The page says " + sentence(WHY) + "." .
+  eq act('unreleased-read) = "The unreleased changes are read." .
+  eq act('release-now-pressed) = "Release now is pressed." .
+  eq act('release-started) = "A release run starts." .
+  eq act('release-joined) = "An open run is joined." .
+  eq act('release-refused-mirror) = "The start is refused with 409." .
+  eq act('release-refused-unavailable) = "The start is refused with 503." .
+  eq act('release-failed) = "The start fails." .
+  eq claim("repo-changelog:R3") = "unreleased counts what merged since the latest release." .
+  eq claim("repo-changelog:R6") = "Release now shows how many changes are unreleased." .
+  eq claim("repo-changelog:R8") = "a start is not pending once answered." .
+endm

@@ -1,0 +1,200 @@
+*** The acceptance criteria. The facts they talk about are in acceptance-facts.maude.
+*** @spec project-test-interface spec.md#Acceptance+Criteria
+mod PROJECT-TEST-INTERFACE-ACCEPTANCE is
+  including PROJECT-TEST-INTERFACE-ACCEPTANCE-FACTS .
+  including PROJECT-TEST-INTERFACE-SETUP-PROMPT .
+  including PROJECT-TEST-INTERFACE-DATA-MODEL .
+
+  vars TOOLCHAIN : Toolchain .
+  vars TEST : Test .
+  vars PAGE : Page .
+  vars RUN : Run .
+  vars CASE : Case .
+  vars ASK : Ask .
+  vars FILES : Files .
+  vars ANSWER : Answer .
+  vars STATE : Standing .
+  vars SIZE : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt A1 @24996eed one bad entry never drops a sibling; settings win; no manifest falls back with no error
+  eq holds("project-test-interface:A1", runsIn(errorMode) SOUP) = false .
+  eq holds("project-test-interface:A1", SOUP) = true [owise] .
+  op fallbackSaid : Soup -> Sayings .
+  eq fallbackSaid(runsIn(fallbackMode) SOUP) =
+    answers("project-test-interface:A1", "POST /api/repos/:o/:r/coverage", "route", "takes the bulk upload") .
+  eq fallbackSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt A2 @148315e9 descriptors seed chunks by native id and one nested suite per element; no suite, bare chunk
+  eq holds("project-test-interface:A2", ingested SOUP) =
+    has(testChunk(bannerTest, nativeId(bannerTest)), SOUP) and not has(inSuite(bannerTest, authSuite), SOUP)
+    and has(testSuite(loginSuite, authSuite), SOUP) .
+  eq holds("project-test-interface:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @4c170f32 a descriptor with a spec anchor gets exactly one VALIDATED_BY edge
+  eq holds("project-test-interface:A3", ingested SOUP) =
+    has(validatedBy(loginStatement, loginTest, generatedProvenance), SOUP)
+    and has(validatedBy(lockoutStatement, lockoutTest, generatedProvenance), SOUP) .
+  eq holds("project-test-interface:A3", SOUP) = true [owise] .
+
+  *** @stmt A4 @17e9a32b one Coverage per test with COVERS edges, idempotent; a null covered records no edge
+  eq coverage(TEST) coverage(TEST) = coverage(TEST) .
+  eq scenario("project-test-interface:A4") = coverage(loginTest) coverage(loginTest) == coverage(loginTest) .
+
+  *** @stmt A5 @1bf32693 a failing validating test marks its statement violated, with no flaky guard and no issue
+  ceq violationOf(TEST) = violated(anchorOf(TEST), testFailed)
+    if anchored(TEST) /\ outcome(TEST) == flakyRed .
+  eq holds("project-test-interface:A5", ingested SOUP) =
+    has(violated(loginStatement, testFailed), SOUP) and has(violated(lockoutStatement, testFailed), SOUP) .
+  eq holds("project-test-interface:A5", SOUP) = true [owise] .
+
+  *** @stmt A6 @5f41adb1 the binary parses coverage into canonical ranges; no coverage is posted as an empty list
+  *** @stmt A8 @3c5c1074 zero-LLM; a timed-out test is skipped and siblings go on; list has its own 30 minute bound
+  *** @stmt A15 @f06e3d64 this spec supersedes coverage-ingestion
+  *** @stmt A17 @1a2a6d59 Vitest descriptors keep a native runnerId, suite chain and location
+  *** @stmt A29 @b307cced a manifest entry accepts run_all_when and test_dirs in both loaders
+  op contractsSaid : -> Sayings .
+  eq contractsSaid =
+    answers("project-test-interface:A6", "lore-code-trace", "coverage parsed by", "the binary") ;;
+    answers("project-test-interface:A6", "lore-code-trace", "covered when a run reports none", "[]") ;;
+    answers("project-test-interface:A8", "lore-code-trace", "a test past its timeout", "skipped and logged") ;;
+    answers("project-test-interface:A8", "tests.list", "default timeout", "30 minutes") ;;
+    answers("project-test-interface:A15", "coverage-ingestion", "standing", "superseded") ;;
+    answers("project-test-interface:A17", "Vitest descriptor", "runnerId", "file, project and case id") ;;
+    answers("project-test-interface:A29", "manifest entry", "optional fields", "run_all_when and test_dirs") ;;
+    answers("project-test-interface:A4", "a result with covered: null", "COVERS edges", "none") ;;
+    answers("project-test-interface:A5", "decideGraphDrift", "reason for a violated statement", "violated") ;;
+    answers("project-test-interface:A10", "query_trace", "executes", "nothing") ;;
+    answers("project-test-interface:A16", "lore-code-trace", "{selector} filled with", "the test file") ;;
+    answers("project-test-interface:A16", "lore_run_test", "{selector} filled with", "the native id") .
+
+  *** @stmt A7 @be8efd4b the binary posts to ci-tests, one pass ingests; /dist serves it; tests-covering takes no branch
+  eq holds("project-test-interface:A7", ingested SOUP) = projected(SOUP) .
+  eq holds("project-test-interface:A7", SOUP) = true [owise] .
+
+  *** @stmt A9 @6e45430a project commands execute only in a trusted sandbox
+  eq holds("project-test-interface:A9", ran(sharedService) SOUP) = false .
+  eq holds("project-test-interface:A9", SOUP) = true [owise] .
+
+  *** @stmt A10 @7e7be8ff MCP tools run locally; with no trusted sandbox they error instead of running on the cluster
+  eq holds("project-test-interface:A10", ran(sharedService) SOUP) = false .
+  eq holds("project-test-interface:A10", SOUP) = true [owise] .
+
+  *** @stmt A11 @ad5144b5 the ticket owes a workflow per toolchain that posts to lore-api on push, never on a PR
+  op workflowSaid : Soup -> Sayings .
+  eq workflowSaid(proposed(workflowFile(TOOLCHAIN)) SOUP) =
+    answers("project-test-interface:A11", "lore-tests.yml", "runs --post on", "push to the default branch") ;;
+    answers("project-test-interface:A11", "lore-code-trace", "posts to", "lore-api's incremental ingest") .
+  eq workflowSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt A12 @2193ffb8 manifest without workflow scaffolds only the workflow; configured needs both
+  ceq onboard(SOUP) = onboarded(workflowOwed) prOpen workflows(SOUP) SOUP
+    if declares(SOUP) /\ not has(workflowPresent, SOUP) .
+  eq modeOf(declined SOUP) = fallbackMode .
+  eq holds("project-test-interface:A12", onboarded(configured) SOUP) = has(workflowPresent, SOUP) .
+  eq holds("project-test-interface:A12", SOUP) = true [owise] .
+
+  *** @stmt A13 @1dba3712 one stored prompt naming no language, rendered as markdown and copied by the Copy button
+  op copySaid : Soup -> Sayings .
+  eq copySaid(viewing(PAGE) SOUP) =
+    shows("project-test-interface:A13", "setup prompt on " + placeOf(PAGE), "language named", "none") ;;
+    shows("project-test-interface:A13", "setup prompt on " + placeOf(PAGE), "rendered as", "markdown") ;;
+    shows("project-test-interface:A13", "copy button on " + placeOf(PAGE), "action", "developer-copies-prompt") ;;
+    copySaid(SOUP) .
+  eq copySaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt A14 @cc2f3bf5 drift re-verification runs the one test in a trusted sandbox, never on the services
+  rl [drift-is-reverified] : { driftSeen SOUP } => { ran(devMachine) SOUP } .
+  eq holds("project-test-interface:A14", ran(sharedService) SOUP) = false .
+  eq holds("project-test-interface:A14", SOUP) = true [owise] .
+
+  *** @stmt A16 @e4b23218 every {selector} is replaced; CI passes the test file, MCP the native id
+  eq scenario("project-test-interface:A16") =
+    substituted("a {selector} {selector}", "x{selector}") == "a x{selector} x{selector}" .
+
+  *** @stmt A18 @5c82741e actual case states are kept; discovery and errors are unknown; a file pass upgrades nothing
+  op stateIn : Run Case -> Standing .
+  eq stateIn(completeRun, passingCase) = passedState .
+  eq stateIn(completeRun, skippedCase) = skippedState .
+  eq stateIn(RUN, CASE) = unknownState [owise] .
+  rl [binary-records-the-file] : { found(RUN) SOUP } =>
+    { recorded(RUN, passingCase, stateIn(RUN, passingCase)) recorded(RUN, skippedCase, stateIn(RUN, skippedCase))
+      advertised(RUN, 2) SOUP } .
+  ceq holds("project-test-interface:A18", recorded(discoveryOnly, CASE, STATE) SOUP) = false
+    if STATE =/= unknownState .
+  ceq holds("project-test-interface:A18", recorded(runnerError, CASE, STATE) SOUP) = false
+    if STATE =/= unknownState .
+  ceq holds("project-test-interface:A18", recorded(completeRun, skippedCase, STATE) SOUP) = false
+    if STATE =/= skippedState .
+  eq holds("project-test-interface:A18", SOUP) = true [owise] .
+
+  *** @stmt A19 @960a9ce5 native ranges end before the next declaration; a missing location stays unknown
+  eq scenario("project-test-interface:A19") = lastLine(4, 8) == 7 and lastLine(0, 8) == 0 .
+
+  *** @stmt A20 @59afdf14 cases are matched as whole files; a mismatched snapshot leaves the file unknown
+  ceq holds("project-test-interface:A20", recorded(mismatched, CASE, STATE) SOUP) = false
+    if STATE =/= unknownState .
+  eq holds("project-test-interface:A20", SOUP) = true [owise] .
+
+  *** @stmt A21 @3c0d8cb1 an unknown snapshot says its union size, so it replaces older passing proof
+  ceq holds("project-test-interface:A21", advertised(RUN, SIZE) SOUP) = false if SIZE =/= 2 .
+  eq holds("project-test-interface:A21", SOUP) = true [owise] .
+
+  *** @stmt A22 @c86f9622 affected prints the test files to run, or null for everything
+  rl [affected-is-asked] : { asked(ASK) SOUP } => { printed(ASK, answerTo(ASK, SOUP)) SOUP } .
+
+  *** @stmt A23 @a2e978ed the folder rule picks tests beside, below or mapped; a root file selects nothing
+  *** @stmt A24 @734e7df9 changed line ranges come from the new side of the diff
+  *** @stmt A25 @7b677c7e the graph rule asks which tests cover the changed files, 500 changes per call
+  op selectionSaid : -> Sayings .
+  eq selectionSaid =
+    answers("project-test-interface:A23", "affected folder rule", "a changed file at the root", "selects nothing") ;;
+    answers("project-test-interface:A24", "affected", "changed ranges read from", "the new side of the hunks") ;;
+    answers("project-test-interface:A25", "POST /api/repos/:o/:r/trace/tests-covering", "changes per call", "500") ;;
+    answers("project-test-interface:A7", "POST /api/repos/:o/:r/trace/tests-covering", "branch taken", "none") ;;
+    answers("project-test-interface:A7", "GET /dist/<os>-<arch>", "content type", "application/octet-stream") ;;
+    answers("project-test-interface:A30", "scripts/trace/list-files.mjs", "names", "test files under src") ;;
+    answers("project-test-interface:A31", "lore-tests.yml", "draft pull request job", "--affected, no --post") .
+
+  *** @stmt A26 @68892a11 a failed graph lookup is logged and the folder rule still answers
+  eq holds("project-test-interface:A26", printed(graphDown, only(FILES)) SOUP) = listed(besideTest, FILES) .
+  eq holds("project-test-interface:A26", printed(graphDown, everything) SOUP) = false .
+  eq holds("project-test-interface:A26", SOUP) = true [owise] .
+
+  *** @stmt A27 @9276abe8 affected keeps only the files the list command reports
+  op listing : Ask Soup -> Files .
+  eq listing(ASK, SOUP) = listReports [owise] .
+  ceq holds("project-test-interface:A27", printed(ASK, only(FILES)) SOUP) = false
+    if common(FILES, listReports) =/= FILES .
+  eq holds("project-test-interface:A27", SOUP) = true [owise] .
+
+  *** @stmt A28 @05cb7f5a affected prints null on a run_all_when hit, a failing list or a whole-suite entry
+  op answerTo : Ask Soup -> Answer .
+  eq answerTo(globHit, SOUP) = everything .
+  eq answerTo(listBroken, SOUP) = everything .
+  eq answerTo(wholeSuite, SOUP) = everything .
+  eq answerTo(listFilesBroken, SOUP) = everything .
+  eq answerTo(ASK, SOUP) = only(common(candidates(ASK), listing(ASK, SOUP))) [owise] .
+  eq holds("project-test-interface:A28", printed(globHit, only(FILES)) SOUP) = false .
+  eq holds("project-test-interface:A28", printed(listBroken, only(FILES)) SOUP) = false .
+  eq holds("project-test-interface:A28", printed(wholeSuite, only(FILES)) SOUP) = false .
+  eq holds("project-test-interface:A28", SOUP) = true [owise] .
+
+  *** @stmt A30 @aab0e034 an entry with list_files is listed with it instead of list; a failing one answers null
+  ceq listing(byListFiles, SOUP) = listFilesReports if not withdrawn("project-test-interface:A27", SOUP) .
+  eq amendedBy("project-test-interface:A27") = "project-test-interface:A30" .
+  eq holds("project-test-interface:A30", printed(byListFiles, only(FILES)) SOUP) = listed(scriptedTest, FILES) .
+  eq holds("project-test-interface:A30", printed(listFilesBroken, only(FILES)) SOUP) = false .
+  eq holds("project-test-interface:A30", SOUP) = true [owise] .
+
+  *** @stmt A31 @9da18bc8 the affected run runs only the selection, posts nothing and fails when a selected test fails
+  crl [affected-run-runs-the-selection] : { printed(ASK, ANSWER) SOUP } =>
+    { printed(ASK, ANSWER) exited(ASK, exitFor(ANSWER)) SOUP }
+    if not has(exited(ASK, exitFor(ANSWER)), SOUP) .
+  eq holds("project-test-interface:A31", exited(rootOnly, fails) SOUP) = false .
+  eq holds("project-test-interface:A31", SOUP) = true [owise] .
+
+  op acceptanceSaid : Soup -> Sayings .
+  eq acceptanceSaid(SOUP) =
+    contractsSaid ;; selectionSaid ;; fallbackSaid(SOUP) ;; workflowSaid(SOUP) ;; copySaid(SOUP) .
+endm

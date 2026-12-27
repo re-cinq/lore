@@ -1,0 +1,105 @@
+*** A browser tab on a repository page carries a badge of the repository's initials over a stable color.
+*** @spec repository-favicon-badges spec.md
+mod REPOSITORY-FAVICON-BADGES is
+  including SOUP .
+  protecting SCREEN .
+  protecting PHRASES .
+
+  sorts Repo Page Place Generation .
+  ops acmeWeb acmeDocs noOwner noName : -> Repo [ctor] .
+  ops overview nestedTab : -> Page [ctor] .
+  op elsewhere : -> Place [ctor] .
+  op page : Repo Page -> Place [ctor] .
+  ops firstTime again : -> Generation [ctor] .
+
+  op repo : Repo -> Fact [ctor] .
+  op tab : Place -> Fact [ctor] .
+  *** what one generation gave: the initials and the hex background color
+  op badge : Generation Repo String String -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars PAGE : Page .
+  vars PLACE : Place .
+  vars GENERATION LATER : Generation .
+  vars INITIALS OTHERINITIALS COLOR OTHERCOLOR : String .
+  vars SOUP : Soup .
+
+  ops ownerOf nameOf : Repo -> String .
+  eq ownerOf(acmeWeb) = "acme" .
+  eq nameOf(acmeWeb) = "web" .
+  eq ownerOf(acmeDocs) = "acme" .
+  eq nameOf(acmeDocs) = "docs" .
+  eq ownerOf(noOwner) = "" .
+  eq nameOf(noOwner) = "web" .
+  eq ownerOf(noName) = "acme" .
+  eq nameOf(noName) = "" .
+
+  op lacksName : Repo -> Bool .
+  eq lacksName(REPO) = ownerOf(REPO) == "" or nameOf(REPO) == "" .
+
+  op initialsFor : Repo -> String .
+  eq initialsFor(REPO) =
+    if lacksName(REPO) then "" else substr(ownerOf(REPO), 0, 1) + substr(nameOf(REPO), 0, 1) fi .
+
+  *** stand-in values: the spec fixes no color, only that a pair keeps its own
+  op hexColorFor : Repo -> String .
+  eq hexColorFor(acmeWeb) = "#1d4ed8" .
+  eq hexColorFor(acmeDocs) = "#047857" .
+  eq hexColorFor(noOwner) = "#b45309" .
+  eq hexColorFor(noName) = "#7c3aed" .
+
+  op generated : Generation Repo Soup -> Bool .
+  eq generated(GENERATION, REPO, badge(GENERATION, REPO, INITIALS, COLOR) SOUP) = true .
+  eq generated(GENERATION, REPO, SOUP) = false [owise] .
+
+  *** @stmt R1 @0453fbfe the badge applies to the repository overview and every nested repository tab
+  op faviconSaid : Soup -> Sayings .
+  eq faviconSaid(tab(page(REPO, PAGE)) SOUP) =
+    shows("repository-favicon-badges:R1", "favicon", "label", initialsFor(REPO)) ;;
+    shows("repository-favicon-badges:R1", "favicon", "color", hexColorFor(REPO)) .
+  eq faviconSaid(SOUP) = nothingSaid [owise] .
+  rl [overview-opened] : { repo(REPO) tab(PLACE) SOUP } => { repo(REPO) tab(page(REPO, overview)) SOUP } .
+  rl [nested-tab-opened] : { repo(REPO) tab(PLACE) SOUP } => { repo(REPO) tab(page(REPO, nestedTab)) SOUP } .
+
+  *** @stmt R2 @7d514c0d the same owner/repo pair produces the same initials and hex color every time
+  op generateBadge : Generation Repo Soup -> Soup .
+  eq generateBadge(GENERATION, REPO, SOUP) =
+    badge(GENERATION, REPO, initialsFor(REPO), hexColorFor(REPO)) SOUP [owise] .
+  crl [badge-is-generated] : { repo(REPO) SOUP } => { generateBadge(firstTime, REPO, repo(REPO) SOUP) }
+    if not generated(firstTime, REPO, SOUP) .
+  crl [badge-is-generated-again] : { repo(REPO) SOUP } => { generateBadge(again, REPO, repo(REPO) SOUP) }
+    if generated(firstTime, REPO, SOUP) /\ not generated(again, REPO, SOUP) .
+  ceq holds("repository-favicon-badges:R2",
+      badge(GENERATION, REPO, INITIALS, COLOR) badge(LATER, REPO, OTHERINITIALS, OTHERCOLOR) SOUP) = false
+    if INITIALS =/= OTHERINITIALS or COLOR =/= OTHERCOLOR .
+  eq holds("repository-favicon-badges:R2", SOUP) = true [owise] .
+  eq scenario("repository-favicon-badges:R2") =
+    generateBadge(again, acmeWeb, generateBadge(firstTime, acmeWeb, none))
+      == badge(firstTime, acmeWeb, "aw", "#1d4ed8") badge(again, acmeWeb, "aw", "#1d4ed8") .
+
+  *** @stmt R3 @5b81a0c7 an empty owner or repository name gives empty initials, not the text undefined
+  ceq holds("repository-favicon-badges:R3", badge(GENERATION, REPO, INITIALS, COLOR) SOUP) = false
+    if lacksName(REPO) /\ INITIALS =/= "" .
+  eq holds("repository-favicon-badges:R3", SOUP) = true [owise] .
+  eq scenario("repository-favicon-badges:R3") =
+    initialsFor(noOwner) == "" and initialsFor(noName) == "" .
+
+  op called : Repo -> String .
+  eq called(REPO) = "\"" + ownerOf(REPO) + "/" + nameOf(REPO) + "\"" .
+
+  op pageCalled : Page -> String .
+  eq pageCalled(overview) = "overview" .
+  eq pageCalled(nestedTab) = "nested tab" .
+
+  eq say(repo(REPO)) = "There is a repository " + called(REPO) + "." .
+  eq say(tab(elsewhere)) = "The browser tab is outside any repository." .
+  eq say(tab(page(REPO, PAGE))) = "The browser tab is on the " + pageCalled(PAGE) + " of " + called(REPO) + "." .
+  eq say(badge(GENERATION, REPO, INITIALS, COLOR)) =
+    "A badge for " + called(REPO) + " has the initials \"" + INITIALS + "\" on " + COLOR + "." .
+  eq act('overview-opened) = "A repository overview is opened." .
+  eq act('nested-tab-opened) = "A nested repository tab is opened." .
+  eq act('badge-is-generated) = "A badge is generated." .
+  eq act('badge-is-generated-again) = "The badge is generated again." .
+  eq claim("repository-favicon-badges:R2") = "the same owner/repo pair gets the same initials and color every time." .
+  eq claim("repository-favicon-badges:R3") = "an empty owner or repository name gives empty initials." .
+endm

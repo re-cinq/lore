@@ -1,0 +1,92 @@
+*** The Clusters page: a row for each cluster and what an admin can do from it.
+*** @spec running-stations-in-any-k8s-cluster spec.md#The+page
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-PAGE is
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-TOKEN .
+
+  vars CLUSTER : Cluster .
+  vars SOUP ALL : Soup .
+  vars URL : Url .
+  vars WHO : Who .
+  vars KEY CUR PREV : Nat .
+  vars KIND : CommandKind .
+  vars FACT : Fact .
+
+  *** @stmt FR24 @b1235e0b an admin removes a cluster after confirming, warned that a live cluster stops working
+  crl [admin-asks-to-remove] : { onFloor(CLUSTER) row(CLUSTER, URL, WHO) SOUP } =>
+    { confirming(CLUSTER) onFloor(CLUSTER) row(CLUSTER, URL, WHO) SOUP } if not has(confirming(CLUSTER), SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:FR24", removed(CLUSTER) onFloor(CLUSTER) SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR24", SOUP) = true [owise] .
+
+  *** @stmt FR20 @8d98df79 a Clusters page at /clusters, linked from the sidebar beside Agents
+  *** @stmt FR21 @6706720d one row per cluster with its name, floor, state and build
+  *** @stmt FR22 @c4bd1ea4 an admin connects from the page; the command is shown once with a warning and a copy button
+  *** @stmt FR23 @7431c48f an admin pauses and resumes a cluster from its row
+  *** @stmt FR32 @9f19f4b4 a cluster with no token of its own is marked; a token is issued or rotated from its row
+  op pageSaid : Soup -> Sayings .
+  eq pageSaid(SOUP) =
+    shows("running-stations-in-any-k8s-cluster:FR20", "clusters page", "path", "/clusters") ;;
+    shows("running-stations-in-any-k8s-cluster:FR20", "clusters link", "within", "sidebar Work group") ;;
+    eachSaid(SOUP, SOUP) .
+
+  op eachSaid : Soup Soup -> Sayings .
+  eq eachSaid(none, ALL) = nothingSaid .
+  eq eachSaid(FACT SOUP, ALL) = factSaid(FACT, ALL) ;; eachSaid(SOUP, ALL) .
+
+  op factSaid : Fact Soup -> Sayings .
+  eq factSaid(wanted(CLUSTER), ALL) =
+    if knowsFloor(ALL)
+    then shows("running-stations-in-any-k8s-cluster:FR22", "connect button", "action", "admin-connects") ;;
+      shows("running-stations-in-any-k8s-cluster:FR22", "floor choice", "default", "Lore's own floor")
+    else nothingSaid fi .
+  eq factSaid(command(CLUSTER, KEY, KIND), ALL) =
+    shows(shownBy(KIND), "command of " + called(CLUSTER), "warning", "carries a credential") ;;
+    shows(shownBy(KIND), "command of " + called(CLUSTER), "shown", "once") ;;
+    shows(shownBy(KIND), "copy button of " + called(CLUSTER), "label", "Copy") .
+  eq factSaid(token(CLUSTER, CUR, PREV), ALL) = tokenRow(CLUSTER, CUR) .
+  eq factSaid(paused(CLUSTER), ALL) =
+    shows("running-stations-in-any-k8s-cluster:FR21", "pause state of " + called(CLUSTER), "label", "Paused") ;;
+    shows("running-stations-in-any-k8s-cluster:FR23", "resume button of " + called(CLUSTER),
+      "action", "admin-resumes") .
+  eq factSaid(confirming(CLUSTER), ALL) =
+    shows("running-stations-in-any-k8s-cluster:FR24", "confirmation of " + called(CLUSTER),
+      "warning", "a live cluster stops working") ;;
+    shows("running-stations-in-any-k8s-cluster:FR24", "confirm button of " + called(CLUSTER),
+      "action", "admin-removes") .
+  eq factSaid(onFloor(CLUSTER), ALL) =
+    shows("running-stations-in-any-k8s-cluster:FR21", "row of " + called(CLUSTER), "columns",
+      "name, floor, version, tags, live, paused, last seen, build, subsystem, models") ;;
+    shows("running-stations-in-any-k8s-cluster:FR21", "status of " + called(CLUSTER), "label",
+      if has(live(CLUSTER), ALL) then "Live" else "Offline" fi) ;;
+    (if has(paused(CLUSTER), ALL) or not hasRow(CLUSTER, ALL) then nothingSaid
+     else shows("running-stations-in-any-k8s-cluster:FR23", "pause button of " + called(CLUSTER),
+       "action", "admin-pauses") fi) ;;
+    (if has(confirming(CLUSTER), ALL) or not hasRow(CLUSTER, ALL) then nothingSaid
+     else shows("running-stations-in-any-k8s-cluster:FR24", "remove button of " + called(CLUSTER),
+       "action", "admin-asks-to-remove") fi) .
+  eq factSaid(FACT, ALL) = nothingSaid [owise] .
+
+  op shownBy : CommandKind -> String .
+  eq shownBy(install) = "running-stations-in-any-k8s-cluster:FR22" .
+  eq shownBy(replace) = "running-stations-in-any-k8s-cluster:FR32" .
+
+  op tokenRow : Cluster Nat -> Sayings .
+  eq tokenRow(CLUSTER, 0) = shows("running-stations-in-any-k8s-cluster:FR32",
+    "no-own-token mark of " + called(CLUSTER), "label", "No own token") .
+  eq tokenRow(CLUSTER, CUR) = nothingSaid [owise] .
+
+  *** a row the page lists has its Lore row, so the token buttons are offered
+  op issueButtons : Soup -> Sayings .
+  eq issueButtons(token(CLUSTER, CUR, PREV) row(CLUSTER, URL, WHO) SOUP) =
+    (if CUR < mostTokens
+     then shows("running-stations-in-any-k8s-cluster:FR32", "token button of " + called(CLUSTER),
+       "action", "admin-issues-token")
+     else nothingSaid fi) ;;
+    (if CUR > 0 and CUR < mostTokens
+     then shows("running-stations-in-any-k8s-cluster:FR32", "revoke choice of " + called(CLUSTER),
+       "action", "admin-issues-token-ending-previous")
+     else nothingSaid fi) .
+  eq issueButtons(SOUP) = nothingSaid [owise] .
+
+  eq act('admin-asks-to-remove) = "An admin asks to remove the cluster." .
+  eq claim("running-stations-in-any-k8s-cluster:FR24") = "a removed cluster stops working." .
+endm

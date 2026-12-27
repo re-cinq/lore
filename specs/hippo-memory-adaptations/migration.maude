@@ -1,0 +1,39 @@
+*** NFR-2: the schema change over rows that were there before it.
+*** @spec hippo-memory-adaptations spec.md#NFR-2
+mod HIPPO-MEMORY-ADAPTATIONS-MIGRATION is
+  including HIPPO-MEMORY-ADAPTATIONS-TIERS .
+
+  *** a row from before the new columns, with its created_at; bookkeeping: what the migration gave it
+  op legacy : Item Nat -> Fact [ctor] .
+  op migrated : Item Meta -> Fact [ctor] .
+
+  vars ITEM : Item .
+  vars MADE : Nat .
+  vars META : Meta .
+  vars SOUP : Soup .
+
+  op defaults : Item -> Meta .
+  eq defaults(ITEM) = startMeta(kindOf(ITEM), columnTier(kindOf(ITEM))) .
+
+  op migrate : Soup -> Soup .
+  eq migrate(legacy(ITEM, MADE) SOUP) = row(ITEM, defaults(ITEM)) made(ITEM, MADE) migrated(ITEM, defaults(ITEM))
+    migrate(SOUP) .
+  eq migrate(SOUP) = SOUP [owise] .
+
+  *** @stmt N1 @137440b8 every schema change can be run again without harm
+  crl [schema-is-migrated] : { SOUP } => { migrate(SOUP) } if migrate(SOUP) =/= SOUP .
+  eq scenario("hippo-memory-adaptations:N1") =
+    migrate(migrate(legacy(deployFact, 0))) == migrate(legacy(deployFact, 0)) .
+
+  *** @stmt N2 @7d38b114 existing rows get the defaults and work without backfill
+  ceq holds("hippo-memory-adaptations:N2", migrated(ITEM, META) SOUP) = false
+    if META =/= defaults(ITEM) .
+  eq holds("hippo-memory-adaptations:N2", SOUP) = true [owise] .
+
+  *** @skip @d2567199 downtime is a matter of running the database, outside what the model walks
+
+  eq say(legacy(ITEM, MADE)) = "" .
+  eq say(migrated(ITEM, META)) = called(ITEM) + " gets the new columns' defaults." .
+  eq act('schema-is-migrated) = "The schema is migrated." .
+  eq claim("hippo-memory-adaptations:N2") = "an existing row gets the column defaults." .
+endm

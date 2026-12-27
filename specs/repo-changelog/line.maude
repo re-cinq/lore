@@ -1,0 +1,121 @@
+*** The stored weeks and the weekly-changelog line that writes them.
+*** @spec repo-changelog spec.md#FR3,FR4
+mod REPO-CHANGELOG-LINE is
+  including REPO-CHANGELOG-WEEK .
+  including PROMISE .
+  protecting SERVICE .
+
+  sorts Week Intro Step .
+  ops week42 week43 week44 : -> Week [ctor] .
+  ops noIntro someIntro emptyWeek : -> Intro [ctor] .
+  ops collectStep introStep storeStep runDone runGaveUp : -> Step [ctor] .
+
+  op row : Repo Week Intro -> Fact [ctor] .
+  op writeAsked : Repo Week Intro -> Fact [ctor] .
+  op run : Repo Week Step -> Fact [ctor] .
+  op activity : Week -> Fact [ctor] .
+  ops weekFile introFile notAWeek agentRan : Week -> Fact [ctor] .
+  *** bookkeeping: the step of this week has failed once
+  op failedOnce : Week Step -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars WEEK : Week .
+  vars INTRO OLD : Intro .
+  vars STEP : Step .
+  vars SOUP : Soup .
+
+  eq agentRan(WEEK) agentRan(WEEK) = agentRan(WEEK) .
+
+  *** @stmt S1 @08630bc7 one row per repository and week; a second write replaces the first
+  op writeRow : Repo Week Intro Soup -> Soup .
+  eq writeRow(REPO, WEEK, INTRO, row(REPO, WEEK, OLD) SOUP) = row(REPO, WEEK, INTRO) SOUP .
+  eq writeRow(REPO, WEEK, INTRO, SOUP) = row(REPO, WEEK, INTRO) SOUP [owise] .
+  rl [week-written] : { writeAsked(REPO, WEEK, INTRO) SOUP } => { writeRow(REPO, WEEK, INTRO, SOUP) } .
+  eq holds("repo-changelog:S1", row(REPO, WEEK, INTRO) row(REPO, WEEK, OLD) SOUP) = false .
+  eq holds("repo-changelog:S1", SOUP) = true [owise] .
+
+  *** @stmt S2 @59d7ad0e the store answers which weeks a repository has, and pages them newest first before a week
+  op written : Repo Week Soup -> Bool .
+  eq written(REPO, WEEK, row(REPO, WEEK, INTRO) SOUP) = true .
+  eq written(REPO, WEEK, SOUP) = false [owise] .
+  eq scenario("repo-changelog:S2") =
+    written(lore, week42, row(lore, week42, someIntro)) and not written(lore, week43, row(lore, week42, someIntro)) .
+
+  *** @stmt N1 @822b890e collect, intro, store; intro never blocks; an empty week skips it; one retry
+  crl [collect-succeeded] : { run(REPO, WEEK, collectStep) SOUP } => { run(REPO, WEEK, introStep) weekFile(WEEK) SOUP }
+    if has(activity(WEEK), SOUP) .
+  crl [collect-reported-empty] : { run(REPO, WEEK, collectStep) SOUP } =>
+    { run(REPO, WEEK, storeStep) weekFile(WEEK) SOUP } if not has(activity(WEEK), SOUP) .
+  rl [intro-written] : { run(REPO, WEEK, introStep) SOUP } =>
+    { run(REPO, WEEK, storeStep) introFile(WEEK) agentRan(WEEK) SOUP } .
+  rl [intro-failed] : { run(REPO, WEEK, introStep) SOUP } => { run(REPO, WEEK, storeStep) agentRan(WEEK) SOUP } .
+  op stepFailed : Repo Week Step Soup -> Soup .
+  eq stepFailed(REPO, WEEK, STEP, failedOnce(WEEK, STEP) SOUP) = run(REPO, WEEK, runGaveUp) SOUP .
+  eq stepFailed(REPO, WEEK, STEP, SOUP) = run(REPO, WEEK, STEP) failedOnce(WEEK, STEP) SOUP [owise] .
+  rl [collect-failed] : { run(REPO, WEEK, collectStep) SOUP } => { stepFailed(REPO, WEEK, collectStep, SOUP) } .
+  rl [store-failed] : { run(REPO, WEEK, storeStep) SOUP } => { stepFailed(REPO, WEEK, storeStep, SOUP) } .
+  eq holds("repo-changelog:N1", agentRan(WEEK) SOUP) = has(activity(WEEK), SOUP) .
+  eq holds("repo-changelog:N1", SOUP) = true [owise] .
+  eq promise("repo-changelog:N1") = [] (there(run(lore, week43, introStep)) -> <> there(run(lore, week43, storeStep))) .
+
+  *** @stmt N2 @011a304f a run is keyed on repository and week; intro.md is an optional need of the store
+  *** @stmt N3 @bd8cd869 the prompt names both files by the floor's paths, and no clone
+  op lineSaid : Soup -> Sayings .
+  eq lineSaid(run(REPO, WEEK, STEP) SOUP) =
+    says("repo-changelog:N2", "weekly-changelog run", "keyed on", "repository and week") ;;
+    says("repo-changelog:N2", "changelog agent", "input file", "changelog-week.json") ;;
+    says("repo-changelog:N2", "changelog-store need intro.md", "kind", "optional") ;;
+    says("repo-changelog:N3", "changelog agent prompt", "names", "both files by the floor's paths, no clone") .
+  eq lineSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt N4 @584114f7 collect produces the week, reports empty or failed
+  eq holds("repo-changelog:N4", run(REPO, WEEK, introStep) SOUP) = has(weekFile(WEEK), SOUP) .
+  eq holds("repo-changelog:N4", run(REPO, WEEK, storeStep) SOUP) =
+    has(weekFile(WEEK), SOUP) or has(notAWeek(WEEK), SOUP) .
+  eq holds("repo-changelog:N4", SOUP) = true [owise] .
+
+  *** @stmt N5 @9daf9814 store writes the week, with or without an introduction, and nothing for a file not a week
+  op introOf : Week Soup -> Intro .
+  eq introOf(WEEK, introFile(WEEK) SOUP) = someIntro .
+  eq introOf(WEEK, SOUP) = if has(activity(WEEK), SOUP) then noIntro else emptyWeek fi [owise] .
+  crl [week-stored] : { run(REPO, WEEK, storeStep) SOUP } =>
+    { run(REPO, WEEK, runDone) writeRow(REPO, WEEK, introOf(WEEK, SOUP), SOUP) } if not has(notAWeek(WEEK), SOUP) .
+  rl [store-refused-file] : { run(REPO, WEEK, storeStep) notAWeek(WEEK) SOUP } =>
+    { run(REPO, WEEK, runGaveUp) notAWeek(WEEK) SOUP } .
+  eq holds("repo-changelog:N5", notAWeek(WEEK) row(REPO, WEEK, INTRO) SOUP) = false .
+  eq holds("repo-changelog:N5", SOUP) = true [owise] .
+
+  op weekName : Week -> String .
+  eq weekName(week42) = "week 42" .
+  eq weekName(week43) = "week 43" .
+  eq weekName(week44) = "week 44" .
+  op stepName : Step -> String .
+  eq stepName(collectStep) = "at collect" .
+  eq stepName(introStep) = "at intro" .
+  eq stepName(storeStep) = "at store" .
+  eq stepName(runDone) = "done" .
+  eq stepName(runGaveUp) = "failed" .
+
+  eq say(row(REPO, WEEK, INTRO)) = weekName(WEEK) + " is stored." .
+  eq say(writeAsked(REPO, WEEK, INTRO)) = "A write of " + weekName(WEEK) + " is asked." .
+  eq say(run(REPO, WEEK, STEP)) = "The run for " + weekName(WEEK) + " is " + stepName(STEP) + "." .
+  eq say(activity(WEEK)) = "Something merged in " + weekName(WEEK) + "." .
+  eq say(weekFile(WEEK)) = "" .
+  eq say(introFile(WEEK)) = "The agent leaves an introduction." .
+  eq say(notAWeek(WEEK)) = "The week file is not a week." .
+  eq say(agentRan(WEEK)) = "" .
+  eq say(failedOnce(WEEK, STEP)) = "A step failed once." .
+  eq act('week-written) = "The week is written." .
+  eq act('collect-succeeded) = "Collect gathers the week." .
+  eq act('collect-reported-empty) = "Collect reports an empty week." .
+  eq act('intro-written) = "The agent writes the introduction." .
+  eq act('intro-failed) = "The agent fails." .
+  eq act('collect-failed) = "Collect fails." .
+  eq act('store-failed) = "Store fails." .
+  eq act('week-stored) = "Store writes the week." .
+  eq act('store-refused-file) = "Store refuses the file." .
+  eq claim("repo-changelog:S1") = "one row per repository and week." .
+  eq claim("repo-changelog:N1") = "intro always reaches store, and an empty week skips it." .
+  eq claim("repo-changelog:N4") = "intro and store have the collected week." .
+  eq claim("repo-changelog:N5") = "nothing is stored for a file that is not a week." .
+endm

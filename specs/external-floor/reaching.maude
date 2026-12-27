@@ -1,0 +1,51 @@
+*** How Lore reaches the floor: the one client, and how repositories, branches and addresses are spelled.
+*** @spec external-floor spec.md#Reaching
+mod EXTERNAL-FLOOR-REACHING is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  *** bookkeeping: the world in which what the shipped files say is compared
+  op theFiles : -> Fact [ctor] .
+  ops urlSet tokenSet clientBuilt clientRefused : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+
+  *** @stmt FR1.1 @5217ef6f one client from url and token; neither set is no floor; building without both is refused
+  crl [url-is-set] : { SOUP } => { urlSet SOUP }
+    if not has(theFiles, SOUP) /\ not has(urlSet, SOUP) /\ unasked(SOUP) .
+  crl [token-is-set] : { SOUP } => { tokenSet SOUP }
+    if not has(theFiles, SOUP) /\ not has(tokenSet, SOUP) /\ unasked(SOUP) .
+  crl [client-is-asked-for] : { SOUP } => { buildClient(SOUP) SOUP }
+    if not has(theFiles, SOUP) /\ unasked(SOUP) .
+  op unasked : Soup -> Bool .
+  eq unasked(SOUP) = not has(clientBuilt, SOUP) and not has(clientRefused, SOUP) .
+  op buildClient : Soup -> Fact .
+  eq buildClient(urlSet tokenSet SOUP) = clientBuilt .
+  eq buildClient(SOUP) = clientRefused [owise] .
+  eq holds("external-floor:FR1.1", clientBuilt SOUP) = has(urlSet, SOUP) and has(tokenSet, SOUP) .
+  eq holds("external-floor:FR1.1", urlSet tokenSet clientRefused SOUP) = false .
+  eq holds("external-floor:FR1.1", SOUP) = true [owise] .
+
+  *** @stmt FR1.2 @1c7ea270 how repositories, branches, start items, pull request addresses and git needs are spelled
+  op reachingSaid : Soup -> Sayings .
+  eq reachingSaid(theFiles SOUP) =
+    says("external-floor:FR1.2", "a repository on the floor", "spelled", "github.com/owner/name, lowered") ;;
+    says("external-floor:FR1.2", "a branch on the floor", "case", "kept") ;;
+    says("external-floor:FR1.2", "a run's start items", "kinds", "git, value, file") ;;
+    says("external-floor:FR1.2", "an address that is no GitHub pull request", "read", "refused") ;;
+    says("external-floor:FR1.2", "a git need ref naming no branch", "read", "refused") ;;
+    says("external-floor:FR1.2", "a git need handed to a station", "spelled", "https://host/owner/name@branch") .
+  eq reachingSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(theFiles) = "The shipped files are read." .
+  eq say(urlSet) = "FLOOR_API_URL is set." .
+  eq say(tokenSet) = "FLOOR_SERVICE_TOKEN is set." .
+  eq say(clientBuilt) = "The floor client is built." .
+  eq say(clientRefused) = "Building the client is refused by name." .
+  eq act('url-is-set) = "The deployment sets the url." .
+  eq act('token-is-set) = "The deployment sets the token." .
+  eq act('client-is-asked-for) = "Lore asks for the floor client." .
+  eq claim("external-floor:FR1.1") = "the client is built exactly when both the url and the token are set." .
+endm

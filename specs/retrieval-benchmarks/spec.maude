@@ -1,0 +1,8 @@
+*** The retrieval benchmarks spec as a whole: its parts, section by section.
+*** @spec retrieval-benchmarks spec.md
+mod RETRIEVAL-BENCHMARKS is
+  including RETRIEVAL-BENCHMARKS-TRACKING .
+  including RETRIEVAL-BENCHMARKS-DASHBOARD .
+  including RETRIEVAL-BENCHMARKS-BASELINE .
+  including RETRIEVAL-BENCHMARKS-OUTCOMES .
+endm

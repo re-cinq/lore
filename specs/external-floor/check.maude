@@ -1,0 +1,48 @@
+*** What the check of the external floor spec runs: the kernel, its parts, where each search starts.
+load ../../kernel/all.maude
+load reaching.maude
+load review-run.maude
+load review-run-words.maude
+load reply.maude
+load recheck.maude
+load evidence.maude
+load agents.maude
+load story-review.maude
+load plan-approve.maude
+load plan-approve-words.maude
+load plan-passes.maude
+load plan-verbs.maude
+load plan-verb-words.maude
+load coverage.maude
+load tickets.maude
+load grounding.maude
+load spec.maude
+
+mod EXTERNAL-FLOOR-CHECK is
+  including EXTERNAL-FLOOR .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "external-floor" .
+  eq start("files") = theFiles .
+  eq start("deployment") = none .
+  eq start("review") = atNode(prepare) .
+  eq start("reply") = replyRun replyAt(readReview) .
+  eq start("asks") = asking .
+  eq start("approved with CI") = reviewedOnce judgedApproved judgedCarriedCi pushDue .
+  eq start("approved without CI") = reviewedOnce judgedApproved pushDue .
+  eq start("refused with CI") = reviewedOnce judgedCarriedCi pushDue .
+  eq start("never reviewed") = unreviewed pushDue .
+  eq start("plan-approve") = clientBuilt urlSet tokenSet planAt(analyseSpecs) .
+  eq start("plan-create") = clientBuilt urlSet tokenSet passLine(createLine) planAt(analyzeNode) .
+  eq start("plan-refine") = clientBuilt urlSet tokenSet passLine(refineLine) planAt(analyzeNode) askPending .
+  eq start("plan-validate") = clientBuilt urlSet tokenSet planAt(validateNode) .
+  eq start("plan-prototype") = clientBuilt urlSet tokenSet planAt(sketchNode) askPending .
+  eq start("plan verbs") = clientBuilt urlSet tokenSet planDraft legacyWaiting .
+  eq start("qa-gate") = clientBuilt urlSet tokenSet counting(specGate) rounds(0) .
+  eq start("issue-coverage") = clientBuilt urlSet tokenSet counting(ticketGate) rounds(0) .
+  eq said(SOUP) = reachingSaid(SOUP) ;; reviewRunSaid(SOUP) ;; replySaid(SOUP) ;; recheckSaid(SOUP) ;;
+    evidenceSaid(SOUP) ;; agentsSaid(SOUP) ;; storyReviewSaid(SOUP) ;; planApproveSaid(SOUP) ;;
+    planPassesSaid(SOUP) ;; planVerbsSaid(SOUP) ;; ticketsSaid(SOUP) ;; groundingSaid(SOUP) .
+endm

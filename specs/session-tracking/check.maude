@@ -1,0 +1,15 @@
+*** What the check of the session-tracking spec runs: the kernel and one session with two tools.
+load ../../kernel/all.maude
+load ring-buffer.maude
+load summary.maude
+load spec.maude
+
+mod SESSION-TRACKING-CHECK is
+  including SESSION-TRACKING .
+  including STORY .
+
+  eq checked = "session-tracking" .
+  *** three calls fill the buffer, so eviction and ordering both happen
+  eq capacity = 3 .
+  eq start("session") = running usable(recallTool) usable(searchTool) lasting(10) lasting(40) log(noCall) .
+endm

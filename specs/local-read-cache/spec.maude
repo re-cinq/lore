@@ -1,0 +1,5 @@
+*** The local read-through cache of the stdio MCP proxy: all its parts together.
+*** @spec local-read-cache spec.md
+mod LOCAL-READ-CACHE is
+  including LOCAL-READ-CACHE-ACCEPTANCE .
+endm

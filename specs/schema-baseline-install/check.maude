@@ -1,0 +1,19 @@
+*** What the check of the baseline install spec runs: the kernel, the spec, where a search starts.
+load ../../kernel/all.maude
+load baseline.maude
+load hook.maude
+load proof.maude
+load spec.maude
+
+mod SCHEMA-BASELINE-INSTALL-CHECK is
+  including SCHEMA-BASELINE-INSTALL .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "schema-baseline-install" .
+  eq start("managed") = server(allowsExtension) job(notRun) .
+  eq start("refusing") = server(refusesExtension) job(notRun) .
+  eq start("cluster") = server(withPod) job(notRun) .
+  eq said(SOUP) = schemaSaid(SOUP) .
+endm

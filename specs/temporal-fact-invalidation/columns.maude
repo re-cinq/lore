@@ -1,0 +1,90 @@
+*** A memory fact with its validity window: the columns, and the migration of facts that predate them.
+*** @spec temporal-fact-invalidation spec.md#FR-1
+mod TEMPORAL-FACT-INVALIDATION-COLUMNS is
+  including SOUP .
+  protecting PHRASES .
+  protecting CONVERSION .
+
+  sorts Text Stamp Ref Service .
+  ops github gitlab rest grpc : -> Text [ctor] .
+  *** further facts about the CI pipeline, used only by examples
+  op older : Nat -> Text [ctor] .
+  op unset : -> Stamp [ctor] .
+  op atStep : Nat -> Stamp [ctor] .
+  op nobody : -> Ref [ctor] .
+  op byFact : Text -> Ref [ctor] .
+  ops working failing : -> Service [ctor] .
+
+  *** a row of memory.facts: what it says, valid_from, valid_to, invalidated_by
+  op row : Text Nat Stamp Ref -> Fact [ctor] .
+  *** a row from before the migration: what it says and created_at
+  op legacy : Text Nat -> Fact [ctor] .
+  op clockAt : Nat -> Fact [ctor] .
+  op embedding : Service -> Fact [ctor] .
+  op audit : Text Text -> Fact [ctor] .
+
+  vars TEXT OTHER : Text .
+  vars FROM TIME : Nat .
+  vars STAMP : Stamp .
+  vars REF : Ref .
+  vars SOUP : Soup .
+
+  op worded : Text -> String .
+  eq worded(github) = "CI pipeline uses GitHub Actions" .
+  eq worded(gitlab) = "CI pipeline uses GitLab CI" .
+  eq worded(rest) = "the API uses REST for external clients" .
+  eq worded(grpc) = "internal services use gRPC" .
+  eq worded(older(TIME)) = "older CI pipeline fact " + string(TIME, 10) .
+
+  op isCi : Text -> Bool .
+  eq isCi(github) = true .
+  eq isCi(gitlab) = true .
+  eq isCi(older(TIME)) = true .
+  eq isCi(TEXT) = false [owise] .
+
+  *** which two statements cannot both be true
+  op contradicts : Text Text -> Bool [comm] .
+  eq contradicts(TEXT, OTHER) = TEXT =/= OTHER and isCi(TEXT) and isCi(OTHER) .
+
+  op invalidatedRows : Soup -> Soup .
+  eq invalidatedRows(row(TEXT, FROM, atStep(TIME), REF) SOUP) =
+    row(TEXT, FROM, atStep(TIME), REF) invalidatedRows(SOUP) .
+  eq invalidatedRows(SOUP) = none [owise] .
+
+  *** @stmt C1 @f65ca3b2 every fact has a valid_from, by default the time it is stored
+  ceq holds("temporal-fact-invalidation:C1", clockAt(TIME) row(TEXT, FROM, STAMP, REF) SOUP) = false
+    if FROM > TIME .
+  eq holds("temporal-fact-invalidation:C1", SOUP) = true [owise] .
+
+  *** @stmt C2 @61568b0f a fact with no valid_to is the currently valid one
+  op isCurrent : Stamp -> Bool .
+  eq isCurrent(unset) = true .
+  eq isCurrent(atStep(TIME)) = false .
+  eq scenario("temporal-fact-invalidation:C2") = isCurrent(unset) and not isCurrent(atStep(1)) .
+
+  *** @stmt C3 @ed3f23cb invalidated_by names the fact that replaced this one
+  eq holds("temporal-fact-invalidation:C3", row(TEXT, FROM, STAMP, byFact(OTHER)) SOUP) = stored(OTHER, SOUP) .
+  eq holds("temporal-fact-invalidation:C3", SOUP) = true [owise] .
+
+  op stored : Text Soup -> Bool .
+  eq stored(TEXT, row(TEXT, FROM, STAMP, REF) SOUP) = true .
+  eq stored(TEXT, SOUP) = false [owise] .
+
+  *** @stmt C4 @58b8be5b migration gives an existing fact valid_from = created_at and no valid_to
+  op backfill : Text Soup -> Soup .
+  eq backfill(TEXT, legacy(TEXT, FROM) SOUP) = row(TEXT, FROM, unset, nobody) SOUP [owise] .
+  rl [migration-backfills] : { legacy(TEXT, FROM) SOUP } => { backfill(TEXT, legacy(TEXT, FROM) SOUP) } .
+
+  eq say(row(TEXT, FROM, unset, nobody)) =
+    "The fact '" + worded(TEXT) + "' is valid from step " + string(FROM, 10) + "." .
+  eq say(row(TEXT, FROM, atStep(TIME), byFact(OTHER))) =
+    "The fact '" + worded(TEXT) + "' is invalidated at step " + string(TIME, 10) + " by '" + worded(OTHER) + "'." .
+  eq say(legacy(TEXT, FROM)) = "From before the migration: '" + worded(TEXT) + "'." .
+  eq say(clockAt(TIME)) = "" .
+  eq say(embedding(working)) = "The embedding service is up." .
+  eq say(embedding(failing)) = "The embedding service is down." .
+  eq say(audit(TEXT, OTHER)) = "" .
+  eq act('migration-backfills) = "The migration fills the new columns of an existing fact." .
+  eq claim("temporal-fact-invalidation:C1") = "every fact has a valid_from no later than now." .
+  eq claim("temporal-fact-invalidation:C3") = "invalidated_by names a stored fact." .
+endm

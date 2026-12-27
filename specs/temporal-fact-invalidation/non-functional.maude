@@ -1,0 +1,45 @@
+*** The non-functional requirements: the cost of detection and the integrity of an invalidation.
+*** @spec temporal-fact-invalidation spec.md#NFR-1,NFR-2
+mod TEMPORAL-FACT-INVALIDATION-NON-FUNCTIONAL is
+  including TEMPORAL-FACT-INVALIDATION-DETECTION .
+
+  vars TEXT OTHER : Text .
+  vars FROM LATER TIME : Nat .
+  vars STAMP : Stamp .
+  vars REF : Ref .
+  vars SOUP : Soup .
+
+  op recordsBy : Text Soup -> Nat .
+  eq recordsBy(TEXT, audit(OTHER, TEXT) SOUP) = s recordsBy(TEXT, SOUP) .
+  eq recordsBy(TEXT, SOUP) = 0 [owise] .
+
+  op sixOlder : -> Soup .
+  eq sixOlder =
+    row(older(1), 1, unset, nobody) row(older(2), 2, unset, nobody) row(older(3), 3, unset, nobody)
+    row(older(4), 4, unset, nobody) row(older(5), 5, unset, nobody) row(older(6), 6, unset, nobody) .
+
+  *** @stmt P1 @5322fd53 one vector search per new fact, limited to the top 5 matches
+  *** the 200 ms it may add is a duration, which the model does not walk
+  ceq holds("temporal-fact-invalidation:P1", extracted(TEXT) SOUP) = false
+    if recordsBy(TEXT, SOUP) > 5 .
+  eq holds("temporal-fact-invalidation:P1", SOUP) = true [owise] .
+  eq scenario("temporal-fact-invalidation:P1") =
+    recordsBy(gitlab, extract(gitlab, memory(gitlab) embedding(working) clockAt(6) sixOlder)) == 5 .
+
+  *** @skip @d44bb662 search latency and the partial index are performance, which the model does not walk
+
+  *** @stmt I1 @dfae4101 the old fact's valid_to and the new fact's insert happen in one transaction
+  eq holds("temporal-fact-invalidation:I1",
+    row(TEXT, FROM, atStep(TIME), byFact(OTHER)) row(OTHER, LATER, STAMP, REF) SOUP) = TIME == LATER .
+  ceq holds("temporal-fact-invalidation:I1", row(TEXT, FROM, atStep(TIME), byFact(OTHER)) SOUP) = false
+    if not stored(OTHER, SOUP) .
+  eq holds("temporal-fact-invalidation:I1", SOUP) = true [owise] .
+
+  *** @stmt I2 @dcd9cf4f no fact has valid_to set without invalidated_by
+  eq holds("temporal-fact-invalidation:I2", row(TEXT, FROM, atStep(TIME), nobody) SOUP) = false .
+  eq holds("temporal-fact-invalidation:I2", SOUP) = true [owise] .
+
+  eq claim("temporal-fact-invalidation:P1") = "one new fact invalidates at most 5 facts." .
+  eq claim("temporal-fact-invalidation:I1") = "an invalidation and the new fact's insert happen together." .
+  eq claim("temporal-fact-invalidation:I2") = "no fact has valid_to without invalidated_by." .
+endm

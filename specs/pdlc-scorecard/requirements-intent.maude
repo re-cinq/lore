@@ -1,0 +1,89 @@
+*** Functional requirements, last group: what leadership asked for, and how lead time and cost are read.
+*** @spec pdlc-scorecard spec.md#Functional+Requirements
+mod PDLC-SCORECARD-REQUIREMENTS-INTENT is
+  including PDLC-SCORECARD-REQUIREMENTS-DISPLAY .
+
+  *** a run whose lead time and cost cannot be read
+  op unread : Run -> Fact [ctor] .
+
+  vars FIGURE : Figure .
+  vars TILE : Tile .
+  vars REPO : Repo .
+  vars RUN : Run .
+  vars NAME KIND TEXT : String .
+  vars SOUP PAST : Soup .
+
+  *** the list holds every item; the lead time and cost count leaves out one whose value is null
+  op countDiffers : Soup -> Bool .
+  ceq countDiffers(page(scorecardPage) computedFrom(FIGURE, RUN) unread(RUN) SOUP) = true
+    if FIGURE =/= qualityGate .
+  eq countDiffers(SOUP) = false [owise] .
+  op countsSetback : Soup -> Bool .
+  ceq countsSetback(computedFrom(qualityGate, RUN) history(RUN, setback(KIND) PAST) SOUP) = true
+    if firstTimePass(setback(KIND) PAST) .
+  eq countsSetback(SOUP) = false [owise] .
+  op dropped : Soup -> Bool .
+  ceq dropped(page(scorecardPage) unread(RUN) item(RUN, REPO) readable(REPO) SOUP) = true
+    if not has(computedFrom(leadTimeFigure, RUN), SOUP) .
+  eq dropped(SOUP) = false [owise] .
+
+  *** @stmt R50 @ee60944d the count on a live tile equals the number of items in its View runs list
+  eq holds("pdlc-scorecard:R50", SOUP) = not countDiffers(SOUP) .
+
+  *** @stmt R51 @e4a970cd named Scorecard beside Analytics and Spend, 30 days, readable repositories
+  *** @stmt R52 @be304af6 four gates, each with its first-time pass rate, no person stepping in
+  eq holds("pdlc-scorecard:R52", SOUP) = not countsStepIn(SOUP) .
+
+  *** @stmt R53 @79403f7d what the plan gate counts
+  *** @stmt R54 @7b7f2a1c what the spec gate counts
+  *** @stmt R55 @f9fc949f the quality gate passes a ticket as the factory's count defines it
+  eq holds("pdlc-scorecard:R55", SOUP) = not countsSetback(SOUP) .
+  eq scenario("pdlc-scorecard:R55") = firstTimePass(none) and not firstTimePass(setback("CI fix")) .
+
+  *** @stmt R56 @68c3a507 what the security gate counts, not measured until the first push is recorded
+  *** @stmt R57 @36ef6004 straight-through is the product of the gate rates, shown beside them
+  *** @stmt R58 @72fef10b lead time, cost, interventions and context-eval below the gates, each with its count
+  *** @stmt R59 @05910d5d interventions and context-eval are not measured until listed
+  *** @stmt R60 @e0de0c66 every number links to its runs, and a run to run page, pull request and CI
+  *** @stmt R61 @c336d40e targets are shown next to each figure as given
+  op below : Tile -> Sayings .
+  eq below(TILE) = shows("pdlc-scorecard:R58", called(TILE), "position", "below the gates") .
+  op rateBy : Tile -> Sayings .
+  eq rateBy(TILE) = shows("pdlc-scorecard:R52", "value of " + called(TILE), "within", called(TILE)) .
+  op definedBy : String String String -> Sayings .
+  eq definedBy(NAME, KIND, TEXT) = shows(NAME, "definition of " + KIND, "text", TEXT) .
+
+  op intentSaid : Soup -> Sayings .
+  eq intentSaid(signedIn page(homePage) SOUP) =
+    shows("pdlc-scorecard:R51", "Scorecard nav entry", "label", "Scorecard") ;;
+    shows("pdlc-scorecard:R51", "Scorecard nav entry", "beside", "Analytics and Spend") .
+  eq intentSaid(page(scorecardPage) SOUP) =
+    shows("pdlc-scorecard:R51", "Scorecard page", "window", "30 days") ;;
+    shows("pdlc-scorecard:R51", "Scorecard page", "scope", "readable repositories") ;;
+    rateBy(planGate) ;; rateBy(specGate) ;; rateBy(securityGate) ;;
+    (if itemCount(qualityGate, SOUP) < minimumItems then nothingSaid else rateBy(qualityGate) fi) ;;
+    definedBy("pdlc-scorecard:R53", "Plan gate", "approved with no validate finding left and not reopened") ;;
+    definedBy("pdlc-scorecard:R54", "Spec gate", "merged with no stop for a person and no request for changes") ;;
+    definedBy("pdlc-scorecard:R56", "Security gate", "security checks green on the first push") ;;
+    markedBy("pdlc-scorecard:R56", securityGate) ;;
+    shows("pdlc-scorecard:R57", called(straightThrough), "beside", "the four gates") ;;
+    below(leadTimeFigure) ;; below(costPerChange) ;; below(interventions) ;; below(contextEval) ;;
+    countBy("pdlc-scorecard:R58", leadTimeFigure, itemCount(leadTimeFigure, SOUP)) ;;
+    countBy("pdlc-scorecard:R58", costPerChange, itemCount(costPerChange, SOUP)) ;;
+    markedBy("pdlc-scorecard:R59", interventions) ;; markedBy("pdlc-scorecard:R59", contextEval) ;;
+    viewRunsBy("pdlc-scorecard:R60", qualityGate, SOUP) ;; viewRunsBy("pdlc-scorecard:R60", leadTimeFigure, SOUP) ;;
+    viewRunsBy("pdlc-scorecard:R60", costPerChange, SOUP) ;; targetsBy("pdlc-scorecard:R61") .
+  eq intentSaid(page(runList(FIGURE)) SOUP) = rowsBy("pdlc-scorecard:R60", SOUP) .
+  eq intentSaid(SOUP) = nothingSaid [owise] .
+
+  *** @skip @973f91d5 the size of the first version is outside what the model walks
+  *** @skip @3c8f87a9 where the plan's ownership facts came from is outside what the model walks
+  *** @stmt R64 @0e5e52cd lead time and cost keep a null item in the items and leave it out of the item count
+  eq holds("pdlc-scorecard:R64", SOUP) = not dropped(SOUP) .
+
+  eq say(unread(RUN)) = "The lead time and cost of " + runName(RUN) + " cannot be read." .
+  eq claim("pdlc-scorecard:R50") = "a tile's item count equals the number of items behind View runs." .
+  eq claim("pdlc-scorecard:R52") = "a gate passes on the first attempt only when no person stepped in." .
+  eq claim("pdlc-scorecard:R55") = "a ticket with a setback is not counted as passed first time." .
+  eq claim("pdlc-scorecard:R64") = "an item with no readable value stays among the items." .
+endm

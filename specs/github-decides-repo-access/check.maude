@@ -1,0 +1,63 @@
+*** What the check of the repository access spec runs: the kernel, the parts, where a search starts.
+load ../../kernel/all.maude
+load levels.maude
+load levels-declared.maude
+load levels-words.maude
+load sessions.maude
+load sign-in.maude
+load sign-in-rules.maude
+load app-webhook.maude
+load refresh.maude
+load refresh-ends.maude
+load refresh-rules.maude
+load sign-in-words.maude
+load refresh-words.maude
+load spec.maude
+
+mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
+  including GITHUB-DECIDES-REPO-ACCESS .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "github-decides-repo-access" .
+
+  op callers : -> Soup .
+  eq callers = offer(person(readLevel)) offer(person(writeLevel)) offer(service(readLevel))
+    offer(service(writeLevel)) .
+  op levels : -> Soup .
+  eq levels = gives(0, false) gives(readLevel, false) gives(writeLevel, false) gives(writeLevel, true)
+    gives(readLevel, true) gives(adminLevel, false) .
+  op routes : -> Soup .
+  eq routes = menu("GET /api/chunks?repo=") menu("GET /api/context?repo=") menu("POST /api/task")
+    menu("GET /api/context-evals/documents?repo=") menu("GET /api/chunk-types?repo=")
+    menu("GET /api/repo-status?repo=") menu("GET /api/chunks") menu("GET /api/repos") menu("POST /api/onboard")
+    menu("plan read") menu("plan write") menu("missing plan") menu("plan without repository") menu("secrets")
+    menu("PUT settings") menu("PUT settings of another kind") menu("PUT settings auto-merge") menu("PUT loop")
+    menu("POST ci-token") menu("POST pack/check") .
+
+  eq start("step-two") = step(2) callers levels routes .
+  eq start("step-three") = step(3) callers levels routes .
+
+  op signInWorlds : -> Soup .
+  eq signInWorlds = signInWorld newcomer upgraded staleRow delivery(currentSecret)
+    session("old-login", 0, live) idOn("old-login") storedFor("old-login", sealed, 1) accessExpiry(1)
+    refreshExpiry(1) offered(viaApp, wholePair, inOrg) offered(viaOAuth, wholePair, inOrg)
+    offered(viaApp, noExpiry, inOrg) offered(viaApp, noRefresh, inOrg) offered(viaApp, wholePair, outOfOrg)
+    offered(viaApp, wholePair, invited) .
+  op requests : -> Soup .
+  eq requests = refreshWorld delivery(currentSecret) mayLapse session("old-login", 0, live) idOn("old-login")
+    request(reqOne, arrived) request(reqTwo, arrived) .
+  op stored : -> Soup .
+  eq stored = storedFor("old-login", sealed, 1) accessExpiry(1) refreshExpiry(1) markOn(clearMark) .
+
+  eq start("sign-in") = signInWorlds .
+  eq start("app-webhook") = noDelivery deliveryOffered(currentSecret) deliveryOffered(previousSecret)
+    deliveryOffered(repoSecret) deliveryOffered(badSignature) .
+  eq start("token-due") = requests stored accessDue .
+  eq start("token-fresh") = requests stored .
+  eq start("not-configured") = requests stored accessDue unconfigured .
+  eq start("no-token-row") = requests accessDue noRow .
+  eq start("unknown-hash") = requests stored accessDue hashUnknown .
+  eq said(SOUP) = levelsDeclared ;; signInDeclared .
+endm

@@ -1,0 +1,50 @@
+*** The proposed weekly detector: it looks for unfinished statuses on work that exists.
+*** @spec spec-status-upkeep spec.md#FR2
+mod SPEC-STATUS-UPKEEP-DETECTOR is
+  including SPEC-STATUS-UPKEEP-LADDER .
+
+  *** built: the files and routes the spec names exist on the default branch, taken as evidence over the threshold
+  ops built issue : DocKind -> Fact [ctor] .
+  *** bookkeeping: an issue was opened on an honest header; a stale header was still there a week after its issue
+  ops falseAlarm outlived : DocKind -> Fact [ctor] .
+
+  vars KIND : DocKind .
+  vars STATUS : Status .
+  vars STMTS : Stmts .
+  vars SOUP : Soup .
+
+  eq falseAlarm(KIND) falseAlarm(KIND) = falseAlarm(KIND) .
+  eq outlived(KIND) outlived(KIND) = outlived(KIND) .
+
+  op unfinished : Status -> Bool .
+  eq unfinished(STATUS) = STATUS == draft or STATUS == inProgress .
+
+  *** @stmt S1 @554b1fc3 each draft or in-progress spec is searched for evidence of implementation
+  *** @stmt S2 @9bcde432 evidence over the threshold opens an issue
+  op sweep : Soup -> Soup .
+  ceq sweep(doc(specFile, STATUS, STMTS) built(specFile) SOUP) =
+    doc(specFile, STATUS, STMTS) built(specFile) issue(specFile)
+    (if STATUS == entitled(STMTS) then falseAlarm(specFile) else none fi) SOUP
+    if unfinished(STATUS) /\ not has(issue(specFile), SOUP) .
+  ceq sweep(doc(specFile, STATUS, STMTS) built(specFile) issue(specFile) SOUP) =
+    doc(specFile, STATUS, STMTS) built(specFile) issue(specFile) outlived(specFile) SOUP
+    if unfinished(STATUS) /\ STATUS =/= entitled(STMTS) .
+  eq sweep(SOUP) = SOUP [owise] .
+
+  crl [detector-sweeps] : { SOUP } => { sweep(SOUP) } if sweep(SOUP) =/= SOUP .
+
+  crl [work-lands] : { doc(specFile, STATUS, STMTS) SOUP } => { built(specFile) doc(specFile, STATUS, STMTS) SOUP }
+    if not has(built(specFile), SOUP) .
+
+  *** @stmt S3 @4dbf12c7 a stale header does not survive longer than one week
+  eq holds("spec-status-upkeep:S3", outlived(KIND) SOUP) = false .
+  eq holds("spec-status-upkeep:S3", SOUP) = true [owise] .
+
+  eq say(built(KIND)) = "The files and routes the " + kindName(KIND) + " names are on the default branch." .
+  eq say(issue(KIND)) = "An issue names the evidence against the " + kindName(KIND) + "'s status." .
+  eq say(falseAlarm(KIND)) = "The " + kindName(KIND) + "'s header already matched its coverage." .
+  eq say(outlived(KIND)) = "A week later the " + kindName(KIND) + "'s header is still stale." .
+  eq act('detector-sweeps) = "The weekly detector runs." .
+  eq act('work-lands) = "The work lands outside the review path." .
+  eq claim("spec-status-upkeep:S3") = "a stale header does not survive longer than one week." .
+endm

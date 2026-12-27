@@ -1,0 +1,61 @@
+*** Success criteria: what is live for the demo, counts and links on live figures, and small counts.
+*** @spec pdlc-scorecard spec.md#Success+Criteria
+mod PDLC-SCORECARD-SUCCESS-CRITERIA is
+  including PDLC-SCORECARD-REQUIREMENTS-INTENT .
+
+  vars FIGURE : Figure .
+  vars TILE : Unmeasured .
+  vars COUNT : Nat .
+  vars NAME : String .
+  vars SOUP : Soup .
+
+  op reasonedBy : String Unmeasured -> Sayings .
+  eq reasonedBy(NAME, TILE) = markedBy(NAME, TILE) ;; shows(NAME, "reason of " + called(TILE), "within", called(TILE)) .
+
+  op countOrFew : Figure Nat -> Sayings .
+  eq countOrFew(FIGURE, COUNT) =
+    if COUNT < minimumItems
+    then shows("pdlc-scorecard:S2", "not enough runs on " + called(FIGURE), "within", called(FIGURE))
+    else shows("pdlc-scorecard:S2", "item count of " + called(FIGURE), "within", called(FIGURE)) fi .
+
+  *** a percentage or a time: the Quality gate and the lead time
+  op smallSaid : Figure Nat -> Sayings .
+  ceq smallSaid(FIGURE, COUNT) =
+    shows("pdlc-scorecard:S5", "not enough runs on " + called(FIGURE), "within", called(FIGURE)) ;;
+    shows("pdlc-scorecard:S5", "item count of " + called(FIGURE), "text", string(COUNT, 10)) ;;
+    hides("pdlc-scorecard:S5", "value of " + called(FIGURE))
+    if COUNT < minimumItems .
+  eq smallSaid(FIGURE, COUNT) = nothingSaid [owise] .
+
+  *** @stmt S1 @57caad8b live in the side navigation: three figures over 30 days, the rest not measured with reason
+  *** @stmt S2 @02bec855 every live figure shows its count or not enough runs, and links to runs and their records
+  *** @skip @b8aaee7a a check by hand and a comparison with Grafana before the demo are outside what the model walks
+  *** @stmt S4 @f4920f91 a figure's displayed item count equals the number of items behind its View runs link
+  eq holds("pdlc-scorecard:S4", SOUP) = not countDiffers(SOUP) .
+
+  *** @stmt S5 @df6a9f07 no percentage or time from fewer than 5 items: not enough runs with the count instead
+  op successSaid : Soup -> Sayings .
+  eq successSaid(signedIn page(homePage) SOUP) =
+    shows("pdlc-scorecard:S1", "Scorecard nav entry", "within", "side navigation") ;;
+    shows("pdlc-scorecard:S1", "Scorecard nav entry", "beside", "Analytics and Spend") .
+  eq successSaid(page(scorecardPage) SOUP) =
+    shows("pdlc-scorecard:S1", "Scorecard page", "window", "30 days") ;;
+    shows("pdlc-scorecard:S1", "Scorecard page", "scope", "readable repositories") ;;
+    liveBy("pdlc-scorecard:S1", qualityGate) ;; liveBy("pdlc-scorecard:S1", leadTimeFigure) ;;
+    liveBy("pdlc-scorecard:S1", costPerChange) ;;
+    reasonedBy("pdlc-scorecard:S1", planGate) ;; reasonedBy("pdlc-scorecard:S1", specGate) ;;
+    reasonedBy("pdlc-scorecard:S1", securityGate) ;; reasonedBy("pdlc-scorecard:S1", straightThrough) ;;
+    reasonedBy("pdlc-scorecard:S1", interventions) ;; reasonedBy("pdlc-scorecard:S1", contextEval) ;;
+    reasonedBy("pdlc-scorecard:S1", ideaToQueued) ;; reasonedBy("pdlc-scorecard:S1", mergeToDeploy) ;;
+    countOrFew(qualityGate, itemCount(qualityGate, SOUP)) ;;
+    countOrFew(leadTimeFigure, itemCount(leadTimeFigure, SOUP)) ;;
+    countOrFew(costPerChange, itemCount(costPerChange, SOUP)) ;;
+    viewRunsBy("pdlc-scorecard:S2", qualityGate, SOUP) ;; viewRunsBy("pdlc-scorecard:S2", leadTimeFigure, SOUP) ;;
+    viewRunsBy("pdlc-scorecard:S2", costPerChange, SOUP) ;;
+    smallSaid(qualityGate, itemCount(qualityGate, SOUP)) ;;
+    smallSaid(leadTimeFigure, itemCount(leadTimeFigure, SOUP)) .
+  eq successSaid(page(runList(FIGURE)) SOUP) = rowsBy("pdlc-scorecard:S2", SOUP) .
+  eq successSaid(SOUP) = nothingSaid [owise] .
+
+  eq claim("pdlc-scorecard:S4") = "a figure's item count equals the number of items in its drill-down list." .
+endm

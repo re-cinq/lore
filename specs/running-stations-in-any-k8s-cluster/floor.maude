@@ -1,0 +1,127 @@
+*** The floor: the clusters it owns, their tokens, what a token reaches, claiming, pausing and removing.
+*** @spec running-stations-in-any-k8s-cluster spec.md#What+the+floor+provides
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-FLOOR is
+  including SOUP .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sort Cluster .
+  ops laptop builtin : -> Cluster [ctor] .
+
+  ops onFloor live paused holding visit removed : Cluster -> Fact [ctor] .
+  *** what the floor stores for a cluster: the newest token issued and the previous one; 0 is none
+  op token : Cluster Nat Nat -> Fact [ctor] .
+  *** what the cluster agent holds: its own token, or 0 for the service token
+  op secret : Cluster Nat -> Fact [ctor] .
+  *** bookkeeping: a paused cluster took a visit; the floor kept a token in the clear
+  op claimedPaused : Cluster -> Fact [ctor] .
+  op plainStored : -> Fact [ctor] .
+
+  vars CLUSTER : Cluster .
+  vars SOUP : Soup .
+  vars KEY CUR PREV : Nat .
+
+  eq live(CLUSTER) live(CLUSTER) = live(CLUSTER) .
+  eq removed(CLUSTER) removed(CLUSTER) = removed(CLUSTER) .
+
+  op called : Cluster -> String .
+  eq called(laptop) = "laptop" .
+  eq called(builtin) = "builtin" .
+
+  op works : Cluster Nat Soup -> Bool .
+  eq works(CLUSTER, 0, SOUP) = true .
+  eq works(CLUSTER, s KEY, token(CLUSTER, s KEY, PREV) SOUP) = true .
+  eq works(CLUSTER, s KEY, token(CLUSTER, CUR, s KEY) SOUP) = true .
+  eq works(CLUSTER, KEY, SOUP) = false [owise] .
+
+  op present : Cluster Soup -> Soup .
+  eq present(CLUSTER, onFloor(CLUSTER) SOUP) = onFloor(CLUSTER) SOUP .
+  eq present(CLUSTER, SOUP) = onFloor(CLUSTER) token(CLUSTER, 0, 0) SOUP [owise] .
+
+  *** the first request with the new token ends the previous one
+  op used : Cluster Nat Soup -> Soup .
+  eq used(CLUSTER, s KEY, token(CLUSTER, s KEY, PREV) SOUP) = token(CLUSTER, s KEY, 0) SOUP .
+  eq used(CLUSTER, KEY, SOUP) = SOUP [owise] .
+
+  op register : Cluster Nat Soup -> Soup .
+  ceq register(CLUSTER, KEY, SOUP) = live(CLUSTER) used(CLUSTER, KEY, present(CLUSTER, SOUP))
+    if works(CLUSTER, KEY, SOUP) .
+  eq register(CLUSTER, KEY, SOUP) = SOUP [owise] .
+
+  *** @stmt FR5 @18f8d787 a paused cluster claims nothing new, keeps registering and finishes what it holds
+  op claimVisit : Cluster Soup -> Soup .
+  eq claimVisit(CLUSTER, paused(CLUSTER) SOUP) = paused(CLUSTER) SOUP .
+  eq claimVisit(CLUSTER, visit(CLUSTER) SOUP) = holding(CLUSTER) SOUP [owise] .
+  eq holds("running-stations-in-any-k8s-cluster:FR5", claimedPaused(CLUSTER) SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR5", SOUP) = true [owise] .
+
+  crl [agent-registers] : { secret(CLUSTER, KEY) SOUP } => { register(CLUSTER, KEY, secret(CLUSTER, KEY) SOUP) }
+    if register(CLUSTER, KEY, secret(CLUSTER, KEY) SOUP) =/= secret(CLUSTER, KEY) SOUP .
+  rl [agent-goes-quiet] : { live(CLUSTER) SOUP } => { SOUP } .
+  crl [agent-claims] : { secret(CLUSTER, KEY) visit(CLUSTER) onFloor(CLUSTER) SOUP } =>
+    { claimVisit(CLUSTER, secret(CLUSTER, KEY) visit(CLUSTER) onFloor(CLUSTER) SOUP) }
+    if works(CLUSTER, KEY, SOUP) /\ not has(paused(CLUSTER), SOUP) .
+  rl [visit-finishes] : { holding(CLUSTER) SOUP } => { SOUP } .
+
+  *** @stmt FR6 @c151c127 removing a cluster deletes it with what it holds and ends its token
+  op dropped : Cluster Soup -> Soup .
+  eq dropped(CLUSTER, onFloor(CLUSTER) SOUP) = dropped(CLUSTER, SOUP) .
+  eq dropped(CLUSTER, live(CLUSTER) SOUP) = dropped(CLUSTER, SOUP) .
+  eq dropped(CLUSTER, paused(CLUSTER) SOUP) = dropped(CLUSTER, SOUP) .
+  eq dropped(CLUSTER, holding(CLUSTER) SOUP) = dropped(CLUSTER, SOUP) .
+  eq dropped(CLUSTER, token(CLUSTER, CUR, PREV) SOUP) = dropped(CLUSTER, SOUP) .
+  eq dropped(CLUSTER, SOUP) = SOUP [owise] .
+  op remove : Cluster Soup -> Soup .
+  eq remove(CLUSTER, SOUP) = removed(CLUSTER) dropped(CLUSTER, SOUP) [owise] .
+  ceq holds("running-stations-in-any-k8s-cluster:FR6", removed(CLUSTER) token(CLUSTER, CUR, PREV) SOUP) = false
+    if not has(onFloor(CLUSTER), SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:FR6", SOUP) = true [owise] .
+
+  *** @stmt FR1 @04c0c767 the floor mints a token when a cluster is created and stores only its hash
+  eq holds("running-stations-in-any-k8s-cluster:FR1", plainStored SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR1", SOUP) = true [owise] .
+
+  *** @stmt FR2 @8d95dfc2 a cluster token reaches only the routes its cluster agent uses
+  *** @stmt FR3 @2459d7da a cluster token cannot register another cluster, add tags or claim for other tags
+  *** @stmt FR4 @26bf7d73 the floor lists every cluster, offline ones included, with what it knows of each
+  *** @stmt FR7 @6814bb07 the chart's agent reads its token from a Secret and needs no api values with the api off
+  op floorSaid : Soup -> Sayings .
+  eq floorSaid(SOUP) =
+    answersTo("running-stations-in-any-k8s-cluster:FR2", "a cluster token on its own id", "PUT /clusters/{id}",
+      "outcome", "allowed") ;;
+    answersTo("running-stations-in-any-k8s-cluster:FR2", "a cluster token", "any other floor route",
+      "outcome", "refused") ;;
+    answersTo("running-stations-in-any-k8s-cluster:FR3", "a cluster token on another id", "PUT /clusters/{id}",
+      "outcome", "refused") ;;
+    answersTo("running-stations-in-any-k8s-cluster:FR3", "a cluster token", "a claim",
+      "offers", "own tags and cluster:<id>") ;;
+    answers("running-stations-in-any-k8s-cluster:FR4", "the floor's cluster list",
+      "includes", "every cluster, offline ones too") ;;
+    answers("running-stations-in-any-k8s-cluster:FR4", "the floor's cluster list",
+      "fields", "tags, created, last seen, live, paused, build, subsystem, models") ;;
+    answers("running-stations-in-any-k8s-cluster:FR7", "floor chart with the api off",
+      "needs", "neither api Secret nor database values") .
+
+  eq say(onFloor(CLUSTER)) = "The floor has the cluster " + called(CLUSTER) + "." .
+  eq unsay(onFloor(CLUSTER), SOUP) = "The floor no longer has " + called(CLUSTER) + "." .
+  eq say(live(CLUSTER)) = called(CLUSTER) + " is live." .
+  eq unsay(live(CLUSTER), SOUP) = called(CLUSTER) + " goes offline." .
+  eq say(paused(CLUSTER)) = called(CLUSTER) + " is paused." .
+  eq unsay(paused(CLUSTER), SOUP) = called(CLUSTER) + " is resumed." .
+  eq say(holding(CLUSTER)) = called(CLUSTER) + " holds a visit." .
+  eq say(visit(CLUSTER)) = "A visit waits for " + called(CLUSTER) + "." .
+  eq say(removed(CLUSTER)) = called(CLUSTER) + " has been removed." .
+  eq say(token(CLUSTER, CUR, PREV)) = "The floor holds for " + called(CLUSTER) + " newest token " +
+    string(CUR, 10) + ", previous " + string(PREV, 10) + " (0 is none)." .
+  eq say(secret(CLUSTER, KEY)) = called(CLUSTER) + "'s agent uses token " + string(KEY, 10) +
+    " (0 is the service token)." .
+  eq say(claimedPaused(CLUSTER)) = called(CLUSTER) + " claims while paused." .
+  eq say(plainStored) = "The floor stores a token in the clear." .
+  eq act('agent-registers) = "The cluster agent registers." .
+  eq act('agent-goes-quiet) = "The cluster agent is not heard from for five minutes." .
+  eq act('agent-claims) = "The cluster agent claims a visit." .
+  eq act('visit-finishes) = "The visit finishes." .
+  eq claim("running-stations-in-any-k8s-cluster:FR1") = "the floor stores only the hash of a token." .
+  eq claim("running-stations-in-any-k8s-cluster:FR5") = "a paused cluster claims no new visits." .
+  eq claim("running-stations-in-any-k8s-cluster:FR6") = "a removed cluster's token stops working." .
+endm

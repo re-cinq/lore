@@ -1,0 +1,21 @@
+*** What the check of the derived code graph spec runs: the kernel, the model, where a search starts.
+load ../../kernel/all.maude
+load spec.maude
+
+mod LORE-DERIVED-CODE-GRAPH-CHECK is
+  including LORE-DERIVED-CODE-GRAPH .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "lore-derived-code-graph" .
+  eq start("two repos") =
+    onboarded(library) onboarded(consumer) autoIngestOff(consumer)
+    githubDependency(consumer, library)
+    entryExport(library, usedExport, "function", "src/index.ts")
+    entryExport(library, unusedExport, "function", "src/index.ts")
+    innerExport(library, helperExport, "function", "src/helper.ts")
+    imports(consumer, usedExport)
+    subclass(consumer, "retry", "src/client.ts") .
+  eq said(SOUP) = derivedSaid(SOUP) .
+endm

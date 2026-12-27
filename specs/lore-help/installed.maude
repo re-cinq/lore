@@ -1,0 +1,104 @@
+*** Installed skills against installed.json: drift, the syncs that repair it and the health footer.
+*** @spec lore-help spec.md#Reading+installed
+mod LORE-HELP-INSTALLED is
+  including LORE-HELP-MODES .
+
+  op newerUpstream : Skill -> Fact [ctor] .
+  op manifest : -> Fact [ctor] .
+  *** bookkeeping: the last thing that happened to the skills was a sync, by setup or by a session start
+  ops bySetup byRefresh : -> Fact [ctor] .
+
+  vars SKILL : Skill .
+  vars COPY : Copy .
+  vars BLOCK : Block .
+  vars QUERY : Query .
+  vars NAME : String .
+  vars SOUP : Soup .
+
+  op present : Skill Soup -> Bool .
+  eq present(SKILL, installed(SKILL, COPY) SOUP) = true .
+  eq present(SKILL, SOUP) = false [owise] .
+
+  *** @stmt K1 @bd2ff6e7 installed skills are read and compared with the digests in installed.json
+  crl [installed-skill-is-changed] : { machine installed(SKILL, asRecorded) SOUP } =>
+    { unsynced(machine installed(SKILL, differing) SOUP) } if loreSkill(SKILL) /\ not answered(SOUP) .
+  crl [installed-skill-is-removed] : { machine installed(SKILL, COPY) SOUP } => { unsynced(machine SOUP) }
+    if loreSkill(SKILL) /\ not answered(SOUP) .
+  crl [manifest-is-lost] : { manifest SOUP } => { unsynced(SOUP) } if not answered(SOUP) .
+  crl [skill-is-edited-upstream] : { machine help(SKILL, BLOCK) SOUP } =>
+    { unsynced(machine newerUpstream(SKILL) help(SKILL, BLOCK) SOUP) }
+    if not has(newerUpstream(SKILL), SOUP) /\ not answered(SOUP) .
+
+  op unsynced : Soup -> Soup .
+  eq unsynced(bySetup SOUP) = unsynced(SOUP) .
+  eq unsynced(byRefresh SOUP) = unsynced(SOUP) .
+  eq unsynced(SOUP) = SOUP [owise] .
+
+  *** @stmt K4 @131d7bb6 setup and the session-start refresh overwrite changed skills and record their digests
+  op overwritten : Soup -> Soup .
+  eq overwritten(installed(SKILL, differing) SOUP) = overwritten(installed(SKILL, asRecorded) SOUP) .
+  eq overwritten(newerUpstream(SKILL) SOUP) = overwritten(SOUP) .
+  eq overwritten(SOUP) = SOUP [owise] .
+  op restored : Skill Soup -> Soup .
+  eq restored(SKILL, SOUP) = if present(SKILL, SOUP) then SOUP else installed(SKILL, asRecorded) SOUP fi .
+  op recording : Soup -> Soup .
+  eq recording(manifest SOUP) = manifest SOUP .
+  eq recording(SOUP) = manifest SOUP [owise] .
+  crl [setup-runs] : { machine SOUP } =>
+    { bySetup recording(restored(loreAlpha, restored(loreBeta, overwritten(unsynced(machine SOUP))))) }
+    if not answered(SOUP) /\ not has(bySetup, SOUP) .
+  crl [session-starts] : { machine SOUP } => { byRefresh recording(overwritten(unsynced(machine SOUP))) }
+    if not answered(SOUP) /\ not has(byRefresh, SOUP) .
+  op current : Soup -> Bool .
+  eq current(installed(SKILL, differing) SOUP) = not loreSkill(SKILL) and current(SOUP) .
+  eq current(newerUpstream(SKILL) SOUP) = false .
+  eq current(SOUP) = has(manifest, SOUP) [owise] .
+  eq holds("lore-help:K4", bySetup SOUP) = current(SOUP) .
+  eq holds("lore-help:K4", byRefresh SOUP) = current(SOUP) .
+  eq holds("lore-help:K4", SOUP) = true [owise] .
+
+  *** @stmt K2 @ba8eb8cf missing and stale skills and a missing installed.json are reported in a footer naming setup
+  *** @stmt K3 @1aeb2679 the footer appears only then
+  op findings : Skill Soup -> Sayings .
+  eq findings(SKILL, installed(SKILL, differing) manifest SOUP) = finding(SKILL, "STALE " + called(SKILL)) .
+  eq findings(SKILL, installed(SKILL, asRecorded) manifest SOUP) = nothingSaid .
+  eq findings(SKILL, manifest SOUP) = finding(SKILL, "MISSING " + called(SKILL)) [owise] .
+  eq findings(SKILL, SOUP) = nothingSaid [owise] .
+  op finding : Skill String -> Sayings .
+  eq finding(SKILL, NAME) = shows("lore-help:K2", "health line of " + called(SKILL), "text", NAME) .
+  op healthy : Soup -> Bool .
+  eq healthy(SOUP) = has(manifest, SOUP) and findings(loreAlpha, SOUP) == nothingSaid
+    and findings(loreBeta, SOUP) == nothingSaid .
+  op footer : Soup -> Sayings .
+  eq footer(SOUP) =
+    if healthy(SOUP) then hides("lore-help:K3", "health footer")
+    else shows("lore-help:K2", "health footer", "points-to", "npx -y @re-cinq/lore-mcp@latest setup") ;;
+      findings(loreAlpha, SOUP) ;; findings(loreBeta, SOUP) fi .
+
+  *** @stmt K5 @75682c0f lore-doctor fails its skills check when a recorded skill is absent or differs
+  op doctor : Soup -> Sayings .
+  eq doctor(SOUP) =
+    if has(manifest, SOUP) and not healthy(SOUP)
+    then shows("lore-help:K5", "doctor skills check", "result", "fails") else nothingSaid fi .
+
+  op installedSaid : Soup -> Sayings .
+  eq installedSaid(asked(QUERY) SOUP) = footer(asked(QUERY) SOUP) ;; doctor(asked(QUERY) SOUP) .
+  eq installedSaid(SOUP) = doctor(SOUP) [owise] .
+
+  eq say(installed(SKILL, asRecorded)) = called(SKILL) + " is installed as recorded." .
+  eq say(installed(SKILL, differing)) = called(SKILL) + " is installed and differs from its digest." .
+  eq unsay(installed(SKILL, COPY), SOUP) =
+    if present(SKILL, SOUP) then "" else called(SKILL) + " is no longer installed." fi .
+  eq say(newerUpstream(SKILL)) = called(SKILL) + " has a newer version upstream." .
+  eq say(manifest) = "installed.json records the digests." .
+  eq unsay(manifest, SOUP) = "installed.json is gone." .
+  eq say(bySetup) = "Setup has just synced the skills." .
+  eq say(byRefresh) = "A session start has just refreshed the skills." .
+  eq act('installed-skill-is-changed) = "An installed skill is changed." .
+  eq act('installed-skill-is-removed) = "An installed skill is removed." .
+  eq act('manifest-is-lost) = "installed.json is lost." .
+  eq act('skill-is-edited-upstream) = "A skill is edited upstream." .
+  eq act('setup-runs) = "The developer runs setup." .
+  eq act('session-starts) = "A session starts and refreshes the skills." .
+  eq claim("lore-help:K4") = "after a sync the installed skills are current and recorded." .
+endm

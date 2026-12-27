@@ -1,0 +1,72 @@
+*** The tests_covering shape: the route, the port behind it, and what the tool renders.
+*** @spec query-trace-tool spec.md#The+`tests_covering`
+mod QUERY-TRACE-TOOL-COVERING is
+  including QUERY-TRACE-TOOL-CRITERIA .
+
+  ops coveringSome coveringNone : -> Question [ctor] .
+  op coveringRoute : -> Route [ctor] .
+  ops fileRow noTestsCover : -> Item [ctor] .
+  *** bookkeeping: the path and ranges went into the proxied URL url-encoded
+  op urlEncoded : -> Fact [ctor] .
+
+  vars CIRC : Circumstance .
+  vars ITEMS : Items .
+  vars SOUP : Soup .
+
+  *** @stmt T9 @912512f1 one row per test file, with the statement each file validates
+  ceq answer(coveringSome, CIRC, SOUP) = readFrom(coveringRoute) urlEncoded replied(fileRow) if serves(CIRC) .
+  ceq holds("query-trace-tool:T9", call(coveringSome, CIRC) replied(ITEMS) SOUP) = ITEMS == fileRow
+    if serves(CIRC) .
+  eq holds("query-trace-tool:T9", SOUP) = true [owise] .
+
+  *** @stmt T10 @2ce58999 an empty answer renders as a sentence, never as empty output
+  ceq answer(coveringNone, CIRC, SOUP) = readFrom(coveringRoute) urlEncoded replied(noTestsCover)
+    if serves(CIRC) .
+  eq holds("query-trace-tool:T10", replied(noItem) SOUP) = false .
+  eq holds("query-trace-tool:T10", SOUP) = true [owise] .
+
+  *** @stmt T11 @8ac765cb the path and ranges reach the proxied URL url-encoded
+  eq holds("query-trace-tool:T11", readFrom(coveringRoute) SOUP) = has(urlEncoded, SOUP) .
+  eq holds("query-trace-tool:T11", SOUP) = true [owise] .
+
+  *** The sentence "an unreachable API is reported as prose" reads the same as the retired one, so it cannot
+  *** be tagged on its own; A9's invariant in criteria.maude checks it for every question.
+
+  op coveringGet : -> String .
+  eq coveringGet = "GET /api/repos/{owner}/{repo}/trace/tests-covering" .
+
+  *** @stmt T1 @e9b4fa1c the read is the tests-covering route, naming path and optionally ranges
+  *** @stmt T2 @c0f799da it answers from the default branch's coverage only; no branch is taken
+  *** @stmt T3 @32c6e90b a request naming no covered file is refused
+  *** @stmt T4 @e0644f90 the route returns the covering tests under a tests key
+  *** @stmt T5 @4c8b6345 it parses ranges and passes them to the port
+  *** @stmt T6 @952e1e76 a query naming a branch is answered from the default branch
+  *** @stmt T7 @51d1890d ranges are omitted when the query names none
+  *** @stmt T8 @2f0e14a1 a ranges query past the length bound is refused
+  *** @stmt T13 @d0187de0 the repo-bound view binds its own repo and forwards the target to the port
+  *** @stmt T14 @4f51f892 the view returns what the port answered unchanged
+  op coveringSaid : Soup -> Sayings .
+  eq coveringSaid(SOUP) =
+    answers("query-trace-tool:T1", coveringGet, "covered-file", "path") ;;
+    answers("query-trace-tool:T2", coveringGet, "coverage-from", "default branch") ;;
+    answers("query-trace-tool:T2", "registration", "branch-parameter", "none") ;;
+    answers("query-trace-tool:T3", coveringGet + " with no path", "status", "400") ;;
+    answers("query-trace-tool:T4", coveringGet, "body-key", "tests") ;;
+    answers("query-trace-tool:T5", coveringGet + " with ranges", "port-ranges", "parsed") ;;
+    answers("query-trace-tool:T6", coveringGet + " with a branch", "coverage-from", "default branch") ;;
+    answers("query-trace-tool:T6", coveringGet + " with a branch", "port-branch", "none") ;;
+    answers("query-trace-tool:T7", coveringGet + " without ranges", "port-ranges", "omitted") ;;
+    answers("query-trace-tool:T8", coveringGet + " with over-long ranges", "status", "400") ;;
+    answers("query-trace-tool:T13", "trace view tests-covering", "port-repo", "the view's own") ;;
+    answers("query-trace-tool:T14", "trace view tests-covering", "result", "the port's, unchanged") .
+
+  eq called(coveringSome) = "the tests covering a file that some cover" .
+  eq called(coveringNone) = "the tests covering a file that none cover" .
+  eq told(fileRow ITEMS) = " one row per test file;" + told(ITEMS) .
+  eq told(noTestsCover ITEMS) = " a sentence saying no tests cover it;" + told(ITEMS) .
+  eq say(readFrom(coveringRoute)) = "The tool reads the tests-covering route." .
+  eq say(urlEncoded) = "" .
+  eq claim("query-trace-tool:T9") = "covering tests are rendered one row per test file." .
+  eq claim("query-trace-tool:T10") = "a reply is never empty." .
+  eq claim("query-trace-tool:T11") = "the path and ranges are url-encoded." .
+endm

@@ -1,0 +1,47 @@
+*** What the review's passes are handed, how their answers are read, and what their gaps do.
+*** @spec external-floor spec.md#The+pipelines
+mod EXTERNAL-FLOOR-EVIDENCE is
+  including EXTERNAL-FLOOR-REACHING .
+
+  vars SOUP : Soup .
+
+  op evidenceSaid : Soup -> Sayings .
+  *** @stmt FR2.2d @8d9f2dd4 a packet writes every text as a list of its numbered lines, hosted and shadow alike
+  *** @stmt FR2.2e @9ae50dee an answer is read around notes; an object reference or empty proposal does not drop it
+  *** @stmt FR2.2f @67c28bcc a floor migration writes only agents a shipped pipeline names
+  *** @stmt FR2.2g @ac9d2c18 a modified file is its diff and new text; hooks ship the guard; review agents list no skill
+  eq evidenceSaid(theFiles SOUP) =
+    says("external-floor:FR2.2d", "a packet's texts", "written as", "numbered lines") ;;
+    says("external-floor:FR2.2e", "an answer with notes around its JSON", "is", "read") ;;
+    says("external-floor:FR2.2e", "a reference given as an object", "is", "kept") ;;
+    says("external-floor:FR2.2e", "a gap with an empty proposal", "is", "read with no proposal") ;;
+    says("external-floor:FR2.2f", "a floor migration", "writes", "only agents a shipped pipeline names") ;;
+    says("external-floor:FR2.2g", "a modified file", "reaches agents as", "diff and new text") ;;
+    says("external-floor:FR2.2g", "a review agent", "skills", "none") ;;
+    *** @stmt FR2.2h @93fb91d5 the kinds of gap; cost, access and failure gaps request changes
+    says("external-floor:FR2.2h", "a cost gap", "verdict", "requests changes") ;;
+    says("external-floor:FR2.2h", "an access gap", "verdict", "requests changes") ;;
+    says("external-floor:FR2.2h", "a failure gap", "verdict", "requests changes") ;;
+    says("external-floor:FR2.2h", "the story", "taken from", "what the assertions prove") ;;
+    *** @stmt FR2.2l @ab129b86 a comment names its evidence on an Evidence line and shows inline code as written
+    says("external-floor:FR2.2l", "a gap's comment", "evidence", "one line marked Evidence:") ;;
+    *** @stmt FR2.2m @93a9bf0f a check opens the packets first and claims no unopened file without a failed command
+    says("external-floor:FR2.2m", "a check", "opens first", "the test and code packets") ;;
+    *** @stmt FR2.2n @b3f957e7 the issue check reports nothing the implementation check already reports
+    says("external-floor:FR2.2n", "the issue check", "repeats the implementation check", "never") ;;
+    *** @stmt FR2.2o @dd020319 a closed gap is named once in the comment and never in the review GitHub is given
+    says("external-floor:FR2.2o", "a closed gap", "in the review comment", "once") ;;
+    says("external-floor:FR2.2o", "a closed gap", "in the review GitHub is given", "never") ;;
+    *** @stmt FR2.2p @a43694c6 changed Markdown is reviewed as statements, each with its linked tests
+    says("external-floor:FR2.2p", "changed Markdown", "handed as", "statements with their linked tests") ;;
+    *** @stmt FR2.2r @014d31c7 a contradicted or unproven statement requests changes, a missing link never does
+    says("external-floor:FR2.2r", "a contradicted or unproven statement", "verdict", "requests changes") ;;
+    says("external-floor:FR2.2r", "a statement linking no test", "verdict", "never requests changes") ;;
+    *** @stmt FR2.2t @b573e650 the images copy every review script by one glob, without the tests
+    says("external-floor:FR2.2t", "the review scripts in the images", "copied by", "scripts/lore-review-*.mjs") ;;
+    *** @stmt FR2.2u @b3d0e7fc a change with no changed test says so and tells tests only as what already holds
+    says("external-floor:FR2.2u", "a story with no changed test", "tells", "only what already holds") ;;
+    *** @stmt FR2.2v @167ceeab a generated file travels as its diff alone and only the diff counts to the limit
+    says("external-floor:FR2.2v", "a generated file", "reaches the story review as", "its diff alone") .
+  eq evidenceSaid(SOUP) = nothingSaid [owise] .
+endm

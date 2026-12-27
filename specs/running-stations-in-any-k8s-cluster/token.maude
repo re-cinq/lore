@@ -1,0 +1,69 @@
+*** Issuing a new token for a cluster that exists.
+*** @spec running-stations-in-any-k8s-cluster spec.md#Replacing+a+cluster's+token
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-TOKEN is
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-INSTALL .
+
+  vars CLUSTER : Cluster .
+  vars SOUP : Soup .
+  vars URL : Url .
+  vars WHO : Who .
+  vars KEY CUR PREV : Nat .
+  vars KIND : CommandKind .
+
+  *** a model bound: at most three tokens are issued for a cluster
+  op mostTokens : -> Nat .
+  eq mostTokens = 3 .
+
+  *** @stmt FR28 @f44b99ca the floor mints a new token for a cluster that exists and stores only its hash
+  *** @stmt FR31 @c776c99e the token route issues the token and answers the command; Lore keeps no token
+  op unshown : Cluster Soup -> Soup .
+  eq unshown(CLUSTER, command(CLUSTER, KEY, KIND) SOUP) = SOUP .
+  eq unshown(CLUSTER, SOUP) = SOUP [owise] .
+  op issue : Cluster Soup -> Soup .
+  eq issue(CLUSTER, token(CLUSTER, CUR, PREV) SOUP) =
+    token(CLUSTER, s CUR, CUR) command(CLUSTER, s CUR, replace) unshown(CLUSTER, SOUP) [owise] .
+  crl [admin-issues-token] : { token(CLUSTER, CUR, PREV) row(CLUSTER, URL, WHO) SOUP } =>
+    { issue(CLUSTER, token(CLUSTER, CUR, PREV) row(CLUSTER, URL, WHO) SOUP) } if CUR < mostTokens .
+  eq holds("running-stations-in-any-k8s-cluster:FR28", plainStored SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR28", SOUP) = true [owise] .
+  eq holds("running-stations-in-any-k8s-cluster:FR31", loreKeepsToken SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR31", SOUP) = true [owise] .
+
+  *** @stmt FR29 @994d87ee the previous token works until the new one is used, unless ended at once
+  op endPrevious : Cluster Soup -> Soup .
+  eq endPrevious(CLUSTER, token(CLUSTER, CUR, PREV) SOUP) =
+    token(CLUSTER, CUR, 0) revokedNow(CLUSTER) SOUP [owise] .
+  crl [admin-issues-token-ending-previous] : { token(CLUSTER, CUR, PREV) row(CLUSTER, URL, WHO) SOUP } =>
+    { endPrevious(CLUSTER, issue(CLUSTER, token(CLUSTER, CUR, PREV) row(CLUSTER, URL, WHO) SOUP)) }
+    if CUR > 0 /\ CUR < mostTokens .
+  ceq holds("running-stations-in-any-k8s-cluster:FR29", onFloor(CLUSTER) secret(CLUSTER, KEY) SOUP) = false
+    if not works(CLUSTER, KEY, onFloor(CLUSTER) SOUP) /\ not has(revokedNow(CLUSTER), SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:FR29", SOUP) = true [owise] .
+
+  *** @stmt FR30 @cbb2f0fa a service-token cluster gets its first token the same way and keeps working until upgraded
+  ceq holds("running-stations-in-any-k8s-cluster:FR30", secret(CLUSTER, 0) SOUP) = false
+    if not works(CLUSTER, 0, SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:FR30", SOUP) = true [owise] .
+
+  op tokenSaid : Soup -> Sayings .
+  eq tokenSaid(SOUP) =
+    answers("running-stations-in-any-k8s-cluster:FR30", "the floor's cluster list",
+      "own token", "said for each cluster") ;;
+    answers("running-stations-in-any-k8s-cluster:FR31", "POST /api/clusters/:id/token", "scope", "admin") ;;
+    replaceSaid(SOUP) .
+  op replaceSaid : Soup -> Sayings .
+  eq replaceSaid(command(CLUSTER, KEY, replace) SOUP) =
+    shows("running-stations-in-any-k8s-cluster:FR31", "command of " + called(CLUSTER), "does",
+      "replaces the token Secret and upgrades the cluster agent to read it") .
+  eq replaceSaid(SOUP) = nothingSaid [owise] .
+
+  *** @skip @54f0051a the text of the install guide is outside what the model walks
+
+  eq act('admin-issues-token) = "An admin issues a new token." .
+  eq act('admin-issues-token-ending-previous) = "An admin issues a new token and ends the previous one at once." .
+  eq claim("running-stations-in-any-k8s-cluster:FR28") = "the floor stores only the hash of a new token." .
+  eq claim("running-stations-in-any-k8s-cluster:FR29") =
+    "a running cluster never loses its credential while its Secret is being replaced." .
+  eq claim("running-stations-in-any-k8s-cluster:FR30") = "a service-token cluster keeps working until upgraded." .
+  eq claim("running-stations-in-any-k8s-cluster:FR31") = "Lore never stores or logs an issued token." .
+endm

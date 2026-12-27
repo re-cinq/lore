@@ -1,0 +1,42 @@
+*** What the check of the local read cache runs: the kernel, the parts, and the worlds a search starts from.
+load ../../kernel/all.maude
+load design.maude
+load behaviour.maude
+load acceptance.maude
+load spec.maude
+
+mod LOCAL-READ-CACHE-CHECK is
+  including LOCAL-READ-CACHE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "local-read-cache" .
+  eq horizon = 2 .
+
+  ops memoryA graphA contextA contextB logsA : -> Key .
+  eq memoryA = keyOf(searchMemory, queryArg, repoA) .
+  eq graphA = keyOf(queryGraph, queryArg, repoA) .
+  eq contextA = keyOf(assembleContext, queryArg, repoA) .
+  eq contextB = keyOf(assembleContext, queryArg, repoB) .
+  eq logsA = keyOf(taskLogs, queryArg, repoA) .
+
+  *** one developer's session: time passes, entries go stale or get damaged, one entry is evicted
+  eq start("session") = mode(localStdio) envEnabled(envUnset) configEnabled(true) maxEntries(1)
+    now(0) known(memoryA) known(logsA) unlabeled(logsA) .
+  *** mutations over stored reads of two repos, with the clock stopped at the horizon
+  eq start("mutations") = mode(localStdio) envEnabled(envTrue) now(2) known(contextB)
+    entry(memoryA, 2, sound, mode600) entry(graphA, 2, sound, mode600)
+    entry(contextA, 2, sound, mode600) entry(contextB, 2, sound, mode600)
+    pending(memoryWrite(repoA)) pending(episodeWrite(repoA)) pending(ingestFiles(repoA)) otherFile .
+  *** a TTL overridden to 0: the copy is never fresh
+  eq start("override") = mode(localStdio) override(searchMemory, 0) now(0) known(memoryA) .
+  *** places where nothing may be cached, two of them with a copy already on disk
+  eq start("env-off") = mode(localStdio) envEnabled(envFalse) configEnabled(true) now(0) known(memoryA)
+    entry(memoryA, 0, sound, mode600) .
+  eq start("gateway") = mode(gateway) envEnabled(envFalse) now(0) known(memoryA) .
+  eq start("server") = mode(gkeServer) envEnabled(envUnset) configEnabled(false) now(0) known(memoryA)
+    entry(memoryA, 0, sound, mode600) .
+
+  eq said(SOUP) = cacheSaid(SOUP) .
+endm

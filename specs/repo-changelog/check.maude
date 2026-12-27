@@ -1,0 +1,42 @@
+*** What the check of the repository changelog runs: the kernel, the digest parts it leans on, one world per concern.
+load ../../kernel/all.maude
+load ../daily-digest/due.maude
+load ../daily-digest/collected.maude
+load ../daily-digest/entries.maude
+load ../daily-digest/message.maude
+load week.maude
+load line.maude
+load tick.maude
+load tab.maude
+load releases.maude
+load spec.maude
+
+mod REPO-CHANGELOG-CHECK is
+  including REPO-CHANGELOG .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "repo-changelog" .
+
+  eq start("week") = gatheringWeek mergedAt(1, anna, inWeek) mergedAt(2, ben, atNextMonday)
+    closedAt(3, both(anna, ben), inWeek) closedAt(4, nobody, inWeek) closesIssue(1, 4) .
+  eq start("line") = run(lore, week43, collectStep) activity(week43) run(lore, week42, collectStep)
+    writeAsked(lore, week42, someIntro) row(lore, week42, noIntro) .
+  eq start("bad-file") = run(lore, week43, storeStep) notAWeek(week43) .
+  eq start("tick") = mondaySix onboarded(lore) onboarded(planner) row(planner, week43, someIntro)
+    floorRefuses(lore, week43) .
+  eq start("backfill") = sweepAsked(onlyRepo(lore), 20) onboarded(lore) onboarded(planner) .
+  eq start("tab") = tabOpen pageAsked byPersonOff row(lore, week43, noIntro) row(lore, week42, someIntro) .
+  eq start("tab-failed") = tabOpen loadFailed .
+  eq start("digest") = rendering uiKnown work(anna, 1, 0) .
+  eq start("digest-no-address") = rendering uiUnknown work(anna, 1, 0) .
+  eq start("released") = tabOpen storedRelease gatheringUnreleased change(1, sinceRelease) change(2, beforeRelease) .
+  eq start("released-quiet") = tabOpen storedRelease gatheringUnreleased change(2, beforeRelease) .
+  eq start("released-later") = tabOpen storedRelease laterPage lastPage .
+  eq start("enabled-unreleased") = tabOpen releaseEnabled gatheringUnreleased change(1, sinceRelease) .
+  eq start("neither") = tabOpen .
+
+  eq said(SOUP) = entriesSaid(SOUP) ;; messageSaid(SOUP) ;; weekSaid(SOUP) ;;
+    lineSaid(SOUP) ;; tabSaid(SOUP) ;; releasesSaid(SOUP) .
+endm

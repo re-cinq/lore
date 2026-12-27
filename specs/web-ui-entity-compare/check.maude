@@ -1,0 +1,17 @@
+*** What the check of the web-ui-entity-compare spec runs: the kernel, the spec's parts, where a search starts.
+load ../../kernel/all.maude
+load entity.maude
+load compare.maude
+load spec.maude
+
+mod WEB-UI-ENTITY-COMPARE-CHECK is
+  including WEB-UI-ENTITY-COMPARE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "web-ui-entity-compare" .
+  eq start("entity") = entityOpen .
+  eq start("compare") = compareOpen .
+  eq said(SOUP) = entitySaid(SOUP) ;; compareSaid(SOUP) .
+endm

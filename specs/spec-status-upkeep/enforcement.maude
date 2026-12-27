@@ -1,0 +1,105 @@
+*** The lint rule that holds a doc's status to its coverage, and the edits people make to docs.
+*** @spec spec-status-upkeep spec.md#FR1
+mod SPEC-STATUS-UPKEEP-ENFORCEMENT is
+  including SPEC-STATUS-UPKEEP-LADDER .
+
+  sorts Anchor Report Statuses .
+  subsort Status < Statuses .
+  ops statusRow frontmatterKey lineOne : -> Anchor [ctor] .
+  op noReport : -> Report [ctor] .
+  *** testable count, linked count, hollow count, label to write, line
+  op tallied : Nat Nat Nat -> Report [ctor] .
+  op report : Report String Anchor -> Report [ctor] .
+  op _|_ : Statuses Statuses -> Statuses [ctor assoc comm] .
+
+  vars KIND : DocKind .
+  vars STATUS NEW : Status .
+  vars MORE : Statuses .
+  vars STMTS BEFORE AFTER : Stmts .
+  vars LINE : Nat .
+  vars SOUP : Soup .
+  vars TALLY : Report .
+  vars WRITE : String .
+  vars PLACE : Anchor .
+
+  op inScope : DocKind -> Bool .
+  eq inScope(KIND) = KIND =/= otherFile .
+  op unreadable : Status -> Bool .
+  eq unreadable(STATUS) = STATUS == absent or STATUS == unknownWord .
+
+  op anchor : DocKind Status -> Anchor .
+  eq anchor(KIND, absent) = lineOne .
+  eq anchor(specFile, STATUS) = statusRow [owise] .
+  eq anchor(adrFile, STATUS) = frontmatterKey [owise] .
+  eq anchor(otherFile, STATUS) = lineOne [owise] .
+
+  op lint : DocKind Status Stmts -> Report .
+  ceq lint(KIND, STATUS, STMTS) = noReport
+    if not inScope(KIND) or terminal(STATUS) or testable(STMTS) == 0 or STATUS == entitled(STMTS) .
+  eq lint(KIND, STATUS, STMTS) =
+    report(tallied(testable(STMTS), linked(STMTS), ungrounded(STMTS)), resolve(KIND, STMTS), anchor(KIND, STATUS))
+    [owise] .
+
+  *** @stmt L1 @33c42974 a status that disagrees with coverage is reported with the tally and the label
+  ceq holds("spec-status-upkeep:L1", doc(KIND, STATUS, STMTS) SOUP) = false
+    if inScope(KIND) /\ testable(STMTS) > 0 /\ not terminal(STATUS) /\ STATUS =/= entitled(STMTS)
+      /\ lint(KIND, STATUS, STMTS) == noReport .
+  eq holds("spec-status-upkeep:L1", SOUP) = true [owise] .
+
+  *** @stmt L2 @d903d0b6 a status that matches coverage is not reported
+  ceq holds("spec-status-upkeep:L2", doc(KIND, STATUS, STMTS) SOUP) = false
+    if STATUS == entitled(STMTS) /\ lint(KIND, STATUS, STMTS) =/= noReport .
+  eq holds("spec-status-upkeep:L2", SOUP) = true [owise] .
+
+  *** @stmt L3 @aec293a6 a doc with no readable status is reported
+  ceq holds("spec-status-upkeep:L3", doc(KIND, STATUS, STMTS) SOUP) = false
+    if inScope(KIND) /\ unreadable(STATUS) /\ lint(KIND, STATUS, STMTS) == noReport .
+  eq holds("spec-status-upkeep:L3", SOUP) = true [owise] .
+
+  *** @stmt L4 @c2c75586 a report sits on the status row or key, or on line 1 when there is none
+  op placed : Report -> Anchor .
+  eq placed(report(TALLY, WRITE, PLACE)) = PLACE .
+  ceq holds("spec-status-upkeep:L4", doc(KIND, STATUS, STMTS) SOUP) = false
+    if lint(KIND, STATUS, STMTS) =/= noReport /\ placed(lint(KIND, STATUS, STMTS)) =/= anchor(KIND, STATUS) .
+  eq holds("spec-status-upkeep:L4", SOUP) = true [owise] .
+  eq claim("spec-status-upkeep:L4") = "each report sits on the line a person has to edit." .
+  eq scenario("spec-status-upkeep:L4") =
+    anchor(specFile, draft) == statusRow and anchor(adrFile, draft) == frontmatterKey
+    and anchor(specFile, absent) == lineOne .
+
+  *** @stmt L5 @8ae5c990 terminal docs and docs with nothing testable are skipped
+  ceq holds("spec-status-upkeep:L5", doc(KIND, STATUS, STMTS) SOUP) = false
+    if terminal(STATUS) or testable(STMTS) == 0 /\ lint(KIND, STATUS, STMTS) =/= noReport .
+  eq holds("spec-status-upkeep:L5", SOUP) = true [owise] .
+
+  *** @stmt L6 @93e5aa1c only specs and ADRs are linted
+  ceq holds("spec-status-upkeep:L6", doc(KIND, STATUS, STMTS) SOUP) = false
+    if not inScope(KIND) /\ lint(KIND, STATUS, STMTS) =/= noReport .
+  eq holds("spec-status-upkeep:L6", SOUP) = true [owise] .
+
+  *** what people do to a doc: these are the edits the ladder and the rule must answer to
+  op writable : -> Statuses .
+  eq writable = draft | inProgress | shipped | rejected | retired | absent | unknownWord .
+
+  crl [human-writes-status] : { doc(KIND, STATUS, STMTS) SOUP } => { doc(KIND, NEW, STMTS) SOUP }
+    if NEW | MORE := writable /\ NEW =/= STATUS .
+
+  rl [test-linked] : { doc(KIND, STATUS, BEFORE stmt(LINE, requirement, unlinked) AFTER) SOUP } =>
+    { doc(KIND, STATUS, BEFORE stmt(LINE, requirement, grounded) AFTER) SOUP } .
+
+  rl [link-goes-hollow] : { doc(KIND, STATUS, BEFORE stmt(LINE, requirement, grounded) AFTER) SOUP } =>
+    { doc(KIND, STATUS, BEFORE stmt(LINE, requirement, hollow) AFTER) SOUP } .
+
+  rl [link-removed] : { doc(KIND, STATUS, BEFORE stmt(LINE, requirement, hollow) AFTER) SOUP } =>
+    { doc(KIND, STATUS, BEFORE stmt(LINE, requirement, unlinked) AFTER) SOUP } .
+
+  eq act('human-writes-status) = "A person edits the status header." .
+  eq act('test-linked) = "A statement gets a link to a real test." .
+  eq act('link-goes-hollow) = "A link stops passing the grounding check." .
+  eq act('link-removed) = "The hollow link is removed." .
+  eq claim("spec-status-upkeep:L1") = "a status that disagrees with coverage is reported." .
+  eq claim("spec-status-upkeep:L2") = "a status that matches coverage is not reported." .
+  eq claim("spec-status-upkeep:L3") = "a doc that declares no readable status is reported." .
+  eq claim("spec-status-upkeep:L5") = "terminal docs and docs with nothing testable are skipped." .
+  eq claim("spec-status-upkeep:L6") = "only specs and ADRs are linted." .
+endm

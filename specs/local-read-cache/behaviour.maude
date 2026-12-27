@@ -1,0 +1,82 @@
+*** The Goal, Non-Goals and Functional behavior sections.
+*** @spec local-read-cache spec.md#Goal,Non-Goals,Functional+behavior
+mod LOCAL-READ-CACHE-BEHAVIOUR is
+  including LOCAL-READ-CACHE-DESIGN .
+
+  sorts Shape Attempt Attempts .
+  subsort Attempt < Attempts .
+  ops jsonArray jsonObject plainText wrappedResults : -> Shape [ctor] .
+  ops retriable success : -> Attempt [ctor] .
+  op noAttempt : -> Attempts [ctor] .
+  op _then_ : Attempts Attempts -> Attempts [ctor assoc id: noAttempt] .
+
+  vars KEY : Key .
+  vars KIND : ReadKind .
+  vars CAUSE : Cause .
+  vars HAD : Had .
+  vars SOUP : Soup .
+  vars SHAPE : Shape .
+  vars MORE : Attempts .
+  vars BUDGET : Nat .
+
+  op fromCache : ReadKind -> Bool .
+  eq fromCache(KIND) = KIND == hit or KIND == staleCopy .
+
+  *** @stmt G1 @45db91f1 a fresh hit skips the network
+  eq holds("local-read-cache:G1", answered(KEY, KIND, CAUSE, freshCopy) SOUP) =
+    not active(SOUP) or CAUSE == noCall .
+  eq holds("local-read-cache:G1", SOUP) = true [owise] .
+
+  *** @stmt G2 @d657d8ff a stale copy is served only when the backend is genuinely unreachable
+  eq holds("local-read-cache:G2", answered(KEY, staleCopy, CAUSE, HAD) SOUP) = CAUSE == outage .
+  eq holds("local-read-cache:G2", SOUP) = true [owise] .
+
+  *** @stmt G3 @d2125f63 derived data: never a wrong answer, nor a copy served past an authorization denial
+  eq holds("local-read-cache:G3", answered(KEY, KIND, CAUSE, HAD) revoked(KEY) SOUP) = not fromCache(KIND) .
+  eq holds("local-read-cache:G3", answered(KEY, KIND, CAUSE, brokenCopy) SOUP) = not fromCache(KIND) .
+  eq holds("local-read-cache:G3", SOUP) = true [owise] .
+
+  *** @stmt N1 @04639412 the GKE server path does not cache
+  eq holds("local-read-cache:N1", mode(gkeServer) wrote SOUP) = false .
+  eq holds("local-read-cache:N1", mode(gkeServer) answered(KEY, KIND, CAUSE, HAD) SOUP) = not fromCache(KIND) .
+  eq holds("local-read-cache:N1", SOUP) = true [owise] .
+
+  *** @skip @aa154e9a entries are keyed by read tools only and the world is one developer: neither can be broken here
+  *** @skip @4e2a0ea9 a non-goal about encryption, nothing to walk
+
+  *** @stmt F1 @5f4fcf0f only unreachable with no status may fall back to stale; a refusal is returned as the rejection
+  eq holds("local-read-cache:F1", answered(KEY, KIND, refusedStatus, HAD) SOUP) = KIND == rejection .
+  eq holds("local-read-cache:F1", answered(KEY, staleCopy, CAUSE, HAD) SOUP) = CAUSE == outage .
+  eq holds("local-read-cache:F1", SOUP) = true [owise] .
+
+  *** @stmt F2 @843c9387 a JSON array answer is wrapped as results; an object or plain text is left as it is
+  op envelope : Shape -> Shape .
+  eq envelope(jsonArray) = wrappedResults .
+  eq envelope(SHAPE) = SHAPE [owise] .
+  eq scenario("local-read-cache:F2") =
+    envelope(jsonArray) == wrappedResults and envelope(jsonObject) == jsonObject
+    and envelope(plainText) == plainText .
+
+  *** @stmt F3 @e2fdd025 a retriable failure is retried and succeeds later, or the budget runs out
+  op retried : Nat Attempts -> Bool .
+  eq retried(BUDGET, success then MORE) = true .
+  eq retried(s BUDGET, retriable then MORE) = retried(BUDGET, MORE) .
+  eq retried(BUDGET, MORE) = false [owise] .
+  eq scenario("local-read-cache:F3") =
+    retried(2, retriable then success) and not retried(2, retriable then retriable then retriable) .
+
+  op told : ReadKind -> String .
+  eq told(hit) = "is answered from the cache" .
+  eq told(live) = "is answered by the backend" .
+  eq told(staleCopy) = "is answered with a stale copy" .
+  eq told(denial) = "is denied" .
+  eq told(rejection) = "is rejected by the API" .
+  eq told(outageError) = "fails as unreachable" .
+  eq told(notConfigured) = "fails as not configured" .
+  eq say(answered(KEY, KIND, CAUSE, HAD)) = "Now " + called(KEY) + " " + told(KIND) + "." .
+  eq claim("local-read-cache:G1") = "a fresh hit skips the network." .
+  eq claim("local-read-cache:G2") = "a stale copy is served only when the backend is unreachable." .
+  eq claim("local-read-cache:G3") = "no cached copy is served past an authorization denial or from a damaged entry." .
+  eq claim("local-read-cache:N1") = "the GKE server never caches." .
+  eq claim("local-read-cache:F1") = "a refusal with a status is returned as the rejection." .
+endm

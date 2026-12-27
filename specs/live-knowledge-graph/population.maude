@@ -1,0 +1,61 @@
+*** A repo is onboarded and its graph is filled from the first ingestion.
+*** @spec live-knowledge-graph spec.md#Scenario+1
+mod LIVE-KNOWLEDGE-GRAPH-POPULATION is
+  including LIVE-KNOWLEDGE-GRAPH-EXTRACTION .
+  including LIVE-KNOWLEDGE-GRAPH-QUERY .
+
+  ops newRepo onboarded : -> Fact [ctor] .
+  op extractionWaiting : -> Prop [ctor] .
+
+  vars TRIPLE : Triple .
+  vars TRIPLES : Triples .
+  vars VALIDITY : Validity .
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  *** @stmt A1 @860a3262 a repo is onboarded, its CLAUDE.md and ADRs ingested
+  *** @stmt A2 @1d8869d3 the first ingestion creates episodes from the repo content
+  rl [repo-onboarded] : { newRepo SOUP } => { onboarded ingest(repoContent, SOUP) } .
+
+  *** @stmt A3 @dcfc47d5 entity extraction runs on each episode
+  eq { entityPending(TEXT) SOUP } |= extractionWaiting = true .
+  eq { SOUP } |= extractionWaiting = false [owise] .
+  eq promise("live-knowledge-graph:A3") = <> [] ~ extractionWaiting .
+
+  *** @stmt A4 @41acefe4 graph edges connect entities
+  eq scenario("live-knowledge-graph:A4") =
+    has(link(triple(authService, dependsOn, postgres), live, repoContent), extract(repoContent, none)) and
+    has(link(triple(backendTeam, owns, authService), live, repoContent), extract(repoContent, none)) .
+
+  *** @stmt A5 @8c86d364 what depends on postgres gets results immediately
+  eq scenario("live-knowledge-graph:A5") =
+    narrowed(dependsOn, query(postgres, extract(repoContent, none)))
+    == link(triple(authService, dependsOn, postgres), live, repoContent) .
+
+  *** @stmt A6 @2ccea9a4 the graph is populated on first ingestion
+  eq promise("live-knowledge-graph:A6") = [] (there(onboarded) -> <> there(extracted(repoContent))) .
+
+  *** @stmt A7 @bfdb5525 what is ingested is queryable by MCP tool right after
+  op linked : Triples Soup -> Bool .
+  eq linked(noTriple, SOUP) = true .
+  eq linked(triple(SOURCE:Name, REL:Relation, TARGET:Name) ## TRIPLES, SOUP) =
+    stored(triple(normalized(SOURCE:Name), REL:Relation, normalized(TARGET:Name)), SOUP) and linked(TRIPLES, SOUP) .
+  op stored : Triple Soup -> Bool .
+  eq stored(TRIPLE, link(TRIPLE, VALIDITY, TEXT) SOUP) = true .
+  eq stored(TRIPLE, SOUP) = false [owise] .
+  ceq holds("live-knowledge-graph:A7", extracted(TEXT) SOUP) = false if not linked(edgesOf(TEXT), SOUP) .
+  eq holds("live-knowledge-graph:A7", SOUP) = true [owise] .
+
+  *** @stmt A8 @8609173f no manual graph build step is required: edges come from the writes themselves
+  ceq holds("live-knowledge-graph:A8", link(TRIPLE, VALIDITY, TEXT) SOUP) = false
+    if not has(extracted(TEXT), SOUP) .
+  eq holds("live-knowledge-graph:A8", SOUP) = true [owise] .
+
+  eq say(newRepo) = "A repo is not yet onboarded." .
+  eq say(onboarded) = "The repo is onboarded." .
+  eq act('repo-onboarded) = "A repo is onboarded and its content becomes an episode." .
+  eq claim("live-knowledge-graph:A3") = "entity extraction runs on every episode." .
+  eq claim("live-knowledge-graph:A6") = "the graph is populated on first ingestion." .
+  eq claim("live-knowledge-graph:A7") = "what was extracted is in the graph to be queried." .
+  eq claim("live-knowledge-graph:A8") = "every edge comes from a write that was ingested." .
+endm

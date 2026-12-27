@@ -1,0 +1,86 @@
+*** Lore's cluster routes, and what an admin does through them.
+*** @spec running-stations-in-any-k8s-cluster spec.md#API
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-API is
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-LORE .
+  protecting SCREEN .
+
+  sort CommandKind .
+  ops install replace : -> CommandKind [ctor] .
+  *** the command Lore answers with, on the admin's screen only; it carries token KEY
+  op command : Cluster Nat CommandKind -> Fact [ctor] .
+  op wanted : Cluster -> Fact [ctor] .
+  op confirming : Cluster -> Fact [ctor] .
+  *** bookkeeping: Lore logged or stored a token
+  op loreKeepsToken : -> Fact [ctor] .
+
+  vars CLUSTER : Cluster .
+  vars SOUP : Soup .
+  vars URL : Url .
+  vars WHO : Who .
+  vars KEY : Nat .
+  vars KIND : CommandKind .
+  vars REQUEST : String .
+
+  *** @stmt FR15 @b863c252 connecting creates the cluster, writes its row, answers the command; Lore keeps no token
+  op connect : Cluster Url Soup -> Soup .
+  eq connect(CLUSTER, URL, SOUP) =
+    onFloor(CLUSTER) token(CLUSTER, 1, 0) row(CLUSTER, URL, admin) command(CLUSTER, 1, install) SOUP [owise] .
+  crl [admin-connects] : { wanted(CLUSTER) floorKnown(URL) SOUP } =>
+    { connect(CLUSTER, URL, floorKnown(URL) SOUP) } if URL =/= strangerUrl .
+  eq holds("running-stations-in-any-k8s-cluster:FR15", loreKeepsToken SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:FR15", SOUP) = true [owise] .
+
+  *** @stmt FR16 @c1c3982d pause and remove act on the floor the row names; removing deletes the row
+  op forget : Cluster Soup -> Soup .
+  eq forget(CLUSTER, row(CLUSTER, URL, WHO) SOUP) = forget(CLUSTER, SOUP) .
+  eq forget(CLUSTER, command(CLUSTER, KEY, KIND) SOUP) = forget(CLUSTER, SOUP) .
+  eq forget(CLUSTER, confirming(CLUSTER) SOUP) = forget(CLUSTER, SOUP) .
+  eq forget(CLUSTER, SOUP) = SOUP [owise] .
+  crl [admin-pauses] : { onFloor(CLUSTER) row(CLUSTER, URL, WHO) SOUP } =>
+    { paused(CLUSTER) onFloor(CLUSTER) row(CLUSTER, URL, WHO) SOUP } if not has(paused(CLUSTER), SOUP) .
+  rl [admin-resumes] : { paused(CLUSTER) row(CLUSTER, URL, WHO) SOUP } => { row(CLUSTER, URL, WHO) SOUP } .
+  rl [admin-removes] : { confirming(CLUSTER) onFloor(CLUSTER) row(CLUSTER, URL, WHO) SOUP } =>
+    { forget(CLUSTER, remove(CLUSTER, onFloor(CLUSTER) row(CLUSTER, URL, WHO) SOUP)) } .
+  ceq holds("running-stations-in-any-k8s-cluster:FR16", removed(CLUSTER) row(CLUSTER, URL, WHO) SOUP) = false
+    if not has(onFloor(CLUSTER), SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:FR16", SOUP) = true [owise] .
+
+  *** @stmt FR13 @8814035d GET /api/clusters answers every cluster of every known floor
+  *** @stmt FR14 @5cab953d GET /api/clusters/floors answers the known floors
+  *** @stmt FR17 @16dc3873 every cluster route answers 503 no_floor with no floor configured
+  op apiSaid : Soup -> Sayings .
+  eq apiSaid(SOUP) =
+    answers("running-stations-in-any-k8s-cluster:FR13", "GET /api/clusters", "scope", "read") ;;
+    answers("running-stations-in-any-k8s-cluster:FR13", "GET /api/clusters",
+      "lists", "every cluster of every known floor") ;;
+    answers("running-stations-in-any-k8s-cluster:FR14", "GET /api/clusters/floors", "scope", "read") ;;
+    answers("running-stations-in-any-k8s-cluster:FR15", "POST /api/clusters", "scope", "admin") ;;
+    answers("running-stations-in-any-k8s-cluster:FR16", "PUT /api/clusters/:id/paused", "scope", "admin") ;;
+    answers("running-stations-in-any-k8s-cluster:FR16", "DELETE /api/clusters/:id", "scope", "admin") ;;
+    (if knowsFloor(SOUP) then nothingSaid else
+      noFloor("GET /api/clusters") ;; noFloor("GET /api/clusters/floors") ;; noFloor("POST /api/clusters") ;;
+      noFloor("PUT /api/clusters/:id/paused") ;; noFloor("DELETE /api/clusters/:id") ;;
+      noFloor("POST /api/clusters/:id/token") fi) .
+
+  op knowsFloor : Soup -> Bool .
+  eq knowsFloor(floorKnown(URL) SOUP) = true .
+  eq knowsFloor(SOUP) = false [owise] .
+  op noFloor : String -> Sayings .
+  eq noFloor(REQUEST) =
+    answers("running-stations-in-any-k8s-cluster:FR17", REQUEST, "status", "503") ;;
+    answers("running-stations-in-any-k8s-cluster:FR17", REQUEST, "code", "no_floor") .
+
+  eq say(command(CLUSTER, KEY, install)) = "The install command for " + called(CLUSTER) + " is shown, with token " +
+    string(KEY, 10) + "." .
+  eq say(command(CLUSTER, KEY, replace)) = "A command for " + called(CLUSTER) + " is shown, with new token " +
+    string(KEY, 10) + "." .
+  eq say(wanted(CLUSTER)) = "An admin wants to connect " + called(CLUSTER) + "." .
+  eq say(confirming(CLUSTER)) = "A confirmation to remove " + called(CLUSTER) + " is open." .
+  eq say(loreKeepsToken) = "Lore stores a token." .
+  eq act('admin-connects) = "An admin connects the cluster." .
+  eq act('admin-pauses) = "An admin pauses the cluster." .
+  eq act('admin-resumes) = "An admin resumes the cluster." .
+  eq act('admin-removes) = "An admin confirms the removal." .
+  eq claim("running-stations-in-any-k8s-cluster:FR15") = "Lore never stores or logs a token." .
+  eq claim("running-stations-in-any-k8s-cluster:FR16") = "removing a cluster deletes its row." .
+endm

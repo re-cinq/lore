@@ -1,0 +1,14 @@
+*** What the check of the repository favicon badges spec runs: the kernel, the spec, where a search starts.
+load ../../kernel/all.maude
+load spec.maude
+
+mod REPOSITORY-FAVICON-BADGES-CHECK is
+  including REPOSITORY-FAVICON-BADGES .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "repository-favicon-badges" .
+  eq start("tab") = repo(acmeWeb) repo(acmeDocs) repo(noOwner) repo(noName) tab(elsewhere) .
+  eq said(SOUP) = faviconSaid(SOUP) .
+endm

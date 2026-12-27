@@ -1,0 +1,101 @@
+*** The functional requirements of the split.
+*** @spec split-local-remote-api spec.md#Functional+Requirements
+mod SPLIT-LOCAL-REMOTE-API-REQUIREMENTS is
+  including SPLIT-LOCAL-REMOTE-API-SOLUTION .
+
+  sorts Call Outcome .
+  ops read write : -> Call [ctor] .
+  ops answered persisted notConfigured tokenUploaded importFailed : -> Outcome [ctor] .
+  op proxyCall : Call Url Outcome -> Fact [ctor] .
+  op onboarding : Outcome -> Fact [ctor] .
+
+  vars CALL : Call .
+  vars URL : Url .
+  vars OUTCOME : Outcome .
+  vars APP : App .
+  vars SOUP : Soup .
+
+  eq proxyCall(CALL, URL, OUTCOME) proxyCall(CALL, URL, OUTCOME) = proxyCall(CALL, URL, OUTCOME) .
+
+  op outcomeOf : Call Url -> Outcome .
+  eq outcomeOf(CALL, unset) = notConfigured .
+  eq outcomeOf(read, isSet) = answered .
+  eq outcomeOf(write, isSet) = persisted .
+
+  op calls : Call Url Soup -> Soup .
+  eq calls(CALL, URL, SOUP) = proxyCall(CALL, URL, outcomeOf(CALL, URL)) SOUP [owise] .
+
+  crl [proxy-client-reads] : { apiUrl(URL) SOUP } => { calls(read, URL, apiUrl(URL) SOUP) }
+    if has(running(localApp), SOUP) /\ (URL == unset or has(running(loreApi), SOUP))
+      /\ not has(proxyCall(read, URL, outcomeOf(read, URL)), SOUP) .
+  crl [proxy-client-writes] : { apiUrl(URL) SOUP } => { calls(write, URL, apiUrl(URL) SOUP) }
+    if has(running(localApp), SOUP) /\ (URL == unset or has(running(loreApi), SOUP))
+      /\ not has(proxyCall(write, URL, outcomeOf(write, URL)), SOUP) .
+
+  *** libs/shared declares libsodium-wrappers in dependencies, so an install without dev deps still has it
+  op declaredAsRuntime : -> Bool .
+  eq declaredAsRuntime = true .
+  op onboard : Soup -> Soup .
+  eq onboard(SOUP) = onboarding(if declaredAsRuntime then tokenUploaded else importFailed fi) SOUP [owise] .
+
+  crl [repo-is-onboarded] : { SOUP } => { onboard(SOUP) }
+    if has(running(loreApi), SOUP) /\ not has(onboarding(tokenUploaded), SOUP)
+      /\ not has(onboarding(importFailed), SOUP) .
+
+  *** @stmt F2 @e14e2641 both apps import server-core, which declares no heavy dependency
+  eq holds("split-local-remote-api:F2", installed(APP) SOUP) =
+    has(imports(APP, serverCore), SOUP) and not heavyInCore .
+  eq holds("split-local-remote-api:F2", SOUP) = true [owise] .
+
+  *** @stmt F3 @e3a8cfa3 the local app resolves none of the remote-only dependencies
+  eq holds("split-local-remote-api:F3", resolved(localApp, pgPool) SOUP) = false .
+  eq holds("split-local-remote-api:F3", resolved(localApp, octokit) SOUP) = false .
+  eq holds("split-local-remote-api:F3", resolved(localApp, gcs) SOUP) = false .
+  eq holds("split-local-remote-api:F3", resolved(localApp, treeSitter) SOUP) = false .
+  eq holds("split-local-remote-api:F3", resolved(localApp, otelGrpc) SOUP) = false .
+  eq holds("split-local-remote-api:F3", SOUP) = true [owise] .
+
+  *** @stmt F7 @9d288d58 the proxy client reads and persists through lore-api, else returns not_configured
+  eq holds("split-local-remote-api:F7", proxyCall(CALL, unset, answered) SOUP) = false .
+  eq holds("split-local-remote-api:F7", proxyCall(CALL, unset, persisted) SOUP) = false .
+  eq holds("split-local-remote-api:F7", proxyCall(write, isSet, answered) SOUP) = false .
+  eq holds("split-local-remote-api:F7", proxyCall(CALL, isSet, notConfigured) SOUP) = false .
+  eq holds("split-local-remote-api:F7", SOUP) = true [owise] .
+
+  *** @stmt F10 @9871e92e a runtime import is declared at dependency strength, so onboarding does not break
+  eq holds("split-local-remote-api:F10", onboarding(importFailed) SOUP) = false .
+  eq holds("split-local-remote-api:F10", SOUP) = true [owise] .
+
+  *** @stmt F1 @f9ed4f08 two apps, each with its own package.json, tsconfig, build and test command
+  *** @stmt F4 @78018ff1 the /api/* surface is identical: paths, auth, body limits, status codes
+  *** @stmt F5 @5af181f8 one route folder per endpoint; dispatcher and shared modules stay at the root
+  *** @stmt F6 @a4e4b8a1 no mcp in the remote app's names; MCP_TRANSPORT and the switch are gone
+  *** @stmt F8 @23f2e279 infra builds and deploys apps/lore-api
+  *** @stmt F9 @adc14b71 developer scripts reference the right app for each runtime
+  op requirementsSaid : -> Sayings .
+  eq requirementsSaid =
+    says("split-local-remote-api:F1", "apps/mcp-server", "runtime", "stdio MCP") ;;
+    says("split-local-remote-api:F1", "apps/lore-api", "runtime", "HTTPS REST API") ;;
+    says("split-local-remote-api:F1", "apps/mcp-server", "package.json, tsconfig, build, test", "its own") ;;
+    says("split-local-remote-api:F1", "apps/lore-api", "package.json, tsconfig, build, test", "its own") ;;
+    answers("split-local-remote-api:F4", "/api/*", "paths, auth, body limits, status codes", "as before") ;;
+    says("split-local-remote-api:F5", "lore-api routes", "layout", "one folder per endpoint") ;;
+    says("split-local-remote-api:F5", "dispatcher, http, auth, helpers", "place", "routes root") ;;
+    says("split-local-remote-api:F6", "MCP_TRANSPORT", "env var", "removed") ;;
+    says("split-local-remote-api:F6", "transport switch", "state", "deleted") ;;
+    says("split-local-remote-api:F8", "infra", "deploys", "apps/lore-api") ;;
+    says("split-local-remote-api:F9", "local developer scripts", "provision", "apps/mcp-server") .
+
+  eq say(proxyCall(CALL, URL, answered)) = "A read is answered by lore-api." .
+  eq say(proxyCall(CALL, URL, persisted)) = "A write is persisted in the database." .
+  eq say(proxyCall(CALL, URL, notConfigured)) = "The proxy client returns not_configured." .
+  eq say(onboarding(tokenUploaded)) = "The ingest token is encrypted and uploaded." .
+  eq say(onboarding(importFailed)) = "The import of libsodium-wrappers fails." .
+  eq act('proxy-client-reads) = "The proxy client sends a GET read." .
+  eq act('proxy-client-writes) = "The proxy client sends a POST write." .
+  eq act('repo-is-onboarded) = "A repository is onboarded." .
+  eq claim("split-local-remote-api:F2") = "both apps import server-core, which declares no heavy dependency." .
+  eq claim("split-local-remote-api:F3") = "the local app resolves none of the remote-only dependencies." .
+  eq claim("split-local-remote-api:F7") = "the proxy client goes through lore-api, or returns not_configured." .
+  eq claim("split-local-remote-api:F10") = "a runtime import is declared at dependency strength." .
+endm

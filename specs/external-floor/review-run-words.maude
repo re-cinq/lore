@@ -1,0 +1,67 @@
+*** The words of the review run, kept apart so that its statements fit one file.
+*** @spec external-floor spec.md#The+pipelines
+mod EXTERNAL-FLOOR-REVIEW-RUN-WORDS is
+  including EXTERNAL-FLOOR-REVIEW-RUN .
+
+  vars NODE : Node .
+  op nodeName : Node -> String .
+  eq nodeName(prepare) = "prepare" .
+  eq nodeName(tellStory) = "tell-story" .
+  eq nodeName(checkImplementation) = "check-implementation" .
+  eq nodeName(checkIssue) = "check-issue" .
+  eq nodeName(publishChecks) = "publish-checks" .
+  eq nodeName(checkDocs) = "check-docs" .
+  eq nodeName(finalize) = "finalize" .
+  eq nodeName(postStory) = "post-review with the story verdict" .
+  eq nodeName(reviewWhole) = "review-whole" .
+  eq nodeName(postWhole) = "post-review with the whole-diff verdict" .
+
+  eq say(atNode(NODE)) = "The run is at " + nodeName(NODE) + "." .
+  eq say(settledAs(success)) = "The run settles as success." .
+  eq say(settledAs(iterationMax)) = "The run settles as iteration_max." .
+  eq say(settledAs(superseded)) = "The run ends as superseded." .
+  eq say(deliveryFailed(NODE)) = nodeName(NODE) + " fails once." .
+  eq say(linksOnly) = "Only coverage links changed." .
+  eq say(docsOnly) = "Only documents changed." .
+  eq say(statementsChanged) = "A statement was written or removed beside the code." .
+  eq say(noEvidence) = "The collector cannot split the change." .
+  eq say(wholeReason) = "prepare reports why it wants the whole-diff reviewer." .
+  eq say(stepFailed) = "A step fails." .
+  eq say(docsRan) = "The documents check has run." .
+  eq say(reviewPosted) = "It is posted on GitHub." .
+  eq say(loreHeard) = "Lore hears that the run ended." .
+  eq say(replyRun) = "This is a run of code-review-reply." .
+
+  eq act('prepare-reports-superseded) = "prepare finds the commit is no longer the head." .
+  eq act('post-finds-superseded) = "post-review finds the commit is no longer the head." .
+  eq act('prepare-reports-whole-diff) = "prepare reports whole_diff." .
+  eq act('prepare-collects-code) = "prepare hands on the packets." .
+  eq act('story-is-told) = "tell-story tells the story." .
+  eq act('implementation-is-checked) = "check-implementation succeeds." .
+  eq act('issue-is-checked) = "check-issue succeeds." .
+  eq act('review-is-finalized) = "finalize builds the review." .
+  eq act('story-step-fails) = "A step of the story review fails." .
+  eq act('preparation-fails) = "prepare fails." .
+  eq act('whole-diff-is-reviewed) = "The whole-diff reviewer gives a verdict." .
+  eq act('story-verdict-cannot-be-posted) = "The story verdict could not be posted." .
+  eq act('prepare-reports-links-only) = "prepare reports links_only." .
+  eq act('prepare-reports-docs-only) = "prepare reports docs_only." .
+  eq act('prepare-collects-code-and-statements) = "prepare hands on code and changed statements." .
+  eq act('checks-go-to-documents) = "publish-checks sends the run to check-docs." .
+  eq act('checks-go-to-finalize) = "publish-checks sends the run to finalize." .
+  eq act('documents-are-checked) = "check-docs succeeds." .
+  eq act('post-succeeds) = "The post succeeds." .
+  eq act('post-fails) = "The post fails and is retried." .
+  eq act('post-fails-again) = "The retried post fails." .
+  eq act('lore-hears-run-ended) = "lore-run-settled starts." .
+
+  eq claim("external-floor:FR2.2") = "a failed step ends the story review." .
+  eq claim("external-floor:FR2.2a") = "a run does not succeed with its pull request unreviewed." .
+  eq claim("external-floor:FR2.2b") = "only a superseded commit ends a run without a review." .
+  eq claim("external-floor:FR2.2c") = "a superseded commit gets no review." .
+  eq claim("external-floor:FR2.2k") = "a run at the whole-diff reviewer says why, a superseded one gives none." .
+  eq claim("external-floor:FR2.2q") = "a change of coverage links alone is approved without an agent." .
+  eq claim("external-floor:FR2.2s") = "documents alone skip the story; changed statements are checked." .
+  eq claim("external-floor:FR2.12") = "a run whose post failed never settles as success unposted." .
+  eq claim("external-floor:FR2.6") = "Lore hears of every run that ends." .
+endm

@@ -1,0 +1,52 @@
+*** Out of scope: what the page does not show or change, and what is left as follow-up.
+*** @spec pdlc-scorecard spec.md#Out+of
+mod PDLC-SCORECARD-OUT-OF-SCOPE is
+  including PDLC-SCORECARD-REQUIREMENTS-DISPLAY .
+
+  vars NAME : String .
+  vars SOUP : Soup .
+
+  op noBusinessFigures : String -> Sayings .
+  eq noBusinessFigures(NAME) = hides(NAME, "revenue figure") ;; hides(NAME, "headcount figure") .
+  op unmeasuredTimes : String -> Sayings .
+  eq unmeasuredTimes(NAME) = markedBy(NAME, ideaToQueued) ;; markedBy(NAME, mergeToDeploy) .
+  op noOtherViews : String -> Sayings .
+  eq noOtherViews(NAME) =
+    hides(NAME, "7 day window") ;; hides(NAME, "90 day window") ;; hides(NAME, "single-repository view") .
+  op noNewSeries : String -> Sayings .
+  eq noNewSeries(NAME) = answers(NAME, "GET /api/analytics/scorecard", "new Prometheus series", "none") .
+
+  *** @stmt O1 @915963e3 no revenue or headcount figures
+  *** @stmt O2 @ea6ba8fe idea to ticket queued and merge to deploy are shown as not measured
+  *** @stmt O3 @32bd039c no window other than 30 days and no single-repository view
+  *** @stmt O4 @4cc51dad no new Prometheus series
+  *** @stmt O5 @89d13bdf no revenue and headcount
+  *** @stmt O6 @d1a8e87c the one-week idea-to-production target is shown but not judged
+  *** @stmt O7 @8259d986 no new series, no change to the Activity and Spend tabs or to how the gates behave
+  *** @stmt O8 @b310b80d trends over time, per-station breakdowns and exports are follow-up
+  *** @stmt O9 @9199d050 the 7 and 90 day windows, a single-repository view and a tab bar are follow-up
+  *** @stmt O10 @a6fccf55 both times not measured, no revenue or headcount, no new series, existing records
+  op outOfScopeSaid : Soup -> Sayings .
+  eq outOfScopeSaid(page(scorecardPage) SOUP) =
+    noBusinessFigures("pdlc-scorecard:O1") ;; unmeasuredTimes("pdlc-scorecard:O2") ;;
+    shows("pdlc-scorecard:O3", "Scorecard page", "window", "30 days") ;;
+    noOtherViews("pdlc-scorecard:O3") ;;
+    noBusinessFigures("pdlc-scorecard:O5") ;;
+    shows("pdlc-scorecard:O6", "target of idea to production", "text", "one week") ;;
+    hides("pdlc-scorecard:O6", "verdict on idea to production") ;;
+    unmeasuredTimes("pdlc-scorecard:O6") ;;
+    shows("pdlc-scorecard:O7", "Analytics page", "changes", "none") ;;
+    shows("pdlc-scorecard:O7", "Spend page", "changes", "none") ;;
+    shows("pdlc-scorecard:O7", "gate behaviour", "changes", "none") ;;
+    hides("pdlc-scorecard:O8", "trends over time") ;;
+    hides("pdlc-scorecard:O8", "per-station breakdowns") ;;
+    hides("pdlc-scorecard:O8", "export") ;;
+    noOtherViews("pdlc-scorecard:O9") ;; hides("pdlc-scorecard:O9", "tab bar") ;;
+    unmeasuredTimes("pdlc-scorecard:O10") ;; noBusinessFigures("pdlc-scorecard:O10") ;;
+    shows("pdlc-scorecard:O10", "Scorecard page", "figures from", "existing Lore and floor records") .
+  eq outOfScopeSaid(SOUP) = nothingSaid [owise] .
+
+  op outOfScopeServes : -> Sayings .
+  eq outOfScopeServes =
+    noNewSeries("pdlc-scorecard:O4") ;; noNewSeries("pdlc-scorecard:O7") ;; noNewSeries("pdlc-scorecard:O10") .
+endm

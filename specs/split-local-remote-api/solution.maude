@@ -1,0 +1,56 @@
+*** Where the dependency line runs, and what the remote side is called.
+*** @spec split-local-remote-api spec.md#Solution
+mod SPLIT-LOCAL-REMOTE-API-SOLUTION is
+  including SPLIT-LOCAL-REMOTE-API-PROBLEM .
+
+  sorts Identity .
+  ops oldIdentity newIdentity : -> Identity [ctor] .
+  op infraIdentity : Identity -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars IDENTITY : Identity .
+
+  *** the follow-up that renames the workload, after the split has shipped
+  crl [infra-identity-is-renamed] : { infraIdentity(oldIdentity) SOUP } => { infraIdentity(newIdentity) SOUP }
+    if has(installed(loreApi), SOUP) .
+
+  op heavyInCore : -> Bool .
+  eq heavyInCore =
+    has(resolved(serverCore, pgPool), coreDeps(serverCore)) or has(resolved(serverCore, octokit), coreDeps(serverCore))
+    or has(resolved(serverCore, gcs), coreDeps(serverCore))
+    or has(resolved(serverCore, treeSitter), coreDeps(serverCore))
+    or has(resolved(serverCore, otelGrpc), coreDeps(serverCore)) .
+
+  *** @stmt D1 @907fc67f server-core holds the light proxy-path logic, with no heavy native or cloud deps
+  eq holds("split-local-remote-api:D1", SOUP) = not heavyInCore .
+
+  *** @stmt D2 @da90fdd2 lore-api holds the Postgres, Octokit, GCS and tree-sitter implementations
+  eq holds("split-local-remote-api:D2", installed(loreApi) SOUP) =
+    has(resolved(loreApi, pgPool), SOUP) and has(resolved(loreApi, octokit), SOUP)
+    and has(resolved(loreApi, gcs), SOUP) and has(resolved(loreApi, treeSitter), SOUP) .
+  eq holds("split-local-remote-api:D2", SOUP) = true [owise] .
+
+  op identityName : Identity -> String .
+  eq identityName(oldIdentity) = "lore-mcp / mcp-servers" .
+  eq identityName(newIdentity) = "lore-api / lore-api" .
+
+  *** @stmt N1 @8780912e the remote package is @re-cinq/lore-api; the local one keeps lore-mcp
+  *** @stmt N2 @02f6cbb9 the boot log says Lore API listening
+  *** @stmt N3 @8adc4fbd MCP_TRANSPORT is removed
+  *** @stmt N4 @dd170aa4 the image is ghcr.io/re-cinq/lore-api
+  *** @stmt N5 @e669d824 the infra identity is kept by the split and renamed by the follow-up
+  op solutionSaid : Soup -> Sayings .
+  eq solutionSaid(infraIdentity(IDENTITY) SOUP) =
+    says("split-local-remote-api:N1", "apps/lore-api", "package name", "@re-cinq/lore-api") ;;
+    says("split-local-remote-api:N1", "apps/mcp-server", "package name", "@re-cinq/lore-mcp") ;;
+    says("split-local-remote-api:N2", "apps/lore-api", "boot log", "Lore API listening") ;;
+    says("split-local-remote-api:N3", "MCP_TRANSPORT", "env var", "removed") ;;
+    says("split-local-remote-api:N4", "apps/lore-api", "image", "ghcr.io/re-cinq/lore-api") ;;
+    says("split-local-remote-api:N5", "infra", "identity", identityName(IDENTITY)) .
+  eq solutionSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(infraIdentity(IDENTITY)) = "The infra identity is " + identityName(IDENTITY) + "." .
+  eq act('infra-identity-is-renamed) = "The follow-up renames the infra identity." .
+  eq claim("split-local-remote-api:D1") = "server-core has no heavy native or cloud dependency." .
+  eq claim("split-local-remote-api:D2") = "lore-api holds the heavy implementations." .
+endm

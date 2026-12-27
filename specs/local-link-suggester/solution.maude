@@ -1,0 +1,44 @@
+*** What sets the skill apart from the cron: who pays, how far it reaches, and the PR it makes.
+*** @spec local-link-suggester spec.md#Solution
+mod LOCAL-LINK-SUGGESTER-SOLUTION is
+  including LOCAL-LINK-SUGGESTER-PROBLEM .
+
+  *** bookkeeping for S3: server state was written; no rule of this spec does it
+  op serverTouched : Spec -> Fact [ctor] .
+
+  vars SPEC : Spec .
+  vars STAGE : Stage .
+  vars SOUP : Soup .
+
+  *** @stmt S1 @53ca4447 every LLM call is made in the developer's conversation, on their subscription
+  op judge : Spec Stage Soup -> Soup .
+  eq judge(SPEC, STAGE, SOUP) = run(SPEC, STAGE) done(SPEC, wasJudged) subscriptionBilled(bySkill, SPEC)
+    SOUP [owise] .
+  eq holds("local-link-suggester:S1", orgBilled(bySkill, SPEC) SOUP) = false .
+  eq holds("local-link-suggester:S1", SOUP) = true [owise] .
+
+  *** @stmt S2 @281b5d8e run when wanted, on the one spec asked for
+  eq holds("local-link-suggester:S2", link(SPEC, suggested) SOUP) = hasRun(SPEC, SOUP) .
+  eq holds("local-link-suggester:S2", SOUP) = true [owise] .
+
+  *** @stmt S3 @bce942bf no server state: no new tools, tables or endpoints
+  eq holds("local-link-suggester:S3", serverTouched(SPEC) SOUP) = false .
+  eq holds("local-link-suggester:S3", SOUP) = true [owise] .
+
+  *** @stmt S4 @6dc54dea a PR shaped like the cron's, pushed after the author reviewed the edit
+  op openPr : Spec Soup -> Soup .
+  eq openPr(SPEC, SOUP) = pullRequest(bySkill, SPEC) SOUP [owise] .
+  rl [author-approves-edit] : { run(SPEC, edited) SOUP } => { run(SPEC, approved) done(SPEC, wasReviewed) SOUP } .
+  rl [author-declines-pr] : { run(SPEC, edited) SOUP } => { run(SPEC, stopped) SOUP } .
+  ceq holds("local-link-suggester:S4", pullRequest(bySkill, SPEC) link(SPEC, suggested) SOUP) = false
+    if not has(done(SPEC, wasReviewed), SOUP) .
+  eq holds("local-link-suggester:S4", SOUP) = true [owise] .
+
+  eq say(serverTouched(SPEC)) = "Server state is written." .
+  eq act('author-approves-edit) = "The author reviews the edit and asks for the PR." .
+  eq act('author-declines-pr) = "The author declines the PR." .
+  eq claim("local-link-suggester:S1") = "the skill's LLM calls are billed to the developer's subscription." .
+  eq claim("local-link-suggester:S2") = "the skill changes only the spec it was run on." .
+  eq claim("local-link-suggester:S3") = "the skill keeps no server state." .
+  eq claim("local-link-suggester:S4") = "the author reviews an edit before it is pushed." .
+endm

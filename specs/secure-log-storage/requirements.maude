@@ -1,0 +1,108 @@
+*** What secure log storage requires: the facts all its parts share, reading, retention and what must hold.
+*** @spec secure-log-storage spec.md#Problem,Requirements
+mod SECURE-LOG-STORAGE-REQUIREMENTS is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  including PROMISE .
+
+  sorts Task User Repo Content Text .
+  op jobOne : -> Task [ctor] .
+  ops anna ben : -> User [ctor] .
+  ops repoOne repoTwo : -> Repo [ctor] .
+  ops plain envAssignment apiKey jwt privateKey connString blob basicHeader custom : -> Content [ctor] .
+  op asIs : Content -> Text [ctor] .
+  op masked : String -> Text [ctor] .
+
+  ops running completed finalWritten cleaned object encrypted expired : Task -> Fact [ctor] .
+  op targets : Task Repo -> Fact [ctor] .
+  op access : User Repo -> Fact [ctor] .
+  op user : User -> Fact [ctor] .
+  op podLine : Task Content -> Fact [ctor] .
+  op stored : Task Text -> Fact [ctor] .
+  op dbLog : Task Text -> Fact [ctor] .
+  ops served denied logAccess : User Task -> Fact [ctor] .
+
+  vars TASK : Task .
+  vars USER : User .
+  vars REPO : Repo .
+  vars KIND : Content .
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  eq stored(TASK, TEXT) stored(TASK, TEXT) = stored(TASK, TEXT) .
+
+  op scrub : Content -> Text .
+
+  op mayRead : User Task Soup -> Bool .
+  eq mayRead(USER, TASK, targets(TASK, REPO) access(USER, REPO) SOUP) = true .
+  eq mayRead(USER, TASK, SOUP) = false [owise] .
+
+  *** @skip @a0934b46 what a target repo's files hold is context, not behaviour
+  *** @skip @ebe79fe1 what error traces print is context, not behaviour
+  *** @skip @6748d543 what code patterns logs carry is context, not behaviour
+  *** @skip @ed35fc5b what schemas and connection strings logs carry is context, not behaviour
+
+  *** @stmt Q1 @f42fdb35 logs survive pod cleanup, available for debugging after completion
+  eq holds("secure-log-storage:Q1", cleaned(TASK) SOUP) = has(object(TASK), SOUP) or has(expired(TASK), SOUP) .
+  eq holds("secure-log-storage:Q1", SOUP) = true [owise] .
+
+  *** @stmt Q2 @606d309b users only see logs for repos they have access to, verified via GitHub
+  op readLogs : User Task Soup -> Soup .
+  eq readLogs(USER, TASK, SOUP) =
+    if mayRead(USER, TASK, SOUP) then served(USER, TASK) logAccess(USER, TASK) SOUP
+    else denied(USER, TASK) SOUP fi [owise] .
+  crl [user-asks-for-logs] : { user(USER) object(TASK) SOUP } => { readLogs(USER, TASK, user(USER) object(TASK) SOUP) }
+    if not has(served(USER, TASK), SOUP) and not has(denied(USER, TASK), SOUP) .
+  eq holds("secure-log-storage:Q2", served(USER, TASK) SOUP) = mayRead(USER, TASK, SOUP) .
+  eq holds("secure-log-storage:Q2", SOUP) = true [owise] .
+
+  *** @stmt Q3 @61ebc4bd secrets, tokens and credentials are stripped before storage
+  eq holds("secure-log-storage:Q3", stored(TASK, asIs(KIND)) SOUP) = KIND == plain .
+  eq holds("secure-log-storage:Q3", SOUP) = true [owise] .
+
+  *** @stmt Q4 @96a07de1 logs are stored encrypted and decrypted on read
+  eq holds("secure-log-storage:Q4", object(TASK) SOUP) = has(encrypted(TASK), SOUP) .
+  eq holds("secure-log-storage:Q4", SOUP) = true [owise] .
+
+  *** @stmt Q5 @0abcad2d logs are deleted automatically after a configurable TTL
+  crl [ttl-passes] : { finalWritten(TASK) object(TASK) SOUP } => { expired(TASK) finalWritten(TASK) object(TASK) SOUP }
+    if not has(expired(TASK), SOUP) .
+  rl [lifecycle-deletes] : { expired(TASK) object(TASK) SOUP } => { expired(TASK) dropStored(TASK, SOUP) } .
+  op dropStored : Task Soup -> Soup .
+  eq dropStored(TASK, stored(TASK, TEXT) SOUP) = dropStored(TASK, SOUP) .
+  eq dropStored(TASK, encrypted(TASK) SOUP) = dropStored(TASK, SOUP) .
+  eq dropStored(TASK, SOUP) = SOUP [owise] .
+  eq promise("secure-log-storage:Q5") = [] (there(object(jobOne)) -> <> ~ there(object(jobOne))) .
+
+  *** @stmt Q7 @0d8979cd log access is itself logged
+  eq holds("secure-log-storage:Q7", served(USER, TASK) SOUP) = has(logAccess(USER, TASK), SOUP) .
+  eq holds("secure-log-storage:Q7", SOUP) = true [owise] .
+
+  eq say(user(USER)) = "" .
+  eq say(targets(TASK, REPO)) = "" .
+  eq say(access(USER, REPO)) = "" .
+  eq say(running(TASK)) = "The task is running." .
+  eq say(completed(TASK)) = "The task has completed." .
+  eq say(finalWritten(TASK)) = "The final write is done." .
+  eq say(cleaned(TASK)) = "The task's pod is gone." .
+  eq say(object(TASK)) = "The log object is in the bucket." .
+  eq say(encrypted(TASK)) = "The object is encrypted with CMEK." .
+  eq say(expired(TASK)) = "The retention time has passed." .
+  eq say(podLine(TASK, KIND)) = "The pod log has a line." .
+  eq say(stored(TASK, TEXT)) = "A line is stored." .
+  eq say(dbLog(TASK, TEXT)) = "A log line is in the database." .
+  eq say(served(USER, TASK)) = "A user is shown the log." .
+  eq say(denied(USER, TASK)) = "A user is refused the log." .
+  eq say(logAccess(USER, TASK)) = "The access is recorded." .
+  eq unsay(object(TASK), SOUP) = "The log object is deleted." .
+  eq act('user-asks-for-logs) = "A user asks for the log." .
+  eq act('ttl-passes) = "The retention time passes." .
+  eq act('lifecycle-deletes) = "The bucket lifecycle deletes the object." .
+  eq claim("secure-log-storage:Q1") = "logs survive pod cleanup." .
+  eq claim("secure-log-storage:Q2") = "users only see logs for repos they have access to." .
+  eq claim("secure-log-storage:Q3") = "secrets are stripped before storage." .
+  eq claim("secure-log-storage:Q4") = "logs are stored encrypted." .
+  eq claim("secure-log-storage:Q5") = "logs are deleted after the TTL." .
+  eq claim("secure-log-storage:Q7") = "log access is logged." .
+endm

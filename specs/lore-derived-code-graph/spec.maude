@@ -1,0 +1,189 @@
+*** At ingest, graph edges are derived from each onboarded repo's own files. One library and one consumer.
+*** @spec lore-derived-code-graph spec.md
+mod LORE-DERIVED-CODE-GRAPH is
+  including SOUP .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Repo Symbol .
+  ops library consumer : -> Repo [ctor] .
+  ops usedExport unusedExport helperExport : -> Symbol [ctor] .
+
+  *** what the repos' files and settings say; ingest never changes these
+  op onboarded : Repo -> Fact [ctor] .
+  op autoIngestOff : Repo -> Fact [ctor] .
+  op githubDependency : Repo Repo -> Fact [ctor] .
+  op entryExport : Repo Symbol String String -> Fact [ctor] .
+  op innerExport : Repo Symbol String String -> Fact [ctor] .
+  op imports : Repo Symbol -> Fact [ctor] .
+  op subclass : Repo String String -> Fact [ctor] .
+
+  *** the derived graph edges
+  op dependsOn : Repo Repo Bool -> Fact [ctor] .
+  op exportsEdge : Repo Symbol String String -> Fact [ctor] .
+  op usesEdge : Repo Symbol -> Fact [ctor] .
+  op extendsEdge : Repo String String -> Fact [ctor] .
+
+  *** bookkeeping: which repos were ingested, ingested a second time, and changed by that second time (S6)
+  op ingested : Repo -> Fact [ctor] .
+  op reingested : Repo -> Fact [ctor] .
+  op drifted : Repo -> Fact [ctor] .
+
+  vars REPO OTHER : Repo .
+  vars SYMBOL : Symbol .
+  vars KIND PATH MEMBER : String .
+  vars PINNED : Bool .
+  vars SOUP AFTER : Soup .
+
+  *** the edges a repo's own files give
+  op edgesOf : Repo Soup -> Soup .
+  eq edgesOf(REPO, githubDependency(REPO, OTHER) SOUP) = dependsOn(REPO, OTHER, false) edgesOf(REPO, SOUP) .
+  eq edgesOf(REPO, entryExport(REPO, SYMBOL, KIND, PATH) SOUP) =
+    exportsEdge(REPO, SYMBOL, KIND, PATH) edgesOf(REPO, SOUP) .
+  eq edgesOf(REPO, imports(REPO, SYMBOL) SOUP) = usesEdge(REPO, SYMBOL) edgesOf(REPO, SOUP) .
+  eq edgesOf(REPO, subclass(REPO, MEMBER, PATH) SOUP) = extendsEdge(REPO, MEMBER, PATH) edgesOf(REPO, SOUP) .
+  eq edgesOf(REPO, SOUP) = none [owise] .
+
+  *** the edges the graph holds for a repo
+  op edgesIn : Repo Soup -> Soup .
+  eq edgesIn(REPO, dependsOn(REPO, OTHER, PINNED) SOUP) = dependsOn(REPO, OTHER, PINNED) edgesIn(REPO, SOUP) .
+  eq edgesIn(REPO, exportsEdge(REPO, SYMBOL, KIND, PATH) SOUP) =
+    exportsEdge(REPO, SYMBOL, KIND, PATH) edgesIn(REPO, SOUP) .
+  eq edgesIn(REPO, usesEdge(REPO, SYMBOL) SOUP) = usesEdge(REPO, SYMBOL) edgesIn(REPO, SOUP) .
+  eq edgesIn(REPO, extendsEdge(REPO, MEMBER, PATH) SOUP) = extendsEdge(REPO, MEMBER, PATH) edgesIn(REPO, SOUP) .
+  eq edgesIn(REPO, SOUP) = none [owise] .
+
+  op ingest : Repo Soup -> Soup .
+  eq ingest(REPO, SOUP) = edgesOf(REPO, SOUP) ingested(REPO) SOUP [owise] .
+  crl [repo-ingested] : { onboarded(REPO) SOUP } => { ingest(REPO, onboarded(REPO) SOUP) }
+    if not has(ingested(REPO), SOUP) .
+
+  *** a second ingest writes the repo's edges anew in place of the old ones
+  op dropEdges : Repo Soup -> Soup .
+  eq dropEdges(REPO, dependsOn(REPO, OTHER, PINNED) SOUP) = dropEdges(REPO, SOUP) .
+  eq dropEdges(REPO, exportsEdge(REPO, SYMBOL, KIND, PATH) SOUP) = dropEdges(REPO, SOUP) .
+  eq dropEdges(REPO, usesEdge(REPO, SYMBOL) SOUP) = dropEdges(REPO, SOUP) .
+  eq dropEdges(REPO, extendsEdge(REPO, MEMBER, PATH) SOUP) = dropEdges(REPO, SOUP) .
+  eq dropEdges(REPO, SOUP) = SOUP [owise] .
+
+  op reingest : Repo Soup -> Soup .
+  eq reingest(REPO, SOUP) = edgesOf(REPO, SOUP) dropEdges(REPO, SOUP) [owise] .
+
+  op noteDrift : Repo Soup Soup -> Soup .
+  eq noteDrift(REPO, SOUP, AFTER) =
+    if edgesIn(REPO, AFTER) == edgesIn(REPO, SOUP) then AFTER else drifted(REPO) AFTER fi .
+
+  crl [repo-reingested] : { ingested(REPO) SOUP } =>
+    { reingested(REPO) noteDrift(REPO, ingested(REPO) SOUP, reingest(REPO, ingested(REPO) SOUP)) }
+    if not has(reingested(REPO), SOUP) .
+
+  *** what a uses query on an exported symbol returns
+  op usesAnswer : Symbol Soup -> String .
+  eq usesAnswer(SYMBOL, usesEdge(REPO, SYMBOL) SOUP) = "the importing files and their repos" .
+  eq usesAnswer(SYMBOL, exportsEdge(REPO, SYMBOL, KIND, PATH) SOUP) = "derived, no importers" [owise] .
+  eq usesAnswer(SYMBOL, SOUP) = "not derived" [owise] .
+
+  *** @stmt S1 @e9f73f67 after one ingest the library query returns a depends-on edge from the consumer, not pinned
+  ceq holds("lore-derived-code-graph:S1", ingested(REPO) githubDependency(REPO, OTHER) SOUP) = false
+    if not has(dependsOn(REPO, OTHER, false), SOUP) .
+  eq holds("lore-derived-code-graph:S1", SOUP) = true [owise] .
+
+  *** @stmt S2 @e17478b4 a uses query returns importing files; no importers is derived-and-empty, not not-derived
+  ceq holds("lore-derived-code-graph:S2", ingested(REPO) imports(REPO, SYMBOL) SOUP) = false
+    if usesAnswer(SYMBOL, SOUP) =/= "the importing files and their repos" .
+  ceq holds("lore-derived-code-graph:S2", ingested(REPO) entryExport(REPO, SYMBOL, KIND, PATH) SOUP) = false
+    if usesAnswer(SYMBOL, SOUP) == "not derived" .
+  eq holds("lore-derived-code-graph:S2", SOUP) = true [owise] .
+  eq scenario("lore-derived-code-graph:S2") =
+    usesAnswer(unusedExport, entryExport(library, unusedExport, "function", "src/index.ts")) == "not derived"
+    and usesAnswer(unusedExport, ingest(library, entryExport(library, unusedExport, "function", "src/index.ts")))
+      == "derived, no importers" .
+
+  *** @stmt S3 @295673b3 the exports edge set lists each public export of the entry module with kind and source path
+  ceq holds("lore-derived-code-graph:S3", ingested(REPO) entryExport(REPO, SYMBOL, KIND, PATH) SOUP) = false
+    if not has(exportsEdge(REPO, SYMBOL, KIND, PATH), SOUP) .
+  eq holds("lore-derived-code-graph:S3", innerExport(REPO, SYMBOL, KIND, PATH) exportsEdge(REPO, SYMBOL, KIND, PATH)
+    SOUP) = false .
+  eq holds("lore-derived-code-graph:S3", SOUP) = true [owise] .
+
+  *** @stmt S4 @69113bfe the import set is exactly the imported symbols; unused modules show zero importers
+  ceq holds("lore-derived-code-graph:S4", ingested(REPO) imports(REPO, SYMBOL) SOUP) = false
+    if not has(usesEdge(REPO, SYMBOL), SOUP) .
+  ceq holds("lore-derived-code-graph:S4", usesEdge(REPO, SYMBOL) SOUP) = false
+    if not has(imports(REPO, SYMBOL), SOUP) .
+  eq holds("lore-derived-code-graph:S4", SOUP) = true [owise] .
+
+  *** @stmt S5 @c3d89b87 the subclass query returns an extends edge to its base with the added member and source path
+  ceq holds("lore-derived-code-graph:S5", ingested(REPO) subclass(REPO, MEMBER, PATH) SOUP) = false
+    if not has(extendsEdge(REPO, MEMBER, PATH), SOUP) .
+  eq holds("lore-derived-code-graph:S5", SOUP) = true [owise] .
+
+  *** @stmt S6 @bb90cf81 re-ingesting an unchanged repo produces an identical edge set, with no episode written
+  eq holds("lore-derived-code-graph:S6", drifted(REPO) SOUP) = false .
+  eq holds("lore-derived-code-graph:S6", SOUP) = true [owise] .
+
+  *** @stmt S7 @127cc806 edges are derived for all onboarded repos, including those with auto_ingest_graph off
+  ceq holds("lore-derived-code-graph:S7", onboarded(REPO) ingested(REPO) SOUP) = false
+    if edgesIn(REPO, SOUP) =/= edgesOf(REPO, SOUP) .
+  eq holds("lore-derived-code-graph:S7", SOUP) = true [owise] .
+
+  *** what the queries answer from the edges the graph holds
+  op edgeSaid : Soup -> Sayings .
+  eq edgeSaid(dependsOn(REPO, OTHER, false) SOUP) =
+    answers("lore-derived-code-graph:S1", "lore_query_graph {entity: " + called(OTHER) + "}", "depends-on",
+      "from the " + called(REPO) + ", github: specifier, pinned: false") ;; edgeSaid(SOUP) .
+  eq edgeSaid(exportsEdge(REPO, SYMBOL, KIND, PATH) SOUP) =
+    answers("lore-derived-code-graph:S3", "exports edge set of the " + called(REPO), called(SYMBOL),
+      KIND + " in " + PATH) ;; edgeSaid(SOUP) .
+  eq edgeSaid(usesEdge(REPO, SYMBOL) SOUP) =
+    answers("lore-derived-code-graph:S4", "import set of the " + called(REPO), called(SYMBOL), "imported")
+    ;; edgeSaid(SOUP) .
+  eq edgeSaid(extendsEdge(REPO, MEMBER, PATH) SOUP) =
+    answers("lore-derived-code-graph:S5", "lore_query_graph {entity: subclass in the " + called(REPO) + "}",
+      "extends", "base type, adding " + MEMBER + " in " + PATH) ;; edgeSaid(SOUP) .
+  eq edgeSaid(SOUP) = nothingSaid [owise] .
+
+  op usesSaid : Symbol Soup -> Saying .
+  eq usesSaid(SYMBOL, SOUP) = answers("lore-derived-code-graph:S2",
+    "lore_query_graph {entity: " + called(SYMBOL) + ", relation_type: uses}", "result", usesAnswer(SYMBOL, SOUP)) .
+
+  op derivedSaid : Soup -> Sayings .
+  eq derivedSaid(SOUP) = edgeSaid(SOUP) ;; usesSaid(usedExport, SOUP) ;; usesSaid(unusedExport, SOUP) .
+
+  op called : Repo -> String .
+  eq called(library) = "library" .
+  eq called(consumer) = "consumer" .
+  op called : Symbol -> String .
+  eq called(usedExport) = "used export" .
+  eq called(unusedExport) = "unused export" .
+  eq called(helperExport) = "helper export" .
+
+  eq say(onboarded(REPO)) = "The " + called(REPO) + " is onboarded." .
+  eq say(autoIngestOff(REPO)) = "auto_ingest_graph is off for the " + called(REPO) + "." .
+  eq say(githubDependency(REPO, OTHER)) =
+    "The " + called(REPO) + " depends on the " + called(OTHER) + " by a github: specifier with no commit." .
+  eq say(entryExport(REPO, SYMBOL, KIND, PATH)) =
+    "The entry module of the " + called(REPO) + " exports the " + called(SYMBOL) + "." .
+  eq say(innerExport(REPO, SYMBOL, KIND, PATH)) =
+    "Another module of the " + called(REPO) + " exports the " + called(SYMBOL) + "." .
+  eq say(imports(REPO, SYMBOL)) = "The " + called(REPO) + " imports the " + called(SYMBOL) + "." .
+  eq say(subclass(REPO, MEMBER, PATH)) = "The " + called(REPO) + " has a subclass that adds " + MEMBER + "." .
+  eq say(dependsOn(REPO, OTHER, PINNED)) =
+    "The graph says the " + called(REPO) + " depends on the " + called(OTHER) + "." .
+  eq say(exportsEdge(REPO, SYMBOL, KIND, PATH)) =
+    "The graph says the " + called(REPO) + " exports the " + called(SYMBOL) + "." .
+  eq say(usesEdge(REPO, SYMBOL)) = "The graph says the " + called(REPO) + " uses the " + called(SYMBOL) + "." .
+  eq say(extendsEdge(REPO, MEMBER, PATH)) = "The graph says a class in the " + called(REPO) + " extends its base." .
+  eq say(ingested(REPO)) = "The " + called(REPO) + " has been ingested." .
+  eq say(reingested(REPO)) = "The " + called(REPO) + " has been ingested again." .
+  eq say(drifted(REPO)) = "The second ingest of the " + called(REPO) + " changed its edges." .
+  eq act('repo-ingested) = "An onboarded repo is ingested." .
+  eq act('repo-reingested) = "An unchanged repo is ingested again." .
+  eq claim("lore-derived-code-graph:S1") = "after ingest the consumer has an unpinned depends-on edge." .
+  eq claim("lore-derived-code-graph:S2") = "a uses query tells importers, no importers and not derived apart." .
+  eq claim("lore-derived-code-graph:S3") = "the exports edges are the entry module's public exports." .
+  eq claim("lore-derived-code-graph:S4") = "the import set is exactly what the repo imports." .
+  eq claim("lore-derived-code-graph:S5") = "a subclass has an extends edge to its base." .
+  eq claim("lore-derived-code-graph:S6") = "ingesting an unchanged repo again leaves its edges identical." .
+  eq claim("lore-derived-code-graph:S7") = "every onboarded repo that is ingested has its edges derived." .
+endm

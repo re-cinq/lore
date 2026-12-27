@@ -1,0 +1,59 @@
+*** LoreClient's GET request and its retries.
+*** @spec vscode-extension spec.md#Functional+Requirements
+mod VSCODE-EXTENSION-CLIENT is
+  including SOUP .
+  including PROMISE .
+  sorts Get .
+  *** tries so far retried; the status that ended it, 0 for a network error
+  op getting : Nat -> Get [ctor] .
+  ops returned threw : Nat Nat -> Get [ctor] .
+  op get : Get -> Fact [ctor] .
+  *** what lore-api can answer, 0 standing for a network error
+  op server : Nat -> Fact [ctor] .
+  *** bookkeeping for E9: a status that must not be retried was answered
+  op refusedStatus : -> Fact [ctor] .
+
+  vars CODE TRIES : Nat .
+  vars SOUP : Soup .
+
+  eq refusedStatus refusedStatus = refusedStatus .
+
+  op success : Nat -> Bool .
+  eq success(CODE) = CODE >= 200 and CODE < 300 .
+  op retriable : Nat -> Bool .
+  eq retriable(CODE) = CODE == 0 or CODE == 408 or CODE == 429 or (CODE >= 500 and CODE < 600) .
+
+  *** @stmt E9 @43ce747b a GET returns the body, retries a retriable failure up to three times, else throws at once
+  op answered : Nat Nat -> Soup .
+  eq answered(CODE, TRIES) =
+    if success(CODE) then get(returned(CODE, TRIES))
+    else if not retriable(CODE) then get(threw(CODE, TRIES)) refusedStatus
+    else if TRIES < 3 then get(getting(s TRIES))
+    else get(threw(CODE, TRIES)) fi fi fi [owise] .
+  crl [status-answered] : { get(getting(TRIES)) server(CODE) SOUP } => { answered(CODE, TRIES) server(CODE) SOUP }
+    if CODE =/= 0 .
+  rl [network-failed] : { get(getting(TRIES)) server(0) SOUP } => { answered(0, TRIES) server(0) SOUP } .
+
+  ceq holds("vscode-extension:E9", get(getting(TRIES)) SOUP) = false
+    if TRIES > 3 or has(refusedStatus, SOUP) .
+  ceq holds("vscode-extension:E9", get(returned(CODE, TRIES)) SOUP) = false if not success(CODE) .
+  ceq holds("vscode-extension:E9", get(threw(CODE, TRIES)) SOUP) = false
+    if success(CODE) or TRIES > 3 or (retriable(CODE) and TRIES =/= 3) .
+  eq holds("vscode-extension:E9", SOUP) = true [owise] .
+
+  op waiting : -> Prop [ctor] .
+  op isWaiting : Soup -> Bool .
+  eq isWaiting(get(getting(TRIES)) SOUP) = true .
+  eq isWaiting(SOUP) = false [owise] .
+  eq { SOUP } |= waiting = isWaiting(SOUP) .
+  eq promise("vscode-extension:E9") = <> [] ~ waiting .
+
+  eq say(get(getting(TRIES))) = "The request is under way after " + string(TRIES, 10) + " retries." .
+  eq say(get(returned(CODE, TRIES))) = "The request returns the body." .
+  eq say(get(threw(CODE, TRIES))) = "The request throws." .
+  eq say(server(CODE)) = "" .
+  eq say(refusedStatus) = "The status is not one to retry." .
+  eq act('status-answered) = "lore-api answers with a status." .
+  eq act('network-failed) = "The network fails." .
+  eq claim("vscode-extension:E9") = "a GET ends, after at most three retries and none for a non-retriable status." .
+endm

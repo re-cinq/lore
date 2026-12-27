@@ -1,0 +1,62 @@
+*** Scenario 1: a new fact that contradicts an older one invalidates it.
+*** @spec temporal-fact-invalidation spec.md#Scenario+1
+mod TEMPORAL-FACT-INVALIDATION-CONTRADICTION is
+  including TEMPORAL-FACT-INVALIDATION-DETECTION .
+  including TEMPORAL-FACT-INVALIDATION-SEARCH .
+
+  *** a memory an agent has yet to write
+  op pending : Text -> Fact [ctor] .
+
+  vars TEXT OTHER : Text .
+  vars FROM LATER TIME : Nat .
+  vars STAMP : Stamp .
+  vars REF : Ref .
+  vars SOUP : Soup .
+
+  *** @stmt A1 @13fdc1ac an agent writes that the CI pipeline uses GitHub Actions
+  *** @stmt A3 @09d748a9 months later an agent writes that CI moved to GitLab CI
+  rl [agent-writes-memory] : { pending(TEXT) SOUP } => { memory(TEXT) SOUP } .
+
+  *** @stmt A2 @f37ca40f extraction produces the GitHub Actions fact
+  eq scenario("temporal-fact-invalidation:A2") =
+    stored(github, extract(github, memory(github) embedding(working) clockAt(0))) .
+
+  op migrated : -> Soup .
+  eq migrated =
+    extract(gitlab, memory(gitlab) extract(github, memory(github) embedding(working) clockAt(0))) .
+
+  *** @stmt A4 @500f4043 extraction produces the GitLab CI fact
+  eq scenario("temporal-fact-invalidation:A4") = stored(gitlab, migrated) .
+
+  *** @stmt A5 @31cec2d4 high similarity is detected and the old fact gets valid_to = now
+  eq scenario("temporal-fact-invalidation:A5") =
+    invalidatedRows(migrated) == row(github, 1, atStep(2), byFact(gitlab)) .
+
+  *** @stmt A6 @b836257a a search for the CI pipeline returns only the GitLab CI fact
+  eq scenario("temporal-fact-invalidation:A6") = search(migrated) == row(gitlab, 2, unset, nobody) .
+
+  *** @stmt A7 @2639b342 the old fact's valid_to is the new fact's valid_from
+  ceq holds("temporal-fact-invalidation:A7",
+      row(TEXT, FROM, atStep(TIME), byFact(OTHER)) row(OTHER, LATER, STAMP, REF) SOUP) = false
+    if TIME =/= LATER .
+  eq holds("temporal-fact-invalidation:A7", SOUP) = true [owise] .
+
+  *** @stmt A8 @ada1d6af the old fact is left out of default search results
+  eq holds("temporal-fact-invalidation:A8", SOUP) = invalidatedRows(search(SOUP)) == none .
+
+  *** @stmt A9 @5a6d1826 the old fact can still be queried with include_invalidated
+  eq holds("temporal-fact-invalidation:A9", SOUP) =
+    invalidatedRows(searched(true, SOUP)) == invalidatedRows(SOUP) .
+
+  *** @stmt A10 @4ff452da a new fact has valid_from = now and no valid_to
+  eq holds("temporal-fact-invalidation:A10", extracted(TEXT) clockAt(TIME) row(TEXT, TIME, atStep(FROM), REF) SOUP) =
+    false .
+  eq holds("temporal-fact-invalidation:A10", SOUP) = true [owise] .
+
+  eq say(pending(TEXT)) = "" .
+  eq act('agent-writes-memory) = "An agent writes a memory." .
+  eq claim("temporal-fact-invalidation:A7") = "the old fact's valid_to is the new fact's valid_from." .
+  eq claim("temporal-fact-invalidation:A8") = "an invalidated fact is not in default search results." .
+  eq claim("temporal-fact-invalidation:A9") = "an invalidated fact stays queryable." .
+  eq claim("temporal-fact-invalidation:A10") = "a fact just stored has no valid_to." .
+endm

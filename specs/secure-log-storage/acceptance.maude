@@ -1,0 +1,70 @@
+*** What is out of scope, and what is accepted as done.
+*** @spec secure-log-storage spec.md#Out,Acceptance
+mod SECURE-LOG-STORAGE-ACCEPTANCE is
+  including SECURE-LOG-STORAGE-COMPONENTS .
+
+  vars TASK : Task .
+  vars USER : User .
+  vars KIND : Content .
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  *** @skip @fa978756 the absence of Loki or Elasticsearch is infrastructure the model does not walk
+
+  *** @stmt A1 @7ce9a6ea logs persist after pod cleanup and read back by key; a never-written key gives null
+  op byKey : Task Soup -> Soup .
+  eq byKey(TASK, stored(TASK, TEXT) SOUP) = stored(TASK, TEXT) byKey(TASK, SOUP) .
+  eq byKey(TASK, SOUP) = none [owise] .
+  eq holds("secure-log-storage:A1", cleaned(TASK) SOUP) = has(expired(TASK), SOUP) or byKey(TASK, SOUP) =/= none .
+  eq holds("secure-log-storage:A1", SOUP) = true [owise] .
+  eq scenario("secure-log-storage:A1") = byKey(jobOne, running(jobOne)) == none .
+
+  *** @stmt A2 @12363c1c API keys, JWTs, private keys and connection strings are redacted before storage
+  eq holds("secure-log-storage:A2", stored(TASK, asIs(KIND)) SOUP) =
+    KIND =/= apiKey and KIND =/= jwt and KIND =/= privateKey and KIND =/= connString .
+  eq holds("secure-log-storage:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @c0edc134 users only see logs for repos they have GitHub access to
+  eq holds("secure-log-storage:A3", served(USER, TASK) SOUP) = mayRead(USER, TASK, SOUP) .
+  eq holds("secure-log-storage:A3", SOUP) = true [owise] .
+
+  *** @stmt A4 @9a140cff 403 is returned for unauthorized log access
+  eq holds("secure-log-storage:A4", denied(USER, TASK) SOUP) = not mayRead(USER, TASK, SOUP) .
+  eq holds("secure-log-storage:A4", SOUP) = true [owise] .
+
+  *** @stmt A5 @84164b34 logs are encrypted at rest with CMEK
+  eq holds("secure-log-storage:A5", object(TASK) SOUP) = has(encrypted(TASK), SOUP) .
+  eq holds("secure-log-storage:A5", SOUP) = true [owise] .
+
+  *** @stmt A8 @c1ca1388 log access is audited in pipeline.log_access
+  eq holds("secure-log-storage:A8", served(USER, TASK) SOUP) = has(logAccess(USER, TASK), SOUP) .
+  eq holds("secure-log-storage:A8", SOUP) = true [owise] .
+
+  *** @stmt A9 @85eca8c7 no raw logs are stored in task_events or any DB table
+  eq holds("secure-log-storage:A9", dbLog(TASK, asIs(KIND)) SOUP) = false .
+  eq holds("secure-log-storage:A9", SOUP) = true [owise] .
+
+  *** @stmt O1 @5ada8cd6 there is no full-text search across logs
+  *** @stmt O3 @72ffe878 no WebSocket; polling every 5s is acceptable
+  *** @stmt O4 @a855ae37 no per-repo retention; a global 30-day default only
+  *** @stmt O5 @b537e43a there is no download button
+  *** @stmt A6 @b1a80938 logs are deleted after 30 days
+  *** @stmt A7 @0bc3092c live logs update every 15s during execution
+  op acceptanceSaid : Soup -> Sayings .
+  eq acceptanceSaid(SOUP) =
+    hides("secure-log-storage:O1", "log-search") ;; hides("secure-log-storage:O5", "download-button") ;;
+    says("secure-log-storage:O3", "log client", "polls every", "5s") ;;
+    says("secure-log-storage:O4", "log retention", "scope", "global") ;;
+    says("secure-log-storage:O4", "log retention", "days", "30") ;;
+    says("secure-log-storage:A6", "log retention", "days", "30") ;;
+    says("secure-log-storage:A7", "live log object", "written every", "15s") ;;
+    answersTo("secure-log-storage:A4", "user without repo access", "GET /api/pipeline/{id}/logs", "status", "403") .
+
+  eq claim("secure-log-storage:A1") = "logs read back by key after pod cleanup." .
+  eq claim("secure-log-storage:A2") = "keys, JWTs, private keys and connection strings are redacted." .
+  eq claim("secure-log-storage:A3") = "a user is shown only logs of repos they can access on GitHub." .
+  eq claim("secure-log-storage:A4") = "only unauthorized users are refused." .
+  eq claim("secure-log-storage:A5") = "logs are encrypted at rest." .
+  eq claim("secure-log-storage:A8") = "log access is audited." .
+  eq claim("secure-log-storage:A9") = "no raw logs are stored in a DB table." .
+endm

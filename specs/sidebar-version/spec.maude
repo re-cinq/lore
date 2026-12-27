@@ -1,0 +1,14 @@
+*** The sidebar shows the running version, the releases page and whether a newer release exists.
+*** @spec sidebar-version spec.md
+mod SIDEBAR-VERSION is
+  including SIDEBAR-VERSION-AVAILABILITY .
+  including SIDEBAR-VERSION-ROUTE .
+  including SIDEBAR-VERSION-SIDEBAR .
+
+  vars SOUP : Soup .
+
+  op sidebarVersionSaid : Soup -> Sayings .
+  eq sidebarVersionSaid(SOUP) =
+    routeSaid(SOUP) ;; shaSaid(SOUP) ;; unreachableSaid(SOUP) ;; versionSaid(SOUP) ;;
+    sidebarSaid(SOUP) ;; noticeSaid(SOUP) .
+endm

@@ -1,0 +1,120 @@
+*** The components: the log collector, what redaction strips, and where the object lives.
+*** @spec secure-log-storage spec.md#Components
+mod SECURE-LOG-STORAGE-COMPONENTS is
+  including SECURE-LOG-STORAGE-REQUIREMENTS .
+
+  vars TASK : Task .
+  vars KIND : Content .
+  vars FACT : Fact .
+  vars SOUP REST : Soup .
+
+  *** a write stores every pod line, redacted, in the one encrypted object
+  op persist : Task Soup -> Soup .
+  eq persist(TASK, SOUP) = put(object(TASK), put(encrypted(TASK), withLines(TASK, SOUP, SOUP))) [owise] .
+  op put : Fact Soup -> Soup .
+  eq put(FACT, FACT SOUP) = FACT SOUP .
+  eq put(FACT, SOUP) = FACT SOUP [owise] .
+  op withLines : Task Soup Soup -> Soup .
+  eq withLines(TASK, podLine(TASK, KIND) SOUP, REST) = withLines(TASK, SOUP, stored(TASK, scrub(KIND)) REST) .
+  eq withLines(TASK, SOUP, REST) = REST [owise] .
+
+  op allStored : Task Soup Soup -> Bool .
+  eq allStored(TASK, podLine(TASK, KIND) SOUP, REST) =
+    has(stored(TASK, scrub(KIND)), REST) and allStored(TASK, SOUP, REST) .
+  eq allStored(TASK, SOUP, REST) = true [owise] .
+
+  crl [task-prints] : { running(TASK) SOUP } => { running(TASK) podLine(TASK, connString) SOUP }
+    if not has(podLine(TASK, connString), SOUP) .
+  rl [task-completes] : { running(TASK) SOUP } => { completed(TASK) SOUP } .
+
+  *** @stmt C1 @56706212 while the Job runs, pod logs are read, redacted and written to GCS every 15s
+  *** @stmt Q6 @4ab55041 live logs during execution, not just after
+  crl [controller-writes-live] : { running(TASK) SOUP } => { persist(TASK, running(TASK) SOUP) }
+    if not (has(object(TASK), SOUP) and allStored(TASK, SOUP, SOUP)) .
+
+  *** @stmt C2 @a0e6afad on completion, a final write with the full output
+  crl [controller-writes-final] : { completed(TASK) SOUP } => { persist(TASK, completed(TASK) finalWritten(TASK) SOUP) }
+    if not has(finalWritten(TASK), SOUP) .
+  eq holds("secure-log-storage:C2", finalWritten(TASK) SOUP) = has(expired(TASK), SOUP) or allStored(TASK, SOUP, SOUP) .
+  eq holds("secure-log-storage:C2", SOUP) = true [owise] .
+  eq promise("secure-log-storage:C2") = [] (there(completed(jobOne)) -> <> there(finalWritten(jobOne))) .
+
+  *** the spec gives pod logs 5 minutes after the Job TTL, so the final write comes first
+  crl [pod-is-cleaned] : { completed(TASK) finalWritten(TASK) SOUP } =>
+    { cleaned(TASK) completed(TASK) finalWritten(TASK) dropPod(TASK, SOUP) } if not has(cleaned(TASK), SOUP) .
+  op dropPod : Task Soup -> Soup .
+  eq dropPod(TASK, podLine(TASK, KIND) SOUP) = dropPod(TASK, SOUP) .
+  eq dropPod(TASK, SOUP) = SOUP [owise] .
+
+  *** @stmt D1 @f0228eab environment variable assignments are stripped
+  eq scrub(envAssignment) = masked("env-assignment") [owise] .
+  eq holds("secure-log-storage:D1", stored(TASK, asIs(envAssignment)) SOUP) = false .
+  eq holds("secure-log-storage:D1", SOUP) = true [owise] .
+
+  *** @stmt D2 @86d1a60a common secret patterns are stripped
+  *** @stmt D3 @bedb8fbd API keys are stripped
+  eq scrub(apiKey) = masked("api-key") [owise] .
+  eq holds("secure-log-storage:D2", stored(TASK, asIs(KIND)) SOUP) =
+    KIND == plain or KIND == custom or KIND == envAssignment .
+  eq holds("secure-log-storage:D2", SOUP) = true [owise] .
+  eq holds("secure-log-storage:D3", stored(TASK, asIs(apiKey)) SOUP) = false .
+  eq holds("secure-log-storage:D3", SOUP) = true [owise] .
+
+  *** @stmt D4 @d6d7da5b JWT tokens are stripped
+  eq scrub(jwt) = masked("jwt") [owise] .
+  eq holds("secure-log-storage:D4", stored(TASK, asIs(jwt)) SOUP) = false .
+  eq holds("secure-log-storage:D4", SOUP) = true [owise] .
+
+  *** @stmt D5 @6c44a1ed private keys are stripped
+  eq scrub(privateKey) = masked("private-key") [owise] .
+  eq holds("secure-log-storage:D5", stored(TASK, asIs(privateKey)) SOUP) = false .
+  eq holds("secure-log-storage:D5", SOUP) = true [owise] .
+
+  *** @stmt D6 @829e825a connection strings are stripped
+  eq scrub(connString) = masked("connection-string") [owise] .
+  eq holds("secure-log-storage:D6", stored(TASK, asIs(connString)) SOUP) = false .
+  eq holds("secure-log-storage:D6", SOUP) = true [owise] .
+
+  *** @stmt D7 @7de2e8cf base64 blobs over 100 characters are stripped
+  eq scrub(blob) = masked("base64-blob") [owise] .
+  eq holds("secure-log-storage:D7", stored(TASK, asIs(blob)) SOUP) = false .
+  eq holds("secure-log-storage:D7", SOUP) = true [owise] .
+
+  *** @stmt D8 @90ebe692 GitHub installation tokens in HTTP Basic form are stripped
+  eq scrub(basicHeader) = masked("api-key") [owise] .
+  eq holds("secure-log-storage:D8", stored(TASK, asIs(basicHeader)) SOUP) = false .
+  eq holds("secure-log-storage:D8", SOUP) = true [owise] .
+
+  *** @stmt D9 @8bfba31f custom patterns from repo settings are stripped
+  eq scrub(custom) = masked("custom") [owise] .
+  eq holds("secure-log-storage:D9", stored(TASK, asIs(custom)) SOUP) = false .
+  eq holds("secure-log-storage:D9", SOUP) = true [owise] .
+
+  *** @stmt B1 @69ae67ac benign text passes through unchanged
+  eq scrub(plain) = asIs(plain) [owise] .
+  eq scenario("secure-log-storage:B1") = scrub(plain) == asIs(plain) .
+
+  *** @stmt C3 @73eb625f the object key is {repo}/{task-id}/{timestamp}.log
+  *** @stmt G1 @d149a4b2 the GCS URL ends {repo}/{task-id}/output.log
+  op componentsSaid : Soup -> Sayings .
+  eq componentsSaid(SOUP) =
+    says("secure-log-storage:C1", "live log object", "written every", "15s") ;;
+    says("secure-log-storage:C3", "log object", "key", "{repo}/{task-id}/{timestamp}.log") ;;
+    says("secure-log-storage:G1", "log object", "key", "{repo}/{task-id}/output.log") .
+
+  eq act('task-prints) = "The task prints a connection string." .
+  eq act('task-completes) = "The task completes." .
+  eq act('controller-writes-live) = "The controller redacts and writes the running log." .
+  eq act('controller-writes-final) = "The controller makes the final write." .
+  eq act('pod-is-cleaned) = "The pod is cleaned up." .
+  eq claim("secure-log-storage:C2") = "the final write holds the full output." .
+  eq claim("secure-log-storage:D1") = "environment assignments are stripped." .
+  eq claim("secure-log-storage:D2") = "common secret patterns are stripped." .
+  eq claim("secure-log-storage:D3") = "API keys are stripped." .
+  eq claim("secure-log-storage:D4") = "JWTs are stripped." .
+  eq claim("secure-log-storage:D5") = "private keys are stripped." .
+  eq claim("secure-log-storage:D6") = "connection strings are stripped." .
+  eq claim("secure-log-storage:D7") = "long base64 blobs are stripped." .
+  eq claim("secure-log-storage:D8") = "Basic-form GitHub tokens are stripped." .
+  eq claim("secure-log-storage:D9") = "custom patterns are stripped." .
+endm

@@ -1,0 +1,88 @@
+*** The Help-block convention: the skills, their blocks, how a block is rendered and what may be shipped or stored.
+*** @spec lore-help spec.md#The+Help-block
+mod LORE-HELP-BLOCK is
+  including SOUP .
+  protecting PHRASES .
+
+  sorts Skill Copy Block Shown .
+  ops loreAlpha loreBeta otherSkill : -> Skill [ctor] .
+  ops asRecorded differing : -> Copy [ctor] .
+  ops wholeBlock lacksRequired noBlock : -> Block [ctor] .
+  ops verbatim describedWithNote paraphrased : -> Shown [ctor] .
+
+  op installed : Skill Copy -> Fact [ctor] .
+  op help : Skill Block -> Fact [ctor] .
+  op listed : Skill Shown -> Fact [ctor] .
+  op proposed : Block -> Fact [ctor] .
+  op shipped : Block -> Fact [ctor] .
+  op stored : Block -> Fact [ctor] .
+
+  vars SKILL : Skill .
+  vars BLOCK : Block .
+  vars SOUP : Soup .
+
+  op loreSkill : Skill -> Bool .
+  eq loreSkill(SKILL) = SKILL =/= otherSkill .
+  op called : Skill -> String .
+  eq called(loreAlpha) = "lore-alpha" .
+  eq called(loreBeta) = "lore-beta" .
+  eq called(otherSkill) = "other-skill" .
+
+  *** @stmt H1 @ddabf116 every skill ends with a Help section fenced by the two markers
+  eq holds("lore-help:H1", shipped(noBlock) SOUP) = false .
+  eq holds("lore-help:H1", SOUP) = true [owise] .
+
+  *** @stmt H2 @1a5b7714 a block carries a required Summary and Usage, the other lines are optional
+  op passes : Block -> Bool .
+  eq passes(BLOCK) = BLOCK == wholeBlock .
+  eq scenario("lore-help:H2") = passes(wholeBlock) and not passes(lacksRequired) and not passes(noBlock) .
+
+  *** @stmt H3 @3868ff1c markers count only at the start of a line, so a mention mid-sentence is prose
+  op isMarker : Nat -> Bool .
+  eq isMarker(COLUMN:Nat) = COLUMN:Nat == 0 .
+  eq scenario("lore-help:H3") = isMarker(0) and not isMarker(12) .
+
+  *** @stmt H4 @de830819 blocks are extracted and rendered, never paraphrased, no example is invented
+  *** @stmt H5 @8adb0378 a skill with no block shows its frontmatter description and a note that the block is missing
+  op render : Skill Soup -> Shown .
+  eq render(SKILL, help(SKILL, noBlock) SOUP) = describedWithNote .
+  eq render(SKILL, SOUP) = verbatim [owise] .
+  eq holds("lore-help:H4", listed(SKILL, paraphrased) SOUP) = false .
+  eq holds("lore-help:H4", SOUP) = true [owise] .
+  eq holds("lore-help:H5", listed(SKILL, verbatim) help(SKILL, noBlock) SOUP) = false .
+  eq holds("lore-help:H5", SOUP) = true [owise] .
+
+  *** @stmt H6 @65500109 CI enforces presence and shape, so a new skill cannot ship without its block
+  crl [ci-passes-a-new-skill] : { proposed(BLOCK) SOUP } => { shipped(BLOCK) proposed(BLOCK) SOUP }
+    if passes(BLOCK) /\ not has(shipped(BLOCK), SOUP) .
+  eq holds("lore-help:H6", shipped(BLOCK) SOUP) = passes(BLOCK) .
+  eq holds("lore-help:H6", SOUP) = true [owise] .
+
+  *** @stmt H7 @0e19d8a1 the web editor validates or prompts, so a DB skill passes the check before it is stored
+  crl [editor-validates-and-stores] : { proposed(BLOCK) SOUP } => { stored(BLOCK) proposed(BLOCK) SOUP }
+    if passes(BLOCK) /\ not has(stored(BLOCK), SOUP) .
+  crl [author-stores-despite-prompt] : { proposed(BLOCK) SOUP } => { stored(BLOCK) proposed(BLOCK) SOUP }
+    if not passes(BLOCK) /\ not has(stored(BLOCK), SOUP) .
+  eq holds("lore-help:H7", stored(BLOCK) SOUP) = passes(BLOCK) .
+  eq holds("lore-help:H7", SOUP) = true [owise] .
+
+  eq say(help(SKILL, BLOCK)) = "" .
+  eq say(listed(SKILL, verbatim)) = called(SKILL) + "'s Help block is rendered." .
+  eq say(listed(SKILL, describedWithNote)) = called(SKILL) + " shows its description and a missing-block note." .
+  eq say(listed(SKILL, paraphrased)) = called(SKILL) + " is paraphrased." .
+  eq say(proposed(wholeBlock)) = "A skill is written with a whole Help block." .
+  eq say(proposed(lacksRequired)) = "A skill is written with a block that lacks a required line." .
+  eq say(proposed(noBlock)) = "A skill is written with no Help block." .
+  eq say(shipped(BLOCK)) = "The skill ships." .
+  eq say(stored(wholeBlock)) = "The skill with a whole block is stored." .
+  eq say(stored(lacksRequired)) = "The skill lacking a required line is stored." .
+  eq say(stored(noBlock)) = "The skill with no Help block is stored." .
+  eq act('ci-passes-a-new-skill) = "CI passes a new skill." .
+  eq act('editor-validates-and-stores) = "The web editor validates the block and stores the skill." .
+  eq act('author-stores-despite-prompt) = "The web editor prompts for the block and the author stores anyway." .
+  eq claim("lore-help:H1") = "every shipped skill has a Help block." .
+  eq claim("lore-help:H4") = "a block is never paraphrased." .
+  eq claim("lore-help:H5") = "a skill with no block is shown by its description and a note." .
+  eq claim("lore-help:H6") = "a new skill cannot ship without its Help block." .
+  eq claim("lore-help:H7") = "a DB-managed skill passes the skill-help check before it is stored." .
+endm

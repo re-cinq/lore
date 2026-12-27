@@ -1,0 +1,6 @@
+*** The session tracker records each tool call in a ring buffer and sums the session up when it exits.
+*** @spec session-tracking spec.md
+mod SESSION-TRACKING is
+  including SESSION-TRACKING-RING-BUFFER .
+  including SESSION-TRACKING-SUMMARY .
+endm

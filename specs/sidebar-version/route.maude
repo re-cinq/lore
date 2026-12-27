@@ -1,0 +1,118 @@
+*** GET /api/release: what lore-api asks GitHub, what it keeps for an hour and what it answers.
+*** @spec sidebar-version spec.md#FR2
+mod SIDEBAR-VERSION-ROUTE is
+  including SIDEBAR-VERSION-AVAILABILITY .
+  protecting SERVICE .
+  including CLOCK .
+
+  sorts Health .
+  ops healthy failing unreachable : -> Health [ctor] .
+
+  op github : Version Health -> Fact [ctor] .
+  op cached : Version Nat -> Fact [ctor] .
+  *** bookkeeping for V7 and V8: when GitHub was last asked and how it was; whether it was asked too soon
+  op asked : Nat Health -> Fact [ctor] .
+  op tooSoon : -> Fact [ctor] .
+
+  vars RUNNING LATEST OLD : Version .
+  vars HEALTH PAST : Health .
+  vars TIME WHEN : Nat .
+  vars AVAILABLE : Bool .
+  vars SOUP : Soup .
+
+  eq tooSoon tooSoon = tooSoon .
+
+  op hour : -> Nat .
+  eq hour = 2 .
+
+  op result : Version Health -> Version .
+  eq result(LATEST, healthy) = LATEST .
+  eq result(LATEST, HEALTH) = noRelease [owise] .
+
+  op early : Nat Soup -> Soup .
+  eq early(TIME, asked(WHEN, PAST) SOUP) = if TIME < WHEN + hour then tooSoon else none fi .
+  eq early(TIME, SOUP) = none [owise] .
+
+  op forget : Soup -> Soup .
+  eq forget(cached(OLD, WHEN) SOUP) = forget(SOUP) .
+  eq forget(asked(WHEN, PAST) SOUP) = forget(SOUP) .
+  eq forget(SOUP) = SOUP [owise] .
+
+  op askGitHub : Soup -> Soup .
+  eq askGitHub(now(TIME) github(LATEST, HEALTH) SOUP) =
+    cached(result(LATEST, HEALTH), TIME) asked(TIME, HEALTH) early(TIME, SOUP)
+    now(TIME) github(LATEST, HEALTH) forget(SOUP) .
+
+  op refresh : Soup -> Soup .
+  ceq refresh(now(TIME) cached(LATEST, WHEN) SOUP) = now(TIME) cached(LATEST, WHEN) SOUP if TIME < WHEN + hour .
+  eq refresh(SOUP) = askGitHub(SOUP) [owise] .
+
+  op answer : Soup -> Soup .
+  eq answer(chartTag(RUNNING) cached(LATEST, WHEN) SOUP) =
+    page(answered(LATEST, updateAvailable(RUNNING, LATEST))) chartTag(RUNNING) cached(LATEST, WHEN) SOUP .
+
+  op flag : Bool -> String .
+  eq flag(AVAILABLE) = if AVAILABLE then "true" else "false" fi .
+
+  *** @stmt V5 @dca1b279 the route answers the latest tag, notes url, releases page and updateAvailable for running
+  eq holds("sidebar-version:V5", chartTag(RUNNING) cached(LATEST, WHEN) page(answered(OLD, AVAILABLE)) SOUP) =
+    OLD == LATEST and AVAILABLE == updateAvailable(RUNNING, LATEST) .
+  eq holds("sidebar-version:V5", SOUP) = true [owise] .
+  op routeSaid : Soup -> Sayings .
+  eq routeSaid(page(answered(LATEST, AVAILABLE)) SOUP) =
+    answers("sidebar-version:V5", "GET /api/release", "scope", "read") ;;
+    answers("sidebar-version:V5", "GET /api/release", "repository", "re-cinq/lore") ;;
+    answers("sidebar-version:V5", "GET /api/release", "latest", show(LATEST)) ;;
+    answers("sidebar-version:V5", "GET /api/release", "notes url", "release notes of " + show(LATEST)) ;;
+    answers("sidebar-version:V5", "GET /api/release", "releases page", "re-cinq/lore releases") ;;
+    answers("sidebar-version:V5", "GET /api/release", "updateAvailable", flag(AVAILABLE)) .
+  eq routeSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt V6 @e8de45ba a running SHA build answers updateAvailable false
+  op shaSaid : Soup -> Sayings .
+  eq shaSaid(chartTag(shortSha) page(answered(LATEST, AVAILABLE)) SOUP) =
+    answers("sidebar-version:V6", "GET /api/release", "updateAvailable", "false") .
+  eq shaSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt V7 @b729d329 GitHub is asked once an hour at most, a failed answer kept for the hour too
+  eq holds("sidebar-version:V7", tooSoon SOUP) = false .
+  eq holds("sidebar-version:V7", SOUP) = true [owise] .
+  eq scenario("sidebar-version:V7") =
+    refresh(refresh(now(0) github(tag(1, 3, 0), failing)))
+      == now(0) github(tag(1, 3, 0), failing) cached(noRelease, 0) asked(0, failing)
+    and refresh(now(2) github(tag(1, 3, 0), healthy) cached(noRelease, 0) asked(0, failing))
+      == now(2) github(tag(1, 3, 0), healthy) cached(tag(1, 3, 0), 2) asked(2, healthy) .
+
+  *** @stmt V8 @27b40770 an unreachable GitHub answers latest null, never an error
+  eq holds("sidebar-version:V8", asked(WHEN, unreachable) cached(LATEST, WHEN) SOUP) = LATEST == noRelease .
+  eq holds("sidebar-version:V8", SOUP) = true [owise] .
+  op unreachableSaid : Soup -> Sayings .
+  eq unreachableSaid(asked(WHEN, unreachable) page(answered(LATEST, AVAILABLE)) SOUP) =
+    answers("sidebar-version:V8", "GET /api/release", "latest", "null") ;;
+    answers("sidebar-version:V8", "GET /api/release", "status", "200") .
+  eq unreachableSaid(SOUP) = nothingSaid [owise] .
+
+  *** what happens around the route: releases are published, GitHub fails and recovers
+  rl [release-published] : { github(tag(1, 2, 3), HEALTH) SOUP } => { github(tag(1, 3, 0), HEALTH) SOUP } .
+  rl [untagged-release-published] : { github(tag(1, 3, 0), HEALTH) SOUP } => { github(shortSha, HEALTH) SOUP } .
+  rl [github-starts-failing] : { github(LATEST, healthy) SOUP } => { github(LATEST, failing) SOUP } .
+  rl [github-becomes-unreachable] : { github(LATEST, healthy) SOUP } => { github(LATEST, unreachable) SOUP } .
+  rl [github-recovers] : { github(LATEST, failing) SOUP } => { github(LATEST, healthy) SOUP } .
+  rl [github-is-reached-again] : { github(LATEST, unreachable) SOUP } => { github(LATEST, healthy) SOUP } .
+
+  eq say(github(LATEST, healthy)) = "GitHub's latest release is " + show(LATEST) + "." .
+  eq say(github(LATEST, failing)) = "GitHub answers with an error." .
+  eq say(github(LATEST, unreachable)) = "GitHub cannot be reached." .
+  eq say(cached(LATEST, WHEN)) = "lore-api keeps the latest release " + show(LATEST) + "." .
+  eq say(asked(WHEN, HEALTH)) = "GitHub is asked at step " + string(WHEN, 10) + "." .
+  eq say(tooSoon) = "GitHub was asked twice within an hour." .
+  eq act('release-published) = "A newer release is published." .
+  eq act('untagged-release-published) = "A release without a version tag is published." .
+  eq act('github-starts-failing) = "GitHub starts answering with errors." .
+  eq act('github-becomes-unreachable) = "GitHub becomes unreachable." .
+  eq act('github-recovers) = "GitHub recovers." .
+  eq act('github-is-reached-again) = "GitHub can be reached again." .
+  eq claim("sidebar-version:V5") = "the route answers the latest release and whether it is newer than running." .
+  eq claim("sidebar-version:V7") = "GitHub is asked once an hour at most." .
+  eq claim("sidebar-version:V8") = "an unreachable GitHub answers latest null." .
+endm

@@ -1,0 +1,5 @@
+*** The /lore-suggest-links skill: the whole spec, made of its parts.
+*** @spec local-link-suggester spec.md
+mod LOCAL-LINK-SUGGESTER is
+  including LOCAL-LINK-SUGGESTER-LIMITATIONS .
+endm

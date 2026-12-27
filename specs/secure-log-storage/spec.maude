@@ -1,0 +1,5 @@
+*** Secure persistent log storage: the whole of its parts.
+*** @spec secure-log-storage spec.md
+mod SECURE-LOG-STORAGE is
+  including SECURE-LOG-STORAGE-ACCEPTANCE .
+endm

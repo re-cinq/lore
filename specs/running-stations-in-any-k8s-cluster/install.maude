@@ -1,0 +1,49 @@
+*** The install command, the floor's public URL and the install guide.
+*** @spec running-stations-in-any-k8s-cluster spec.md#Install+command,Reaching+the+floor,Documentation
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-INSTALL is
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-API .
+
+  op ingressOn : -> Fact [ctor] .
+  *** an admin asked for the previous token to stop at once, and the new one is not yet in the cluster
+  op revokedNow : Cluster -> Fact [ctor] .
+
+  vars CLUSTER : Cluster .
+  vars SOUP : Soup .
+  vars KEY OLD : Nat .
+  vars KIND : CommandKind .
+
+  eq revokedNow(CLUSTER) revokedNow(CLUSTER) = revokedNow(CLUSTER) .
+
+  op runCommand : Cluster Nat Soup -> Soup .
+  eq runCommand(CLUSTER, KEY, secret(CLUSTER, OLD) SOUP) = runCommand(CLUSTER, KEY, SOUP) .
+  eq runCommand(CLUSTER, KEY, revokedNow(CLUSTER) SOUP) = runCommand(CLUSTER, KEY, SOUP) .
+  eq runCommand(CLUSTER, KEY, SOUP) = secret(CLUSTER, KEY) SOUP [owise] .
+  rl [command-is-run] : { command(CLUSTER, KEY, KIND) SOUP } => { runCommand(CLUSTER, KEY, SOUP) } .
+
+  *** @stmt FR18 @6fc17847 the command creates the token Secret and installs the chart at the floor's version, api off
+  op installSaid : Soup -> Sayings .
+  eq installSaid(command(CLUSTER, KEY, install) SOUP) =
+    shows("running-stations-in-any-k8s-cluster:FR18", "command of " + called(CLUSTER), "does",
+      "creates the token Secret; installs the floor chart at the floor's version, api off, URL, id, tags") .
+  eq installSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt FR19 @c30cefa6 no cluster is connected to a floor with no public URL, and the answer says why
+  ceq holds("running-stations-in-any-k8s-cluster:FR19", row(CLUSTER, homeFloor, admin) SOUP) = false
+    if not knowsFloor(SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:FR19", SOUP) = true [owise] .
+
+  *** @stmt FR25 @5c9e462f the floor API ingress is off by default, and then nothing changes
+  eq holds("running-stations-in-any-k8s-cluster:FR25", SOUP) = has(ingressOn, SOUP) or not knowsFloor(SOUP) .
+  *** @stmt FR26 @541f6fd2 the internal floor is reachable at a public URL that Lore's values name
+  ceq holds("running-stations-in-any-k8s-cluster:FR26", ingressOn SOUP) = false if not knowsFloor(SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:FR26", SOUP) = true [owise] .
+
+  *** @skip @c3448600 the text of the install guide is outside what the model walks
+
+  eq say(ingressOn) = "The floor API ingress is on." .
+  eq say(revokedNow(CLUSTER)) = "The previous token of " + called(CLUSTER) + " was ended at once." .
+  eq act('command-is-run) = "The command is run against the cluster." .
+  eq claim("running-stations-in-any-k8s-cluster:FR19") = "a floor with no public URL takes no new cluster." .
+  eq claim("running-stations-in-any-k8s-cluster:FR25") = "without the ingress an install is as before." .
+  eq claim("running-stations-in-any-k8s-cluster:FR26") = "the internal floor has a public URL that Lore names." .
+endm

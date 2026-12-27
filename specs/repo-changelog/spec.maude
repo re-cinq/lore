@@ -1,0 +1,9 @@
+*** The repository changelog: one part per section of the spec, or a few small ones.
+*** @spec repo-changelog spec.md
+mod REPO-CHANGELOG is
+  including REPO-CHANGELOG-WEEK .
+  including REPO-CHANGELOG-LINE .
+  including REPO-CHANGELOG-TICK .
+  including REPO-CHANGELOG-TAB .
+  including REPO-CHANGELOG-RELEASES .
+endm

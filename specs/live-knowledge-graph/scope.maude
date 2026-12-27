@@ -1,0 +1,44 @@
+*** What the feature takes in, what it leaves out, and what it leans on.
+*** @spec live-knowledge-graph spec.md#In+Scope,Out+of+Scope,Dependencies
+mod LIVE-KNOWLEDGE-GRAPH-SCOPE is
+  including LIVE-KNOWLEDGE-GRAPH-EXTRACTION .
+
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  *** @stmt K2 @05d56fda entity extraction is part of the fact extraction pipeline
+  ceq holds("live-knowledge-graph:K2", factsStored(TEXT) SOUP) = false
+    if not (has(entityPending(TEXT), SOUP) or has(extracted(TEXT), SOUP) or has(extractionFailed(TEXT), SOUP)) .
+  eq holds("live-knowledge-graph:K2", SOUP) = true [owise] .
+
+  *** @stmt K1 @b388cff5 the memory.entities and memory.edges tables
+  *** @stmt K3 @18fa04c2 temporal edge invalidation
+  *** @stmt K4 @acfc7830 the lore_query_graph MCP tool
+  *** @stmt K5 @11af2326 optional graph augmentation in lore_search_memory
+  *** @stmt K6 @87bd365b migration from graphrag/graph.json
+  *** @stmt O1 @0063509d no graph visualization in the web UI
+  *** @stmt O2 @57c8604d no cross-repo graph federation
+  *** @stmt O3 @206242f4 no multi-hop inference
+  *** @stmt O4 @2056f10f no per-team graph isolation
+  *** @stmt Y1 @d5d2ad53 edges use the temporal validity pattern of facts
+  *** @stmt Y2 @405e33c8 episodes are the primary ingestion trigger
+  *** @skip @fb2933bf names the existing source file the work builds on, not behaviour
+  op scopeSaid : Soup -> Sayings .
+  eq scopeSaid(SOUP) =
+    answers("live-knowledge-graph:K1", "table memory.entities", "exists", "yes") ;;
+    answers("live-knowledge-graph:K1", "table memory.edges", "exists", "yes") ;;
+    answers("live-knowledge-graph:K3", "table memory.edges", "temporal validity", "valid_from to valid_to") ;;
+    answers("live-knowledge-graph:K4", "lore_query_graph", "offered as", "MCP tool") ;;
+    answers("live-knowledge-graph:K5", "lore_search_memory", "graph_augment parameter", "optional") ;;
+    answers("live-knowledge-graph:K6", "migration script", "imports from", "graphrag/graph.json") ;;
+    hides("live-knowledge-graph:O1", "graph visualization") ;;
+    answers("live-knowledge-graph:O2", "lore_query_graph", "cross-repo federation", "none") ;;
+    answers("live-knowledge-graph:O3", "lore_query_graph", "hops", "1") ;;
+    answers("live-knowledge-graph:O3", "lore_search_memory graph_augment=true", "hops", "1") ;;
+    answers("live-knowledge-graph:O4", "table memory.entities", "per-team isolation", "none") ;;
+    answers("live-knowledge-graph:O4", "table memory.edges", "per-team isolation", "none") ;;
+    answers("live-knowledge-graph:Y1", "table memory.edges", "temporal validity", "valid_from to valid_to") ;;
+    answers("live-knowledge-graph:Y2", "lore_write_episode", "primary ingestion trigger", "yes") .
+
+  eq claim("live-knowledge-graph:K2") = "a text that goes through fact extraction goes through entity extraction." .
+endm

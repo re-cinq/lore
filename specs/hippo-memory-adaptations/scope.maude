@@ -1,0 +1,17 @@
+*** In and out of scope: lists of work, whose behaviour the requirements state.
+*** @spec hippo-memory-adaptations spec.md#In+Scope,Out+of+Scope
+mod HIPPO-MEMORY-ADAPTATIONS-SCOPE is
+  including HIPPO-MEMORY-ADAPTATIONS-RETRIEVAL .
+
+  *** @skip @5f47c7d0 names the schema work; NFR-2 states what it must do
+  *** @skip @086daf48 names the work FR-2 states
+  *** @skip @05f888a0 names the work FR-3 states
+  *** @skip @00bda21b names the work FR-4 states
+  *** @skip @17c321f4 names the work FR-5 states
+  *** @skip @614bf6b7 names the work FR-6 states
+  *** @skip @c9ce9a58 names the work FR-7 states
+  *** @skip @520d457f left for later, so there is no behaviour to walk
+  *** @skip @bdde3e84 left for a separate spec, so there is no behaviour to walk
+  *** @skip @bdfef5b0 left for later, so there is no behaviour to walk
+  *** @skip @4dab44b8 left for later, so there is no screen to say anything of
+endm

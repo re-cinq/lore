@@ -1,0 +1,52 @@
+*** FR-2: the update a search makes, after it has answered.
+*** @spec hippo-memory-adaptations spec.md#FR-2
+mod HIPPO-MEMORY-ADAPTATIONS-STRENGTHENING is
+  including HIPPO-MEMORY-ADAPTATIONS-RETRIEVAL .
+
+  *** bookkeeping: what the last update was for, and when it landed
+  op batch : Items Nat -> Fact [ctor] .
+  op unlanded : -> Prop [ctor] .
+
+  vars ITEM : Item .
+  vars ITEMS : Items .
+  vars TIER NEXT : Tier .
+  vars COUNT AFTER HALF LONGER TIME WHEN : Nat .
+  vars LAST STAMP : Stamp .
+  vars META OTHER : Meta .
+  vars SOUP : Soup .
+
+  *** drop the earlier records of the rows now updated, and of the batch before
+  op forgotten : Items Soup -> Soup .
+  eq forgotten((ITEM, ITEMS), searched(ITEM, META, OTHER, TIME) SOUP) = forgotten((ITEM, ITEMS), SOUP) .
+  eq forgotten(ITEMS, batch(ITEMS':Items, TIME) SOUP) = forgotten(ITEMS, SOUP) .
+  eq forgotten(ITEMS, SOUP) = SOUP [owise] .
+
+  op applied : Items Nat Soup -> Soup .
+  eq applied(noItems, TIME, SOUP) = SOUP .
+  eq applied((ITEM, ITEMS), TIME, row(ITEM, META) SOUP) =
+    applied(ITEMS, TIME, row(ITEM, strengthen(META, TIME)) searched(ITEM, META, strengthen(META, TIME), TIME) SOUP) .
+
+  *** @stmt G1 @e463236a the returned rows are updated in one batch: count, last retrieval, half-life
+  rl [retrieval-update-lands] : { pending(ITEMS) now(TIME) SOUP } =>
+    { applied(ITEMS, TIME, batch(ITEMS, TIME) now(TIME) forgotten(ITEMS, SOUP)) } .
+
+  op updated : Items Nat Soup -> Bool .
+  eq updated(noItems, TIME, SOUP) = true .
+  ceq updated((ITEM, ITEMS), TIME,
+      searched(ITEM, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT), TIME) SOUP) =
+    updated(ITEMS, TIME, SOUP)
+    if AFTER == s COUNT /\ STAMP == atStep(TIME) /\ LONGER == min(HALF + 2, 365) .
+  eq updated(ITEMS, TIME, SOUP) = false [owise] .
+
+  eq holds("hippo-memory-adaptations:G1", batch(ITEMS, WHEN) SOUP) = updated(ITEMS, WHEN, SOUP) .
+  eq holds("hippo-memory-adaptations:G1", SOUP) = true [owise] .
+
+  *** @stmt G2 @2b6aca7f the search does not wait for the update, which lands later
+  eq { SOUP } |= unlanded = waiting(SOUP) .
+  eq promise("hippo-memory-adaptations:G2") = [] (unlanded -> <> ~ unlanded) .
+
+  eq say(batch(ITEMS, TIME)) = "" .
+  eq act('retrieval-update-lands) = "The search's update is applied." .
+  eq claim("hippo-memory-adaptations:G1") = "every returned row is counted, stamped and given two more days." .
+  eq claim("hippo-memory-adaptations:G2") = "the update a search leaves behind lands in the end." .
+endm

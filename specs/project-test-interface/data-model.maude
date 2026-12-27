@@ -1,0 +1,122 @@
+*** The data model: what an ingested report puts into the traceability graph.
+*** @spec project-test-interface spec.md#Data+Model
+mod PROJECT-TEST-INTERFACE-DATA-MODEL is
+  including PROJECT-TEST-INTERFACE-SOLUTION .
+
+  sorts Xid Suite Code Evidence Outcome .
+  op nativeId : Test -> Xid [ctor] .
+  op chunkUuid : -> Xid [ctor] .
+  ops noSuite authSuite loginSuite : -> Suite [ctor] .
+  op loginCode : -> Code [ctor] .
+  op generatedProvenance : -> Evidence [ctor] .
+  ops green steadyRed flakyRed : -> Outcome [ctor] .
+
+  op testChunk : Test Xid -> Fact [ctor] .
+  op testSuite : Suite Suite -> Fact [ctor] .
+  op inSuite : Test Suite -> Fact [ctor] .
+  op suiteSpec : Suite Statement -> Fact [ctor] .
+  op coverage : Test -> Fact [ctor] .
+  op covers : Test Code -> Fact [ctor] .
+  op validatedBy : Statement Test Evidence -> Fact [ctor] .
+
+  vars TEST : Test .
+  vars STATEMENT OTHER : Statement .
+  vars SUITE PARENT : Suite .
+  vars REASON : Reason .
+  vars EVIDENCE : Evidence .
+  vars SOUP : Soup .
+
+  eq testSuite(SUITE, PARENT) testSuite(SUITE, PARENT) = testSuite(SUITE, PARENT) .
+  eq suiteSpec(SUITE, STATEMENT) suiteSpec(SUITE, STATEMENT) = suiteSpec(SUITE, STATEMENT) .
+
+  *** how each test of the example repository comes out, and the suite chain it declares
+  op outcome : Test -> Outcome .
+  eq outcome(loginTest) = steadyRed .
+  eq outcome(lockoutTest) = flakyRed .
+  eq outcome(bannerTest) = green .
+
+  op suitesOf : Test -> Soup .
+  eq suitesOf(loginTest) =
+    testSuite(authSuite, noSuite) testSuite(loginSuite, authSuite) inSuite(loginTest, loginSuite)
+    suiteSpec(loginSuite, loginStatement) .
+  eq suitesOf(lockoutTest) = testSuite(authSuite, noSuite) inSuite(lockoutTest, authSuite) .
+  eq suitesOf(bannerTest) = none .
+
+  op linkOf : Test -> Soup .
+  eq linkOf(TEST) =
+    if anchored(TEST) then validatedBy(anchorOf(TEST), TEST, generatedProvenance) else none fi .
+
+  *** @stmt D5 @327f8fd2 violated and its reason are set when a validating test fails, confirmed past the flaky guard
+  op violationOf : Test -> Soup .
+  eq violationOf(TEST) =
+    if anchored(TEST) and outcome(TEST) == steadyRed then violated(anchorOf(TEST), testFailed) else none fi
+    [owise] .
+  ceq holds("project-test-interface:D5", violated(STATEMENT, REASON) validatedBy(STATEMENT, TEST, EVIDENCE) SOUP) =
+    false if outcome(TEST) =/= steadyRed .
+  eq holds("project-test-interface:D5", SOUP) = true [owise] .
+
+  op units : Test -> Soup .
+  eq units(TEST) =
+    testChunk(TEST, nativeId(TEST)) suitesOf(TEST) coverage(TEST) covers(TEST, loginCode) linkOf(TEST)
+    violationOf(TEST) .
+
+  rl [floor-ingests-report] : { posted SOUP } =>
+    { ingested units(loginTest) units(lockoutTest) units(bannerTest) SOUP } .
+
+  eq projected(SOUP) =
+    seeded(loginTest, SOUP) and seeded(lockoutTest, SOUP) and seeded(bannerTest, SOUP) .
+
+  op seeded : Test Soup -> Bool .
+  eq seeded(TEST, SOUP) =
+    has(testChunk(TEST, nativeId(TEST)), SOUP) and has(coverage(TEST), SOUP)
+    and (not anchored(TEST) or has(validatedBy(anchorOf(TEST), TEST, generatedProvenance), SOUP)) .
+
+  *** @stmt D1 @4e5b7066 a TestChunk per test, keyed by the runner's own id
+  eq holds("project-test-interface:D1", testChunk(TEST, chunkUuid) SOUP) = false .
+  eq holds("project-test-interface:D1", SOUP) = true [owise] .
+
+  *** @stmt D2 @da9b545a one nested TestSuite per chain element, the chunk in the innermost, a spec anchor linked
+  eq holds("project-test-interface:D2", ingested SOUP) =
+    has(testSuite(authSuite, noSuite), SOUP) and has(testSuite(loginSuite, authSuite), SOUP)
+    and has(inSuite(loginTest, loginSuite), SOUP) and has(inSuite(lockoutTest, authSuite), SOUP)
+    and has(suiteSpec(loginSuite, loginStatement), SOUP) .
+  eq holds("project-test-interface:D2", SOUP) = true [owise] .
+
+  *** @stmt D3 @29bd2d77 a Coverage per test with COVERS edges to the code it overlaps
+  eq holds("project-test-interface:D3", ingested SOUP) =
+    has(covers(loginTest, loginCode), SOUP) and has(covers(lockoutTest, loginCode), SOUP)
+    and has(covers(bannerTest, loginCode), SOUP) .
+  eq holds("project-test-interface:D3", SOUP) = true [owise] .
+
+  *** @stmt D4 @3db59a03 VALIDATED_BY runs one-to-one from the statement the test's anchor names
+  eq holds("project-test-interface:D4",
+      validatedBy(STATEMENT, TEST, EVIDENCE) validatedBy(OTHER, TEST, EVIDENCE) SOUP) = false .
+  ceq holds("project-test-interface:D4", validatedBy(STATEMENT, TEST, EVIDENCE) SOUP) = false
+    if not anchored(TEST) or anchorOf(TEST) =/= STATEMENT .
+  eq holds("project-test-interface:D4", SOUP) = true [owise] .
+
+  op tested : Test -> String .
+  eq tested(loginTest) = "the login test" .
+  eq tested(lockoutTest) = "the lockout test" .
+  eq tested(bannerTest) = "the banner test" .
+
+  op suiteName : Suite -> String .
+  eq suiteName(noSuite) = "the top" .
+  eq suiteName(authSuite) = "the auth suite" .
+  eq suiteName(loginSuite) = "the login suite" .
+
+  eq say(testChunk(TEST, nativeId(TEST))) = "A chunk is seeded for " + tested(TEST) + "." .
+  eq say(testChunk(TEST, chunkUuid)) = "A chunk without a native id is seeded for " + tested(TEST) + "." .
+  eq say(testSuite(SUITE, PARENT)) = "The graph holds " + suiteName(SUITE) + " under " + suiteName(PARENT) + "." .
+  eq say(inSuite(TEST, SUITE)) = "The chunk of " + tested(TEST) + " is in " + suiteName(SUITE) + "." .
+  eq say(suiteSpec(SUITE, STATEMENT)) = "The " + "suite is declared against " + titled(STATEMENT) + "." .
+  eq say(coverage(TEST)) = "Coverage is recorded for " + tested(TEST) + "." .
+  eq say(covers(TEST, loginCode)) = "The coverage of " + tested(TEST) + " reaches the login code." .
+  eq say(validatedBy(STATEMENT, TEST, EVIDENCE)) = titled(STATEMENT) + " is validated by " + tested(TEST) + "." .
+  eq act('floor-ingests-report) = "The Floor ingests the report." .
+  eq claim("project-test-interface:D1") = "a test chunk is keyed by the runner's own id." .
+  eq claim("project-test-interface:D2") = "the suite chain is nested and the chunk sits in the innermost." .
+  eq claim("project-test-interface:D3") = "each test's coverage reaches the code it overlaps." .
+  eq claim("project-test-interface:D4") = "a test validates only the one statement its anchor names." .
+  eq claim("project-test-interface:D5") = "only a confirmed failure marks a statement violated." .
+endm

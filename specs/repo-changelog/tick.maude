@@ -1,0 +1,74 @@
+*** The Monday tick that starts the weekly runs.
+*** @spec repo-changelog spec.md#FR5
+mod REPO-CHANGELOG-TICK is
+  including REPO-CHANGELOG-LINE .
+
+  sort Scope .
+  op allRepos : -> Scope [ctor] .
+  op onlyRepo : Repo -> Scope [ctor] .
+
+  op onboarded : Repo -> Fact [ctor] .
+  ops mondaySix swept : -> Fact [ctor] .
+  op sweepAsked : Scope Nat -> Fact [ctor] .
+  op sweepOf : Scope Nat -> Fact [ctor] .
+  ops floorRefuses started logged : Repo Week -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars WEEK : Week .
+  vars INTRO : Intro .
+  vars SCOPE : Scope .
+  vars COUNT : Nat .
+  vars SOUP REST WORLD : Soup .
+
+  op capped : Nat -> Nat .
+  eq capped(COUNT) = if COUNT > 12 then 12 else COUNT fi .
+  op requested : Week Nat -> Bool .
+  eq requested(week43, COUNT) = COUNT >= 1 .
+  eq requested(week42, COUNT) = COUNT >= 2 .
+  eq requested(week44, COUNT) = false .
+  op inScope : Repo Scope -> Bool .
+  eq inScope(REPO, allRepos) = true .
+  eq inScope(REPO, onlyRepo(REPO)) = true .
+  eq inScope(REPO, SCOPE) = false [owise] .
+
+  op startOne : Repo Week Nat Soup -> Soup .
+  eq startOne(REPO, WEEK, COUNT, WORLD) =
+    if requested(WEEK, COUNT) and not written(REPO, WEEK, WORLD)
+    then (if has(floorRefuses(REPO, WEEK), WORLD) then logged(REPO, WEEK) else started(REPO, WEEK) fi)
+    else none fi .
+  op startsOf : Scope Nat Soup Soup -> Soup .
+  eq startsOf(SCOPE, COUNT, onboarded(REPO) REST, WORLD) =
+    (if inScope(REPO, SCOPE) then startOne(REPO, week43, COUNT, WORLD) startOne(REPO, week42, COUNT, WORLD)
+     else none fi) startsOf(SCOPE, COUNT, REST, WORLD) .
+  eq startsOf(SCOPE, COUNT, REST, WORLD) = none [owise] .
+
+  *** @stmt T1 @fb59eae7 Mondays at 06:00, one run per onboarded repository per requested finished week with no row
+  rl [tick-fired] : { mondaySix SOUP } => { sweepAsked(allRepos, 1) SOUP } .
+  rl [repos-swept] : { sweepAsked(SCOPE, COUNT) SOUP } =>
+    { swept sweepOf(SCOPE, capped(COUNT)) startsOf(SCOPE, capped(COUNT), SOUP, SOUP) SOUP } .
+  eq holds("repo-changelog:T1", started(REPO, WEEK) row(REPO, WEEK, INTRO) SOUP) = false .
+  eq holds("repo-changelog:T1", swept sweepOf(SCOPE, COUNT) onboarded(REPO) SOUP) =
+    not inScope(REPO, SCOPE) or not requested(week43, COUNT) or written(REPO, week43, SOUP)
+    or has(started(REPO, week43), SOUP) or has(logged(REPO, week43), SOUP) .
+  eq holds("repo-changelog:T1", SOUP) = true [owise] .
+
+  *** @stmt T2 @cc7bd5d0 over HTTP, repo narrows and weeks backfills up to 12; a refused week is logged, others start
+  eq holds("repo-changelog:T2", sweepOf(SCOPE, COUNT) started(REPO, WEEK) SOUP) =
+    inScope(REPO, SCOPE) and COUNT <= 12 .
+  eq holds("repo-changelog:T2", swept floorRefuses(REPO, WEEK) started(REPO, WEEK) SOUP) = false .
+  eq holds("repo-changelog:T2", SOUP) = true [owise] .
+  eq scenario("repo-changelog:T2") = capped(20) == 12 .
+
+  eq say(onboarded(REPO)) = repoName(REPO) + " is onboarded." .
+  eq say(mondaySix) = "It is Monday 06:00 UTC." .
+  eq say(swept) = "The sweep is done." .
+  eq say(sweepAsked(SCOPE, COUNT)) = "A sweep of " + string(COUNT, 10) + " weeks is asked." .
+  eq say(sweepOf(SCOPE, COUNT)) = "" .
+  eq say(floorRefuses(REPO, WEEK)) = "The floor refuses " + repoName(REPO) + " " + weekName(WEEK) + "." .
+  eq say(started(REPO, WEEK)) = "A run starts for " + repoName(REPO) + " " + weekName(WEEK) + "." .
+  eq say(logged(REPO, WEEK)) = "A refusal is logged." .
+  eq act('tick-fired) = "The Monday tick fires." .
+  eq act('repos-swept) = "The sweep starts the runs." .
+  eq claim("repo-changelog:T1") = "a run starts for each requested week without a row, and no other." .
+  eq claim("repo-changelog:T2") = "the sweep keeps to its repository and 12 weeks." .
+endm

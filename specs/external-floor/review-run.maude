@@ -1,0 +1,105 @@
+*** One review run walked from prepare to its end: the story review, its fallback and the posting.
+*** @spec external-floor spec.md#The+pipelines
+mod EXTERNAL-FLOOR-REVIEW-RUN is
+  including EXTERNAL-FLOOR-REACHING .
+  including PROMISE .
+
+  sorts Node Outcome .
+  ops prepare tellStory checkImplementation checkIssue publishChecks checkDocs finalize : -> Node [ctor] .
+  ops postStory reviewWhole postWhole : -> Node [ctor] .
+  ops success iterationMax superseded : -> Outcome [ctor] .
+  op atNode : Node -> Fact [ctor] .
+  op settledAs : Outcome -> Fact [ctor] .
+  op deliveryFailed : Node -> Fact [ctor] .
+  *** replyRun marks a run of code-review-reply; the rest is what a review run has learnt
+  ops linksOnly docsOnly statementsChanged noEvidence wholeReason stepFailed docsRan : -> Fact [ctor] .
+  ops reviewPosted loreHeard replyRun : -> Fact [ctor] .
+
+  vars NODE : Node .
+  vars OUTCOME : Outcome .
+  vars SOUP : Soup .
+
+  *** @stmt FR2.2c @2b2cf942 a commit no longer the head reports superseded and the run ends there
+  rl [prepare-reports-superseded] : { atNode(prepare) SOUP } => { settledAs(superseded) SOUP } .
+  crl [post-finds-superseded] : { atNode(NODE) SOUP } => { settledAs(superseded) SOUP } if isPost(NODE) .
+  eq holds("external-floor:FR2.2c", settledAs(superseded) reviewPosted SOUP) = false .
+  eq holds("external-floor:FR2.2c", SOUP) = true [owise] .
+  eq saysPackets = says("external-floor:FR2.2c", "the collector", "packets", "four") ;;
+    says("external-floor:FR2.2c", "the gaps of a re-check", "added to", "every packet but the tests") .
+
+  *** @stmt FR2.2a @3936b1b2 every pull request is reviewed; one the collector cannot split reports whole_diff
+  rl [prepare-reports-whole-diff] : { atNode(prepare) SOUP } => { atNode(reviewWhole) noEvidence wholeReason SOUP } .
+  eq holds("external-floor:FR2.2a", settledAs(success) SOUP) = has(reviewPosted, SOUP) or has(replyRun, SOUP) .
+  eq holds("external-floor:FR2.2a", SOUP) = true [owise] .
+
+  *** @stmt FR2.2 @93471eb0 the story, then the checks, then finalize; a failed step gives the whole-diff review
+  rl [prepare-collects-code] : { atNode(prepare) SOUP } => { atNode(tellStory) SOUP } .
+  rl [story-is-told] : { atNode(tellStory) SOUP } => { atNode(checkImplementation) SOUP } .
+  rl [implementation-is-checked] : { atNode(checkImplementation) SOUP } => { atNode(checkIssue) SOUP } .
+  rl [issue-is-checked] : { atNode(checkIssue) SOUP } => { atNode(publishChecks) SOUP } .
+  rl [review-is-finalized] : { atNode(finalize) SOUP } => { atNode(postStory) SOUP } .
+  crl [story-step-fails] : { atNode(NODE) SOUP } => { atNode(reviewWhole) stepFailed SOUP } if isStoryStep(NODE) .
+  ceq holds("external-floor:FR2.2", stepFailed atNode(NODE) SOUP) = false if isStoryStep(NODE) .
+  eq holds("external-floor:FR2.2", SOUP) = true [owise] .
+
+  *** @stmt FR2.2b @f3c44cd3 whole_diff, failed and unposted runs go to review-whole; only superseded ends unreviewed
+  rl [preparation-fails] : { atNode(prepare) SOUP } => { atNode(reviewWhole) stepFailed SOUP } .
+  rl [whole-diff-is-reviewed] : { atNode(reviewWhole) SOUP } => { atNode(postWhole) SOUP } .
+  rl [story-verdict-cannot-be-posted] : { atNode(postStory) deliveryFailed(postStory) SOUP } =>
+    { atNode(reviewWhole) SOUP } .
+  ceq holds("external-floor:FR2.2b", settledAs(OUTCOME) SOUP) = false
+    if OUTCOME =/= superseded /\ not has(reviewPosted, SOUP) /\ not has(replyRun, SOUP) .
+  ceq holds("external-floor:FR2.2b", noEvidence atNode(NODE) SOUP) = false if isStoryStep(NODE) .
+  eq holds("external-floor:FR2.2b", SOUP) = true [owise] .
+
+  *** @stmt FR2.2k @9e47a7bc a run sent to the whole-diff reviewer says why; a superseded run carries no reason
+  eq holds("external-floor:FR2.2k", atNode(reviewWhole) SOUP) = has(wholeReason, SOUP) .
+  eq holds("external-floor:FR2.2k", settledAs(superseded) wholeReason SOUP) = false .
+  eq holds("external-floor:FR2.2k", SOUP) = true [owise] .
+
+  *** @stmt FR2.2q @44b4dfc1 a pull request changing only coverage links is approved without an agent
+  rl [prepare-reports-links-only] : { atNode(prepare) SOUP } => { atNode(finalize) linksOnly SOUP } .
+  ceq holds("external-floor:FR2.2q", linksOnly atNode(NODE) SOUP) = false if isAgent(NODE) .
+  eq holds("external-floor:FR2.2q", SOUP) = true [owise] .
+
+  *** @stmt FR2.2s @519bf5c9 documents alone go to check-docs; with code, only when a statement was written or removed
+  rl [prepare-reports-docs-only] : { atNode(prepare) SOUP } => { atNode(checkDocs) docsOnly SOUP } .
+  rl [prepare-collects-code-and-statements] : { atNode(prepare) SOUP } =>
+    { atNode(tellStory) statementsChanged SOUP } .
+  crl [checks-go-to-documents] : { atNode(publishChecks) SOUP } => { atNode(checkDocs) SOUP }
+    if has(statementsChanged, SOUP) .
+  crl [checks-go-to-finalize] : { atNode(publishChecks) SOUP } => { atNode(finalize) SOUP }
+    if not has(statementsChanged, SOUP) .
+  rl [documents-are-checked] : { atNode(checkDocs) SOUP } => { atNode(finalize) docsRan SOUP } .
+  ceq holds("external-floor:FR2.2s", docsOnly atNode(NODE) SOUP) = false if isStoryAgent(NODE) .
+  eq holds("external-floor:FR2.2s", statementsChanged atNode(finalize) SOUP) = has(docsRan, SOUP) .
+  eq holds("external-floor:FR2.2s", SOUP) = true [owise] .
+
+  *** @stmt FR2.12 @9180a2ee a failed post is retried, a second failure is iteration_max and never success
+  crl [post-succeeds] : { atNode(NODE) SOUP } => { settledAs(success) reviewPosted SOUP } if isPost(NODE) .
+  crl [post-fails] : { atNode(NODE) SOUP } => { atNode(NODE) deliveryFailed(NODE) SOUP }
+    if isPost(NODE) /\ not has(deliveryFailed(NODE), SOUP) .
+  rl [post-fails-again] : { atNode(postWhole) deliveryFailed(postWhole) SOUP } => { settledAs(iterationMax) SOUP } .
+  eq holds("external-floor:FR2.12", settledAs(success) SOUP) = has(reviewPosted, SOUP) .
+  eq holds("external-floor:FR2.12", SOUP) = true [owise] .
+
+  *** @stmt FR2.6 @0ecbf464 lore-run-settled starts on internal.run.settled, so Lore hears that a run ended
+  crl [lore-hears-run-ended] : { settledAs(OUTCOME) SOUP } => { settledAs(OUTCOME) loreHeard SOUP }
+    if not has(loreHeard, SOUP) .
+  eq promise("external-floor:FR2.6") = [] (runEnded -> <> there(loreHeard)) .
+  op runEnded : -> Prop [ctor] .
+  eq { settledAs(OUTCOME) SOUP } |= runEnded = true .
+
+  ops isPost isStoryStep isStoryAgent isAgent : Node -> Bool .
+  eq isPost(NODE) = NODE == postStory or NODE == postWhole .
+  eq isStoryStep(NODE) = isStoryAgent(NODE) or NODE == checkDocs or NODE == publishChecks or NODE == finalize .
+  eq isStoryAgent(NODE) = NODE == tellStory or NODE == checkImplementation or NODE == checkIssue .
+  eq isAgent(NODE) = isStoryAgent(NODE) or NODE == checkDocs or NODE == reviewWhole .
+
+  op saysPackets : -> Sayings .
+  op reviewRunSaid : Soup -> Sayings .
+  eq reviewRunSaid(theFiles SOUP) = saysPackets ;;
+    says("external-floor:FR2.2", "finalize", "model", "none") ;;
+    says("external-floor:FR2.2s", "a re-check's open gaps", "handed to", "the documents check too") .
+  eq reviewRunSaid(SOUP) = nothingSaid [owise] .
+endm

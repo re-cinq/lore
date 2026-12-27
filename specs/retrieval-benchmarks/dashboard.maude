@@ -1,0 +1,171 @@
+*** The analytics dashboard: retrieval performance, the usage sections, job runs and the shared header.
+*** @spec retrieval-benchmarks spec.md#FR-2
+mod RETRIEVAL-BENCHMARKS-DASHBOARD is
+  including RETRIEVAL-BENCHMARKS-TRACKING .
+  protecting SCREEN .
+
+  sorts Table Job Log Status .
+  ops byType byRepo daily : -> Table [ctor] .
+  ops jobOne jobTwo : -> Job [ctor] .
+  ops withLog noLog : -> Log [ctor] .
+  op running : -> Status [ctor] .
+  ops completed failed : Log -> Status [ctor] .
+
+  op section : Table -> Fact [ctor] .
+  op rows : Table -> Fact [ctor] .
+  ops noSummary summary activity llmCalls : -> Fact [ctor] .
+  op job : Job -> Fact [ctor] .
+  op run : Job Status -> Fact [ctor] .
+
+  vars TOOL : Tool .
+  vars BAND : Band .
+  vars TABLE : Table .
+  vars JOB : Job .
+  vars LOG : Log .
+  vars STATUS : Status .
+  vars SOUP : Soup .
+
+  *** the world moving under the page: usage arrives, jobs run
+  crl [usage-rows-arrive] : { section(TABLE) SOUP } => { section(TABLE) rows(TABLE) SOUP }
+    if not has(rows(TABLE), SOUP) .
+  rl [summary-arrives] : { noSummary SOUP } => { summary SOUP } .
+  crl [llm-call-made] : { activity SOUP } => { activity llmCalls SOUP } if not has(llmCalls, SOUP) .
+  crl [job-starts] : { job(JOB) SOUP } => { run(JOB, running) SOUP } if JOB == jobOne or JOB == jobTwo .
+  rl [job-completes-with-log] : { run(JOB, running) SOUP } => { run(JOB, completed(withLog)) SOUP } .
+  rl [job-completes-without-log] : { run(JOB, running) SOUP } => { run(JOB, completed(noLog)) SOUP } .
+  rl [job-fails] : { run(JOB, running) SOUP } => { run(JOB, failed(withLog)) SOUP } .
+
+  op anyLatency : Soup -> Bool .
+  eq anyLatency(latency(TOOL, BAND) SOUP) = true .
+  eq anyLatency(SOUP) = false [owise] .
+
+  op anyRun : Soup -> Bool .
+  eq anyRun(run(JOB, STATUS) SOUP) = true .
+  eq anyRun(SOUP) = false [owise] .
+
+  *** @stmt D1 @6328ce45 a Retrieval Performance section; an empty state instead of the table without latency
+  op performanceSaid : Soup -> Sayings .
+  eq performanceSaid(SOUP) =
+    shows("retrieval-benchmarks:D1", "retrieval performance", "within", "analytics page") ;;
+    shows("retrieval-benchmarks:D1", "retrieval performance", "heading", "Retrieval Performance") ;;
+    (if anyLatency(SOUP)
+     then shows("retrieval-benchmarks:D1", "latency table", "within", "retrieval performance") ;;
+       hides("retrieval-benchmarks:D1", "latency empty state")
+     else shows("retrieval-benchmarks:D1", "latency empty state", "label", "No latency data yet") ;;
+       hides("retrieval-benchmarks:D1", "latency table") fi) .
+
+  *** @stmt D2 @d219cc77 p50, p95 and p99 per tool for the last 7 days
+  *** @stmt D4 @380bead8 a tool over the 200ms p95 threshold has a >200ms badge, any other an OK badge
+  op toolRows : Soup -> Sayings .
+  eq toolRows(latency(TOOL, BAND) SOUP) =
+    shows("retrieval-benchmarks:D2", "row of " + toolName(TOOL), "within", "latency table") ;;
+    shows("retrieval-benchmarks:D2", "row of " + toolName(TOOL), "columns", "p50, p95, p99") ;;
+    shows("retrieval-benchmarks:D2", "row of " + toolName(TOOL), "window", "last 7 days") ;;
+    shows("retrieval-benchmarks:D4", "badge of " + toolName(TOOL), "label",
+      if BAND == upTo200 then "OK" else ">200ms" fi) ;;
+    toolRows(SOUP) .
+  eq toolRows(SOUP) = nothingSaid [owise] .
+
+  *** @stmt D3 @b506562b a latency trend chart of the daily p95
+  op trendSaid : -> Sayings .
+  eq trendSaid = shows("retrieval-benchmarks:D3", "latency trend chart", "series", "daily p95") .
+
+  *** @stmt D5 @f2da9712 four stat cards and three usage tables, each with its own empty state
+  op cardSaid : String -> Sayings .
+  eq cardSaid(VALUE:String) =
+    shows("retrieval-benchmarks:D5", "stat card one", "total", VALUE:String) ;;
+    shows("retrieval-benchmarks:D5", "stat card two", "total", VALUE:String) ;;
+    shows("retrieval-benchmarks:D5", "stat card three", "total", VALUE:String) ;;
+    shows("retrieval-benchmarks:D5", "stat card four", "total", VALUE:String) .
+  op tableName : Table -> String .
+  eq tableName(byType) = "usage by task type" .
+  eq tableName(byRepo) = "tasks by repo" .
+  eq tableName(daily) = "daily usage" .
+  op tableSaid : Table Soup -> Sayings .
+  eq tableSaid(TABLE, rows(TABLE) SOUP) =
+    shows("retrieval-benchmarks:D5", tableName(TABLE) + " table", "format", "locale-formatted") ;;
+    hides("retrieval-benchmarks:D5", tableName(TABLE) + " empty state") .
+  eq tableSaid(TABLE, SOUP) =
+    shows("retrieval-benchmarks:D5", tableName(TABLE) + " empty state", "kind", "empty state") ;;
+    hides("retrieval-benchmarks:D5", tableName(TABLE) + " table") [owise] .
+
+  *** @stmt D6 @5dc69c16 recent job runs: name, duration, status, result or error, dashes, logs link, empty state
+  op jobName : Job -> String .
+  eq jobName(jobOne) = "the first job" .
+  eq jobName(jobTwo) = "the second job" .
+  op runCells : Job String String -> Sayings .
+  eq runCells(JOB, VALUE:String, RESULT:String) =
+    shows("retrieval-benchmarks:D6", "duration of " + jobName(JOB), "text", VALUE:String) ;;
+    shows("retrieval-benchmarks:D6", "result of " + jobName(JOB), "text", RESULT:String) ;;
+    shows("retrieval-benchmarks:D6", "status of " + jobName(JOB), "kind", "badge") ;;
+    shows("retrieval-benchmarks:D6", "name of " + jobName(JOB), "text", jobName(JOB)) .
+  op runSaid : Job Status -> Sayings .
+  eq runSaid(JOB, running) = runCells(JOB, "em-dash", "em-dash") ;;
+    hides("retrieval-benchmarks:D6", "logs link of " + jobName(JOB)) .
+  eq runSaid(JOB, completed(withLog)) = runCells(JOB, "seconds or minutes", "result summary") ;;
+    shows("retrieval-benchmarks:D6", "logs link of " + jobName(JOB), "kind", "link to the log") .
+  eq runSaid(JOB, completed(noLog)) = runCells(JOB, "seconds or minutes", "result summary") ;;
+    hides("retrieval-benchmarks:D6", "logs link of " + jobName(JOB)) .
+  eq runSaid(JOB, failed(LOG)) = runCells(JOB, "seconds or minutes", "error") ;;
+    hides("retrieval-benchmarks:D6", "logs link of " + jobName(JOB)) .
+  op runsSaid : Soup -> Sayings .
+  eq runsSaid(run(JOB, STATUS) SOUP) = runSaid(JOB, STATUS) ;; runsSaid(SOUP) .
+  eq runsSaid(SOUP) = nothingSaid [owise] .
+  op jobTable : Soup -> Sayings .
+  eq jobTable(SOUP) =
+    if anyRun(SOUP)
+    then shows("retrieval-benchmarks:D6", "job runs table", "heading", "Recent Job Runs") ;;
+      hides("retrieval-benchmarks:D6", "job runs empty state")
+    else shows("retrieval-benchmarks:D6", "job runs empty state", "kind", "empty state") ;;
+      hides("retrieval-benchmarks:D6", "job runs table") fi .
+
+  *** @stmt D7 @608b5acb /analytics and /spend share the Usage and spend header; only the current tab is marked
+  eq defined("/analytics") = true .
+  eq defined("/spend") = true .
+  op headerSaid : String String String -> Sayings .
+  eq headerSaid(PAGE:String, VALUE:String, RESULT:String) =
+    shows("retrieval-benchmarks:D7", "caption of " + PAGE:String, "text", "{insights}") ;;
+    shows("retrieval-benchmarks:D7", "title of " + PAGE:String, "text", "Usage & spend") ;;
+    shows("retrieval-benchmarks:D7", "Activity tab of " + PAGE:String, "link", "/analytics") ;;
+    shows("retrieval-benchmarks:D7", "Spend tab of " + PAGE:String, "link", "/spend") ;;
+    shows("retrieval-benchmarks:D7", "Activity tab of " + PAGE:String, "current", VALUE:String) ;;
+    shows("retrieval-benchmarks:D7", "Spend tab of " + PAGE:String, "current", RESULT:String) .
+
+  *** @stmt D8 @365aa6ac LLM calls per day, oldest first, under the total; a no-calls message instead of an empty chart
+  op callsSaid : Soup -> Sayings .
+  eq callsSaid(llmCalls SOUP) =
+    shows("retrieval-benchmarks:D8", "LLM calls chart", "order", "oldest first") ;;
+    shows("retrieval-benchmarks:D8", "LLM calls total", "text", "total calls of the window") ;;
+    hides("retrieval-benchmarks:D8", "no calls message") .
+  eq callsSaid(SOUP) =
+    shows("retrieval-benchmarks:D8", "no calls message", "kind", "empty state") ;;
+    hides("retrieval-benchmarks:D8", "LLM calls chart") [owise] .
+
+  op dashboardSaid : Soup -> Sayings .
+  eq dashboardSaid(SOUP) =
+    performanceSaid(SOUP) ;; toolRows(SOUP) ;; trendSaid ;;
+    cardSaid(if has(summary, SOUP) then "locale-formatted total" else "0" fi) ;;
+    tableSaid(byType, SOUP) ;; tableSaid(byRepo, SOUP) ;; tableSaid(daily, SOUP) ;;
+    jobTable(SOUP) ;; runsSaid(SOUP) ;;
+    headerSaid("/analytics", "current page", "not current") ;;
+    headerSaid("/spend", "not current", "current page") ;;
+    callsSaid(SOUP) .
+
+  eq say(section(TABLE)) = "" .
+  eq say(job(JOB)) = "" .
+  eq say(activity) = "" .
+  eq say(noSummary) = "" .
+  eq say(summary) = "There is a task summary." .
+  eq say(rows(TABLE)) = "The " + tableName(TABLE) + " table has rows." .
+  eq say(llmCalls) = "LLM calls were made in the window." .
+  eq say(run(JOB, running)) = "A run of " + jobName(JOB) + " is running." .
+  eq say(run(JOB, completed(LOG))) = "The run of " + jobName(JOB) + " has completed." .
+  eq say(run(JOB, failed(LOG))) = "The run of " + jobName(JOB) + " has failed." .
+  eq act('usage-rows-arrive) = "Usage is recorded." .
+  eq act('summary-arrives) = "The task summary is computed." .
+  eq act('llm-call-made) = "An LLM is called." .
+  eq act('job-starts) = "A job starts." .
+  eq act('job-completes-with-log) = "A job completes and leaves a log." .
+  eq act('job-completes-without-log) = "A job completes without a log." .
+  eq act('job-fails) = "A job fails." .
+endm

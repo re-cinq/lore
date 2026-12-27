@@ -1,0 +1,53 @@
+*** Edge cases: too few items, repositories the viewer cannot read, and tiles without per-item records.
+*** @spec pdlc-scorecard spec.md#Edge+Cases
+mod PDLC-SCORECARD-EDGE-CASES is
+  including PDLC-SCORECARD-DRILL-DOWN .
+
+  vars FIGURE : Figure .
+  vars TILE : Unmeasured .
+  vars REPO : Repo .
+  vars RUN : Run .
+  vars COUNT : Nat .
+  vars SOUP REST : Soup .
+
+  *** the threshold: these sections give it no number, the requirements part sets it
+  op minimumItems : -> Nat .
+
+  op itemCount : Figure Soup -> Nat .
+  eq itemCount(FIGURE, computedFrom(FIGURE, RUN) REST) = s itemCount(FIGURE, REST) .
+  eq itemCount(FIGURE, SOUP) = 0 [owise] .
+
+  *** @stmt E1 @e4e9aabc under the threshold a live figure says not enough runs with its count, and no value
+  op fewSaid : Figure Nat -> Sayings .
+  ceq fewSaid(FIGURE, COUNT) =
+    shows("pdlc-scorecard:E1", "not enough runs on " + called(FIGURE), "within", called(FIGURE)) ;;
+    shows("pdlc-scorecard:E1", "item count of " + called(FIGURE), "text", string(COUNT, 10)) ;;
+    hides("pdlc-scorecard:E1", "value of " + called(FIGURE))
+    if COUNT < minimumItems .
+  eq fewSaid(FIGURE, COUNT) = nothingSaid [owise] .
+
+  *** @stmt E2 @87793179 unreadable repositories are left out of computed figures and of drill-down lists
+  op listsOutOfScope : Soup -> Bool .
+  ceq listsOutOfScope(listed(RUN) item(RUN, REPO) SOUP) = true if not has(readable(REPO), SOUP) .
+  eq listsOutOfScope(SOUP) = false [owise] .
+  eq holds("pdlc-scorecard:E2", SOUP) = not (outOfScope(SOUP) or listsOutOfScope(SOUP)) .
+
+  *** @stmt E3 @445492ae tiles without per-item records say not measured with the reason, never failing or guessing
+  op unrecordedSaid : Unmeasured -> Sayings .
+  eq unrecordedSaid(TILE) =
+    shows("pdlc-scorecard:E3", called(TILE), "status", "not measured") ;;
+    shows("pdlc-scorecard:E3", "reason of " + called(TILE), "within", called(TILE)) ;;
+    hides("pdlc-scorecard:E3", "value of " + called(TILE)) .
+
+  op edgeCasesSaid : Soup -> Sayings .
+  eq edgeCasesSaid(page(scorecardPage) SOUP) =
+    fewSaid(qualityGate, itemCount(qualityGate, SOUP)) ;;
+    fewSaid(leadTimeFigure, itemCount(leadTimeFigure, SOUP)) ;;
+    fewSaid(costPerChange, itemCount(costPerChange, SOUP)) ;;
+    unrecordedSaid(planGate) ;; unrecordedSaid(specGate) ;; unrecordedSaid(securityGate) ;;
+    unrecordedSaid(straightThrough) ;; unrecordedSaid(interventions) ;; unrecordedSaid(contextEval) ;;
+    unrecordedSaid(ideaToQueued) ;; unrecordedSaid(mergeToDeploy) .
+  eq edgeCasesSaid(SOUP) = nothingSaid [owise] .
+
+  eq claim("pdlc-scorecard:E2") = "nothing from an unreadable repository is counted or listed." .
+endm

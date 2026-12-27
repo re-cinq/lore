@@ -1,0 +1,35 @@
+*** What a search of facts returns: current facts by default, all of them on request.
+*** @spec temporal-fact-invalidation spec.md#FR-3
+mod TEMPORAL-FACT-INVALIDATION-SEARCH is
+  including TEMPORAL-FACT-INVALIDATION-COLUMNS .
+  protecting SERVICE .
+
+  vars TEXT : Text .
+  vars FROM : Nat .
+  vars STAMP : Stamp .
+  vars REF : Ref .
+  vars SOUP : Soup .
+  vars INCLUDE : Bool .
+
+  *** the rows a query returns, given include_invalidated
+  op searched : Bool Soup -> Soup .
+  eq searched(INCLUDE, row(TEXT, FROM, STAMP, REF) SOUP) =
+    (if INCLUDE or isCurrent(STAMP) then row(TEXT, FROM, STAMP, REF) else none fi) searched(INCLUDE, SOUP) .
+  eq searched(INCLUDE, SOUP) = none [owise] .
+
+  *** @stmt S1 @faad0dc7 lore_search_memory and all fact queries return only current facts by default
+  op search : Soup -> Soup .
+  eq search(SOUP) = searched(false, SOUP) [owise] .
+  eq holds("temporal-fact-invalidation:S1", SOUP) = invalidatedRows(search(SOUP)) == none .
+
+  *** @stmt S2 @1b77e773 include_invalidated, false by default, includes historical facts
+  *** @stmt S3 @e6387196 fact results carry valid_from
+  op searchSaid : Soup -> Sayings .
+  eq searchSaid(SOUP) =
+    answers("temporal-fact-invalidation:S2", "lore_search_memory", "include_invalidated default", "false") ;;
+    answers("temporal-fact-invalidation:S3", "lore_search_memory", "fact result field", "valid_from") [owise] .
+  eq scenario("temporal-fact-invalidation:S2") =
+    searched(true, row(github, 1, atStep(2), byFact(gitlab))) == row(github, 1, atStep(2), byFact(gitlab)) .
+
+  eq claim("temporal-fact-invalidation:S1") = "a default query returns no invalidated fact." .
+endm

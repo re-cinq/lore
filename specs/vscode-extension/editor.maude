@@ -1,0 +1,133 @@
+*** Command links, hovers, and the small helpers that place entries in an editor.
+*** @spec vscode-extension spec.md#Functional+Requirements
+mod VSCODE-EXTENSION-EDITOR is
+  including VSCODE-EXTENSION-OVERLAY .
+  sorts Link Links Raw .
+  subsort Link < Links .
+  op link : String Nat -> Link [ctor] .
+  op noLink : -> Links [ctor] .
+  op _+_ : Links Links -> Links [ctor assoc comm id: noLink] .
+  op unset : -> Raw [ctor] .
+  op raw : String -> Raw [ctor] .
+  op hover : Entry Link Links String -> Fact [ctor] .
+  op decoration : Range Nat Entry -> Fact [ctor] .
+  op bucket : Layer Entry -> Fact [ctor] .
+  *** bookkeeping: an entry of a page the developer has open, to hover and decorate
+  op onPage : Entry -> Fact [ctor] .
+  op config : Raw -> Fact [ctor] .
+  op field : Raw String -> Fact [ctor] .
+
+  vars FILE : File .
+  vars STMT : Stmt .
+  vars LINE LAST FROM UNTIL : Nat .
+  vars RELATED : Targets .
+  vars RANGE : Range .
+  vars ABOUT : About .
+  vars LAYER OTHERLAYER : Layer .
+  vars KIND : Qid .
+  vars ENTRY : Entry .
+  vars SPECLINK : Link .
+  vars LINKS : Links .
+  vars TEXT LABEL : String .
+  vars SETTING : Raw .
+  vars SOUP : Soup .
+
+  *** @stmt E6 @a53b3509 a command link encodes spaces and brackets in the path
+  op path : File -> String .
+  eq path(specFile) = "spec.md" .
+  eq path(codeFile) = "my file.ts" .
+  eq path(testFile) = "[id].test.ts" .
+  op encoded : String -> String .
+  eq encoded("") = "" .
+  eq encoded(TEXT) = (if substr(TEXT, 0, 1) == " " then "%20" else if substr(TEXT, 0, 1) == "[" then "%5B"
+    else if substr(TEXT, 0, 1) == "]" then "%5D" else substr(TEXT, 0, 1) fi fi fi)
+    + encoded(substr(TEXT, 1, length(TEXT))) [owise] .
+  op commandUri : Link -> String .
+  eq commandUri(link(TEXT, LINE)) = "command:lore.openLocal?[\"" + TEXT + ":" + string(LINE, 10) + "\"]" .
+  op wellFormed : Links -> Bool .
+  eq wellFormed(noLink) = true .
+  eq wellFormed(link(TEXT, LINE) + LINKS) = find(TEXT, " ", 0) == notFound and find(TEXT, "[", 0) == notFound
+    and find(TEXT, "]", 0) == notFound and wellFormed(LINKS) .
+  ceq holds("vscode-extension:E6", hover(ENTRY, SPECLINK, LINKS, LABEL) SOUP) = false
+    if not wellFormed(SPECLINK + LINKS) .
+  eq holds("vscode-extension:E6", SOUP) = true [owise] .
+  eq scenario("vscode-extension:E6") = commandUri(link(encoded(path(testFile)), 3))
+    == "command:lore.openLocal?[\"%5Bid%5D.test.ts:3\"]" .
+
+  *** @stmt E7 @fdf435cc a hover links the spec at the statement line or line 1, and each related artifact
+  op atLeastOne : Nat -> Nat .
+  eq atLeastOne(LINE) = max(LINE, 1) .
+  op linksTo : Targets -> Links .
+  eq linksTo(noTarget) = noLink .
+  eq linksTo(codeAt(FILE, LINE) & RELATED) = link(encoded(path(FILE)), LINE) + linksTo(RELATED) .
+  eq linksTo(testAt(FILE, LINE) & RELATED) = link(encoded(path(FILE)), LINE) + linksTo(RELATED) .
+  op hoverOf : Entry -> Fact .
+  eq hoverOf(entry(LAYER, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED)) =
+    hover(entry(LAYER, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED),
+      link(encoded(path(specFile)), atLeastOne(LINE)), linksTo(RELATED),
+      if LAYER == covered then string(KIND) else "" fi) .
+  crl [entry-hovered] : { onPage(ENTRY) SOUP } => { hoverOf(ENTRY) onPage(ENTRY) SOUP }
+    if not has(hoverOf(ENTRY), SOUP) /\ not hovering(SOUP) .
+  rl [hover-closed] : { hover(ENTRY, SPECLINK, LINKS, LABEL) SOUP } => { SOUP } .
+  op hovering : Soup -> Bool .
+  eq hovering(hover(ENTRY, SPECLINK, LINKS, LABEL) SOUP) = true .
+  eq hovering(SOUP) = false [owise] .
+  ceq holds("vscode-extension:E7",
+    hover(entry(LAYER, KIND, inFile(FILE, RANGE), about(STMT, LINE), RELATED), SPECLINK, LINKS, LABEL) SOUP) = false
+    if SPECLINK =/= link("spec.md", atLeastOne(LINE)) or LINKS =/= linksTo(RELATED)
+    or (LAYER == covered and LABEL =/= "execution-verified") .
+  eq holds("vscode-extension:E7", SOUP) = true [owise] .
+
+  *** @stmt E8 @7615afb7 a setting is trimmed or falls back, ranges are clamped, lookups may be empty, layers bucketed
+  op trimmed : String -> String .
+  eq trimmed(TEXT) = if substr(TEXT, 0, 1) == " " then trimmed(substr(TEXT, 1, length(TEXT)))
+    else if length(TEXT) > 0 and substr(TEXT, sd(length(TEXT), 1), 1) == " "
+    then trimmed(substr(TEXT, 0, sd(length(TEXT), 1))) else TEXT fi fi .
+  op resolved : Raw String -> String .
+  eq resolved(unset, LABEL) = LABEL .
+  eq resolved(raw(TEXT), LABEL) = if trimmed(TEXT) == "" then LABEL else trimmed(TEXT) fi .
+  op clamped : Range Nat -> Range .
+  eq clamped(lines(FROM, UNTIL), LAST) =
+    lines(min(sd(max(FROM, 1), 1), LAST), max(min(sd(max(FROM, 1), 1), LAST), min(sd(max(UNTIL, 1), 1), LAST))) .
+  op entriesFor : File Soup -> Soup .
+  eq entriesFor(FILE, merged(entry(LAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED)) SOUP) =
+    merged(entry(LAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED)) entriesFor(FILE, SOUP) .
+  eq entriesFor(FILE, SOUP) = none [owise] .
+  op lastLine : File -> Nat .
+  eq lastLine(specFile) = 9 .
+  eq lastLine(codeFile) = 45 .
+  eq lastLine(testFile) = 25 .
+  crl [entry-decorated] : { onPage(entry(LAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED)) SOUP } =>
+    { decoration(clamped(RANGE, lastLine(FILE)), lastLine(FILE),
+        entry(LAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED))
+      bucket(LAYER, entry(LAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED))
+      onPage(entry(LAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED)) SOUP }
+    if not has(bucket(LAYER, entry(LAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED)), SOUP) .
+  crl [field-resolved] : { config(SETTING) SOUP } =>
+    { field(SETTING, resolved(SETTING, "fallback")) config(SETTING) SOUP }
+    if not has(field(SETTING, resolved(SETTING, "fallback")), SOUP) .
+  ceq holds("vscode-extension:E8", decoration(lines(FROM, UNTIL), LAST, ENTRY) SOUP) = false
+    if FROM > LAST or UNTIL > LAST or UNTIL < FROM .
+  ceq holds("vscode-extension:E8", bucket(LAYER, entry(OTHERLAYER, KIND, inFile(FILE, RANGE), ABOUT, RELATED)) SOUP)
+    = false if LAYER =/= OTHERLAYER .
+  ceq holds("vscode-extension:E8", field(SETTING, TEXT) SOUP) = false
+    if TEXT == "" or trimmed(TEXT) =/= TEXT .
+  eq holds("vscode-extension:E8", SOUP) = true [owise] .
+  eq scenario("vscode-extension:E8") = resolved(unset, "old") == "old" and resolved(raw("  "), "old") == "old"
+    and resolved(raw(" new "), "old") == "new" and clamped(lines(5, 2), 9) == lines(4, 4)
+    and clamped(lines(30, 40), 25) == lines(25, 25) and entriesFor(specFile, none) == none .
+
+  eq say(hover(ENTRY, SPECLINK, LINKS, LABEL)) = "A hover is shown." .
+  eq say(decoration(RANGE, LAST, ENTRY)) = "An entry's lines are decorated." .
+  eq say(bucket(LAYER, ENTRY)) = "" .
+  eq say(config(SETTING)) = "" .
+  eq say(onPage(ENTRY)) = "" .
+  eq say(field(SETTING, TEXT)) = "A credential field resolves to '" + TEXT + "'." .
+  eq act('entry-hovered) = "The developer hovers an entry." .
+  eq act('hover-closed) = "The hover closes." .
+  eq act('entry-decorated) = "The editor decorates an entry." .
+  eq act('field-resolved) = "A configured credential field is read." .
+  eq claim("vscode-extension:E6") = "a command link carries no raw space or bracket in its path." .
+  eq claim("vscode-extension:E7") = "a hover links the statement and related artifacts and labels coverage." .
+  eq claim("vscode-extension:E8") = "ranges stay in the file, entries stay in their layer, fields are trimmed." .
+endm

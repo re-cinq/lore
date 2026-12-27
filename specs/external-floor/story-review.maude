@@ -1,0 +1,22 @@
+*** Story review execution: the packets the collector builds, and the one hosted summary comment.
+*** @spec external-floor spec.md#Story+review
+mod EXTERNAL-FLOOR-STORY-REVIEW is
+  including EXTERNAL-FLOOR-REVIEW-RUN .
+
+  vars SOUP : Soup .
+
+  *** @stmt S2 @d5478032 one summary comment per pull request; an older head publishes no verdict over a newer one
+  eq holds("external-floor:S2", settledAs(superseded) reviewPosted SOUP) = false .
+  eq holds("external-floor:S2", SOUP) = true [owise] .
+
+  *** @stmt S1 @a8b64ff2 three packets; tell-story gets the tests alone, and a spec is never sent whole
+  op storyReviewSaid : Soup -> Sayings .
+  eq storyReviewSaid(theFiles SOUP) =
+    says("external-floor:S1", "the collector", "packets", "three") ;;
+    says("external-floor:S1", "tell-story", "is given", "the tests packet alone") ;;
+    says("external-floor:S1", "a spec", "sent whole", "never") ;;
+    says("external-floor:S2", "a pull request", "Lore-owned summary comments", "one") .
+  eq storyReviewSaid(SOUP) = nothingSaid [owise] .
+
+  eq claim("external-floor:S2") = "a result for an older head publishes no verdict." .
+endm

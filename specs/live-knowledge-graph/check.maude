@@ -1,0 +1,29 @@
+*** What the check of the live knowledge graph spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load schema.maude
+load invalidation.maude
+load extraction.maude
+load query.maude
+load population.maude
+load updates.maude
+load search.maude
+load migration.maude
+load limits.maude
+load scope.maude
+load success.maude
+load spec.maude
+
+mod LIVE-KNOWLEDGE-GRAPH-CHECK is
+  including LIVE-KNOWLEDGE-GRAPH .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "live-knowledge-graph" .
+  *** a repo about to be onboarded, a memory to store and an episode that repeats an edge in another spelling
+  eq start("repo") = newRepo memoryDraft(migrationNote) episodeDraft(restatement) .
+  *** a deployment with a static graph file, and a memory written around the time it is imported
+  eq start("migration") = staticGraph memoryDraft(migrationNote) .
+  eq said(SOUP) = schemaSaid(SOUP) ;; extractionSaid(SOUP) ;; querySaid(SOUP) ;; updatesSaid(SOUP) ;;
+    searchSaid(SOUP) ;; migrationSaid(SOUP) ;; limitsSaid(SOUP) ;; scopeSaid(SOUP) ;; successSaid(SOUP) .
+endm

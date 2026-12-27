@@ -1,0 +1,52 @@
+*** FR-4: the conflict table, the annotation, and the purge of invalidated facts.
+*** @spec hippo-memory-adaptations spec.md#FR-4
+mod HIPPO-MEMORY-ADAPTATIONS-SURFACING is
+  including HIPPO-MEMORY-ADAPTATIONS-CONFLICTS .
+
+  *** bookkeeping: a fact the purge removed, and a purge that failed
+  op purged : Item -> Fact [ctor] .
+  op purgeFailed : -> Fact [ctor] .
+
+  vars NEWER OLDER : Item .
+  vars META : Meta .
+  vars MADE : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt I1 @6172f533 the conflict table links the old and the new fact
+  *** its similarity and created_at columns are read by nothing the model walks
+  eq holds("hippo-memory-adaptations:I1", SOUP) = holds("hippo-memory-adaptations:C5", SOUP) .
+
+  *** @stmt I2 @a9941b42 the record is inserted before the fact is invalidated
+  eq holds("hippo-memory-adaptations:I2", SOUP) = holds("hippo-memory-adaptations:C2", SOUP) .
+
+  *** @stmt I3 @fb2ca76b assembled facts with a conflict are prefixed [CONFLICT]
+  op surfacingSaid : Soup -> Sayings .
+  eq surfacingSaid(conflictRecord(OLDER, NEWER) SOUP) =
+    marked("hippo-memory-adaptations:I3", OLDER) ;; marked("hippo-memory-adaptations:I3", NEWER) ;;
+    surfacingSaid(SOUP) .
+  eq surfacingSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt I4 @23d80665 the purge takes conflict rows and references with the facts; its failure stops nothing else
+  *** not while a search's update is in flight: an UPDATE of a removed row is not walked
+  *** memory eviction is not modelled; the stale transition is the decay job's rule, free of the purge
+  crl [invalidated-fact-is-purged] :
+      { invalidated(OLDER) conflictRecord(OLDER, NEWER) row(OLDER, META) made(OLDER, MADE) SOUP } =>
+      { purged(OLDER) SOUP }
+    if not waiting(SOUP) .
+  crl [purge-fails] : { invalidated(OLDER) SOUP } => { purgeFailed invalidated(OLDER) SOUP }
+    if not has(purgeFailed, SOUP) .
+  eq holds("hippo-memory-adaptations:I4", purged(OLDER) conflictRecord(OLDER, NEWER) SOUP) = false .
+  eq holds("hippo-memory-adaptations:I4", purged(OLDER) invalidated(OLDER) SOUP) = false .
+  eq holds("hippo-memory-adaptations:I4", SOUP) = true [owise] .
+  eq scenario("hippo-memory-adaptations:I4") =
+    has(row(deployFact, meta(0, never, 30, stale)),
+      decayed(1, purgeFailed row(deployFact, meta(0, never, 30, observed)) made(deployFact, 0))) .
+
+  eq say(purged(OLDER)) = called(OLDER) + " is purged." .
+  eq say(purgeFailed) = "The purge fails." .
+  eq act('invalidated-fact-is-purged) = "The decay job purges an invalidated fact." .
+  eq act('purge-fails) = "The purge of invalidated facts fails." .
+  eq claim("hippo-memory-adaptations:I1") = "the conflict table holds the old fact and the new one." .
+  eq claim("hippo-memory-adaptations:I2") = "a fact is recorded before it is invalidated." .
+  eq claim("hippo-memory-adaptations:I4") = "nothing points at a purged fact." .
+endm

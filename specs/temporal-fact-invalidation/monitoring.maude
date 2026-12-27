@@ -1,0 +1,36 @@
+*** Monitoring of invalidations: the agent stats and the audit log.
+*** @spec temporal-fact-invalidation spec.md#FR-4
+mod TEMPORAL-FACT-INVALIDATION-MONITORING is
+  including TEMPORAL-FACT-INVALIDATION-COLUMNS .
+  protecting SERVICE .
+
+  vars TEXT OTHER : Text .
+  vars FROM TIME : Nat .
+  vars REF : Ref .
+  vars SOUP : Soup .
+
+  op invalidatedCount : Soup -> Nat .
+  eq invalidatedCount(row(TEXT, FROM, atStep(TIME), REF) SOUP) = s invalidatedCount(SOUP) .
+  eq invalidatedCount(SOUP) = 0 [owise] .
+
+  op auditCount : Soup -> Nat .
+  eq auditCount(audit(TEXT, OTHER) SOUP) = s auditCount(SOUP) .
+  eq auditCount(SOUP) = 0 [owise] .
+
+  *** @stmt M1 @c02c0e49 lore_agent_stats includes the count of invalidated facts
+  op monitoringSaid : Soup -> Sayings .
+  eq monitoringSaid(SOUP) =
+    answers("temporal-fact-invalidation:M1", "lore_agent_stats", "invalidated facts",
+      string(invalidatedCount(SOUP), 10)) [owise] .
+  eq scenario("temporal-fact-invalidation:M1") =
+    invalidatedCount(row(github, 1, atStep(2), byFact(gitlab)) row(gitlab, 2, unset, nobody)) == 1 .
+
+  *** @stmt M2 @ddd7326a the audit log records each invalidation with the old and new fact ids
+  ceq holds("temporal-fact-invalidation:M2", row(TEXT, FROM, atStep(TIME), byFact(OTHER)) SOUP) = false
+    if not has(audit(TEXT, OTHER), SOUP) .
+  ceq holds("temporal-fact-invalidation:M2", SOUP) = false
+    if auditCount(SOUP) =/= invalidatedCount(SOUP) .
+  eq holds("temporal-fact-invalidation:M2", SOUP) = true [owise] .
+
+  eq claim("temporal-fact-invalidation:M2") = "the audit log has one record for each invalidation." .
+endm

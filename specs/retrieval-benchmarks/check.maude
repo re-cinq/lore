@@ -1,0 +1,21 @@
+*** What the check of the retrieval benchmarks spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load tracking.maude
+load dashboard.maude
+load baseline.maude
+load outcomes.maude
+load spec.maude
+
+mod RETRIEVAL-BENCHMARKS-CHECK is
+  including RETRIEVAL-BENCHMARKS .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "retrieval-benchmarks" .
+  eq start("retrieval") = tool(searchMemory) tool(assembleContext) tool(getAdrs) .
+  eq start("benchmark") = scheduled bench(searchMemory, 0, unrun) bench(assembleContext, 0, unrun) .
+  eq start("usage") = section(byType) section(byRepo) section(daily) noSummary activity .
+  eq start("jobs") = job(jobOne) job(jobTwo) .
+  eq said(SOUP) = dashboardSaid(SOUP) ;; baselineSaid(SOUP) ;; criteriaRows(SOUP) .
+endm

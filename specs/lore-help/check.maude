@@ -1,0 +1,23 @@
+*** What the check of the lore-help spec runs: the kernel and the parts of the spec, where a search starts.
+load ../../kernel/all.maude
+load help-block.maude
+load modes.maude
+load installed.maude
+load out-of-scope.maude
+load spec.maude
+
+mod LORE-HELP-CHECK is
+  including LORE-HELP .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "lore-help" .
+  eq start("machine") = machine manifest brokenHooks wanted(delegateWork) wanted(findDecision)
+    help(loreAlpha, wholeBlock) help(loreBeta, noBlock)
+    installed(loreAlpha, asRecorded) installed(loreBeta, asRecorded) installed(otherSkill, asRecorded) .
+  eq start("authoring-whole") = proposed(wholeBlock) .
+  eq start("authoring-short") = proposed(lacksRequired) .
+  eq start("authoring-bare") = proposed(noBlock) .
+  eq said(SOUP) = modesSaid(SOUP) ;; installedSaid(SOUP) ;; scopeSaid(SOUP) .
+endm

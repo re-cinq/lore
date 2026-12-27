@@ -1,0 +1,110 @@
+*** What the local adapter never needs, and the facts about installing and running the two apps.
+*** @spec split-local-remote-api spec.md#Problem+Statement
+mod SPLIT-LOCAL-REMOTE-API-PROBLEM is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts App Package Url Source .
+  ops localApp loreApi serverCore : -> App [ctor] .
+  ops mcpSdk zod yaml pgPool octokit gcs treeSitter otelGrpc cloudExporters : -> Package [ctor] .
+  ops unset isSet : -> Url [ctor] .
+  ops proxied fromFiles : -> Source [ctor] .
+
+  op installed : App -> Fact [ctor] .
+  op resolved : App Package -> Fact [ctor] .
+  op imports : App App -> Fact [ctor] .
+  op running : App -> Fact [ctor] .
+  op apiUrl : Url -> Fact [ctor] .
+  op toolCall : Url Source -> Fact [ctor] .
+
+  vars APP LIBRARY : App .
+  vars PACKAGE : Package .
+  vars URL : Url .
+  vars SOURCE : Source .
+  vars SOUP : Soup .
+
+  eq resolved(APP, PACKAGE) resolved(APP, PACKAGE) = resolved(APP, PACKAGE) .
+  eq toolCall(URL, SOURCE) toolCall(URL, SOURCE) = toolCall(URL, SOURCE) .
+
+  *** what server-core brings into each app that imports it
+  op coreDeps : App -> Soup .
+  eq coreDeps(APP) = resolved(APP, zod) resolved(APP, yaml) .
+
+  op install : App Soup -> Soup .
+  eq install(localApp, SOUP) =
+    installed(localApp) imports(localApp, serverCore) resolved(localApp, mcpSdk) coreDeps(localApp) SOUP [owise] .
+  eq install(loreApi, SOUP) =
+    installed(loreApi) imports(loreApi, serverCore) coreDeps(loreApi) resolved(loreApi, pgPool)
+    resolved(loreApi, octokit) resolved(loreApi, gcs) resolved(loreApi, treeSitter) resolved(loreApi, otelGrpc)
+    resolved(loreApi, cloudExporters) SOUP [owise] .
+
+  crl [developer-installs-local-app] : { SOUP } => { install(localApp, SOUP) }
+    if not has(installed(localApp), SOUP) .
+  crl [developer-sets-api-url] : { apiUrl(unset) SOUP } => { apiUrl(isSet) SOUP }
+    if has(installed(localApp), SOUP) .
+
+  op sourceFor : Url -> Source .
+  eq sourceFor(isSet) = proxied .
+  eq sourceFor(unset) = fromFiles .
+
+  crl [adapter-tool-is-called] : { apiUrl(URL) SOUP } => { toolCall(URL, sourceFor(URL)) apiUrl(URL) SOUP }
+    if has(running(localApp), SOUP) /\ not has(toolCall(URL, sourceFor(URL)), SOUP)
+      /\ (URL == unset or has(running(loreApi), SOUP)) .
+
+  *** @stmt P1 @7154fc2d local mode runs with no database; it proxies to the API or falls back to files
+  eq holds("split-local-remote-api:P1", resolved(localApp, pgPool) SOUP) = false .
+  eq holds("split-local-remote-api:P1", toolCall(unset, proxied) SOUP) = false .
+  eq holds("split-local-remote-api:P1", SOUP) = true [owise] .
+
+  *** @stmt P2 @2995f61a GitHub operations happen server-side
+  eq holds("split-local-remote-api:P2", resolved(localApp, octokit) SOUP) = false .
+  eq holds("split-local-remote-api:P2", SOUP) = true [owise] .
+
+  *** @stmt P3 @f64eb38a task-log storage is remote only
+  eq holds("split-local-remote-api:P3", resolved(localApp, gcs) SOUP) = false .
+  eq holds("split-local-remote-api:P3", SOUP) = true [owise] .
+
+  *** @stmt P4 @cc7e59de AST chunking is remote only
+  eq holds("split-local-remote-api:P4", resolved(localApp, treeSitter) SOUP) = false .
+  eq holds("split-local-remote-api:P4", SOUP) = true [owise] .
+
+  *** @stmt P5 @e64dc429 telemetry exporters are remote only
+  eq holds("split-local-remote-api:P5", resolved(localApp, otelGrpc) SOUP) = false .
+  eq holds("split-local-remote-api:P5", resolved(localApp, cloudExporters) SOUP) = false .
+  eq holds("split-local-remote-api:P5", SOUP) = true [owise] .
+
+  op called : App -> String .
+  eq called(localApp) = "apps/mcp-server" .
+  eq called(loreApi) = "apps/lore-api" .
+  eq called(serverCore) = "libs/server-core" .
+
+  op named : Package -> String .
+  eq named(mcpSdk) = "the MCP SDK" .
+  eq named(zod) = "zod" .
+  eq named(yaml) = "yaml" .
+  eq named(pgPool) = "pg" .
+  eq named(octokit) = "octokit" .
+  eq named(gcs) = "@google-cloud/storage" .
+  eq named(treeSitter) = "tree-sitter" .
+  eq named(otelGrpc) = "the OTel gRPC exporters" .
+  eq named(cloudExporters) = "the Cloud exporters" .
+
+  eq say(installed(APP)) = called(APP) + " is installed." .
+  eq say(resolved(APP, PACKAGE)) = called(APP) + " resolves " + named(PACKAGE) + "." .
+  eq say(imports(APP, LIBRARY)) = called(APP) + " imports " + called(LIBRARY) + "." .
+  eq say(running(APP)) = called(APP) + " is running." .
+  eq say(apiUrl(unset)) = "LORE_API_URL is not set." .
+  eq say(apiUrl(isSet)) = "LORE_API_URL is set." .
+  eq say(toolCall(URL, proxied)) = "A tool call is proxied to the API." .
+  eq say(toolCall(URL, fromFiles)) = "A tool call is served from the files in ~/.lore." .
+  eq act('developer-installs-local-app) = "A developer installs the local app." .
+  eq act('developer-sets-api-url) = "The developer sets LORE_API_URL." .
+  eq act('adapter-tool-is-called) = "A tool of the local adapter is called." .
+  eq claim("split-local-remote-api:P1") = "the local adapter runs with no database, on the API or on files." .
+  eq claim("split-local-remote-api:P2") = "GitHub operations happen on the server side." .
+  eq claim("split-local-remote-api:P3") = "task-log storage is remote only." .
+  eq claim("split-local-remote-api:P4") = "AST chunking is remote only." .
+  eq claim("split-local-remote-api:P5") = "telemetry exporters are remote only." .
+endm

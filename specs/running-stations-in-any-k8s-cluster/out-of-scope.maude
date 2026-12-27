@@ -1,0 +1,35 @@
+*** What the feature leaves as it is: the service token, restarts, one configured floor and tag matching.
+*** @spec running-stations-in-any-k8s-cluster spec.md#Out+of+Scope
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-OUT-OF-SCOPE is
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-LORE .
+  protecting SCREEN .
+
+  vars CLUSTER : Cluster .
+  vars SOUP : Soup .
+  vars URL : Url .
+
+  *** @stmt O1 @1ce3d0cc the service token is not refused to cluster agents; a cluster with no token keeps using it
+  ceq holds("running-stations-in-any-k8s-cluster:O1", secret(CLUSTER, 0) SOUP) = false
+    if not has(live(CLUSTER), register(CLUSTER, 0, secret(CLUSTER, 0) SOUP)) .
+  eq holds("running-stations-in-any-k8s-cluster:O1", SOUP) = true [owise] .
+
+  *** @stmt O2 @e3b28cc2 there is no restart from Lore: no path into a cluster exists
+  op noRestartSaid : Soup -> Sayings .
+  eq noRestartSaid(onFloor(CLUSTER) SOUP) =
+    hides("running-stations-in-any-k8s-cluster:O2", "restart button of " + called(CLUSTER)) ;; noRestartSaid(SOUP) .
+  eq noRestartSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt O3 @e2e9e458 this feature configures only Lore's own floor
+  ceq holds("running-stations-in-any-k8s-cluster:O3", floorKnown(URL) SOUP) = false if URL =/= homeFloor .
+  eq holds("running-stations-in-any-k8s-cluster:O3", SOUP) = true [owise] .
+
+  *** @stmt O4 @5c6212f8 the floor's tag matching stays; a definition is pinned to a cluster with cluster:<id>
+  op outOfScopeSaid : Soup -> Sayings .
+  eq outOfScopeSaid(SOUP) =
+    answers("running-stations-in-any-k8s-cluster:O4", "an agent definition",
+      "pinned to a cluster by the tag", "cluster:<id>") ;;
+    noRestartSaid(SOUP) .
+
+  eq claim("running-stations-in-any-k8s-cluster:O1") = "a cluster on the service token can still register." .
+  eq claim("running-stations-in-any-k8s-cluster:O3") = "only Lore's own floor is configured." .
+endm

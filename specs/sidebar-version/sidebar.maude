@@ -1,0 +1,72 @@
+*** The sidebar: the release it runs, one read per page load, the version line and the update notice.
+*** @spec sidebar-version spec.md#FR3
+mod SIDEBAR-VERSION-SIDEBAR is
+  including SIDEBAR-VERSION-ROUTE .
+  protecting SCREEN .
+
+  sorts Mode .
+  ops expanded rail : -> Mode [ctor] .
+
+  op mode : Mode -> Fact [ctor] .
+  *** bookkeeping for V10: the reads of this page load
+  op reads : Nat -> Fact [ctor] .
+
+  vars RUNNING LATEST : Version .
+  vars COUNT : Nat .
+  vars VERDICT : Verdict .
+  vars SOUP : Soup .
+
+  *** @stmt V9 @32f13c00 the UI pod learns its release from the chart and /api/version reports it
+  op versionSaid : Soup -> Sayings .
+  eq versionSaid(chartTag(RUNNING) SOUP) =
+    answers("sidebar-version:V9", "GET /api/version", "release", show(RUNNING)) .
+
+  *** @stmt V10 @2df01734 the sidebar reads the release once per page load, no verdict when lore-api cannot answer
+  op readRelease : Soup -> Soup .
+  eq readRelease(page(unread) reads(COUNT) SOUP) = reads(upTo(2, COUNT)) answer(refresh(SOUP)) [owise] .
+  rl [sidebar-reads-release] : { page(unread) SOUP } => { readRelease(page(unread) SOUP) } .
+  rl [lore-api-cannot-answer] : { page(unread) reads(COUNT) SOUP } => { page(noVerdict) reads(upTo(2, COUNT)) SOUP } .
+  eq holds("sidebar-version:V10", reads(COUNT) SOUP) = COUNT <= 1 .
+  eq holds("sidebar-version:V10", SOUP) = true [owise] .
+
+  *** @stmt V11 @48b1b709 the sidebar shows Lore and the version, and always a Releases link
+  op sidebarSaid : Soup -> Sayings .
+  eq sidebarSaid(chartTag(RUNNING) SOUP) =
+    shows("sidebar-version:V11", "version", "slot", "sidebar.version") ;;
+    shows("sidebar-version:V11", "version", "label", "Lore " + show(RUNNING)) ;;
+    shows("sidebar-version:V11", "releases-link", "slot", "sidebar.releases") ;;
+    shows("sidebar-version:V11", "releases-link", "label", "Releases") ;;
+    shows("sidebar-version:V11", "releases-link", "href", "re-cinq/lore releases") .
+
+  *** @stmt V12 @1e5cea29 an available update shows a badge linking to its notes and nothing more, a dot in the rail
+  op noticeSaid : Soup -> Sayings .
+  eq noticeSaid(page(answered(LATEST, true)) mode(expanded) SOUP) =
+    shows("sidebar-version:V12", "update-badge", "slot", "sidebar.update") ;;
+    shows("sidebar-version:V12", "update-badge", "label", "Update available: " + show(LATEST)) ;;
+    shows("sidebar-version:V12", "update-badge", "href", "release notes of " + show(LATEST)) ;;
+    shows("sidebar-version:V12", "update-badge", "does", "opens the notes only") ;;
+    hides("sidebar-version:V12", "update-dot") .
+  eq noticeSaid(page(answered(LATEST, true)) mode(rail) SOUP) =
+    shows("sidebar-version:V12", "update-dot", "slot", "sidebar.update") ;;
+    hides("sidebar-version:V12", "update-badge") .
+  eq noticeSaid(page(noVerdict) SOUP) =
+    hides("sidebar-version:V10", "update-badge") ;; hides("sidebar-version:V10", "update-dot") .
+  eq noticeSaid(SOUP) =
+    hides("sidebar-version:V12", "update-badge") ;; hides("sidebar-version:V12", "update-dot") [owise] .
+
+  *** what happens around the sidebar: the page is loaded again, the sidebar is collapsed
+  crl [page-reloaded] : { page(VERDICT) reads(COUNT) SOUP } => { page(unread) reads(0) SOUP }
+    if VERDICT =/= unread .
+  rl [sidebar-collapsed] : { mode(expanded) SOUP } => { mode(rail) SOUP } .
+  rl [sidebar-expanded] : { mode(rail) SOUP } => { mode(expanded) SOUP } .
+
+  eq say(mode(expanded)) = "" .
+  eq say(mode(rail)) = "" .
+  eq say(reads(COUNT)) = "" .
+  eq act('sidebar-reads-release) = "The sidebar reads the release." .
+  eq act('lore-api-cannot-answer) = "lore-api cannot answer the sidebar." .
+  eq act('page-reloaded) = "The page is loaded again." .
+  eq act('sidebar-collapsed) = "The sidebar is collapsed to the icon rail." .
+  eq act('sidebar-expanded) = "The sidebar is expanded." .
+  eq claim("sidebar-version:V10") = "the sidebar reads the release once per page load." .
+endm

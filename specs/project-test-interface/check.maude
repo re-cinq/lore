@@ -1,0 +1,32 @@
+*** What the check of the project test interface runs: the kernel, the parts, where each search starts.
+load ../../kernel/all.maude
+load solution.maude
+load onboarding-check.maude
+load setup-prompt.maude
+load data-model.maude
+load acceptance-facts.maude
+load acceptance.maude
+load limitations.maude
+load spec.maude
+
+mod PROJECT-TEST-INTERFACE-CHECK is
+  including PROJECT-TEST-INTERFACE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "project-test-interface" .
+  eq start("onboarding") = onboardDue loreDue toolchain(nodeToolchain) toolchain(goToolchain) .
+  eq start("onboarding-file") = onboardDue loreDue toolchain(nodeToolchain) declared(inFile) .
+  eq start("onboarding-settings") = onboardDue loreDue toolchain(nodeToolchain) declared(inSettings) .
+  eq start("onboarding-complete") = onboardDue loreDue toolchain(nodeToolchain) declared(inFile) workflowPresent .
+  eq start("ci") = pushed declared(inFile) .
+  eq start("drift") = driftSeen .
+  eq start("native") = found(completeRun) found(discoveryOnly) found(runnerError) found(mismatched) .
+  eq start("affected") = asked(ordinary) asked(graphDown) asked(rootOnly) asked(byListFiles) .
+  eq start("affected-null") = asked(globHit) asked(listBroken) asked(wholeSuite) asked(listFilesBroken) asked(noApi) .
+  eq start("contexts") = asks(devMachine) asks(ciRunner) asks(runnerPod) asks(sharedService) .
+  eq start("setup-prompt") = viewing(specsPage) viewing(onboardingResult) undeclaredProject .
+  eq said(SOUP) = solutionSaid(SOUP) ;; onboardingSaid(SOUP) ;; promptSaid(SOUP) ;; contractSaid ;;
+    acceptanceSaid(SOUP) ;; limitationsSaid .
+endm

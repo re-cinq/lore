@@ -1,0 +1,27 @@
+*** What the check of the temporal fact invalidation spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load columns.maude
+load detection.maude
+load search.maude
+load monitoring.maude
+load non-functional.maude
+load contradiction.maude
+load coexistence.maude
+load timeline.maude
+load scope.maude
+load boundaries.maude
+load success.maude
+load spec.maude
+
+mod TEMPORAL-FACT-INVALIDATION-CHECK is
+  including TEMPORAL-FACT-INVALIDATION .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "temporal-fact-invalidation" .
+  eq start("agents") =
+    clockAt(0) embedding(working) pending(github) pending(gitlab) pending(rest) pending(grpc) .
+  eq start("upgrade") = clockAt(2) embedding(working) legacy(github, 1) legacy(gitlab, 2) .
+  eq said(SOUP) = searchSaid(SOUP) ;; monitoringSaid(SOUP) ;; historySaid(SOUP) .
+endm

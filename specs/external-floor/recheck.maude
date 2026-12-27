@@ -1,0 +1,83 @@
+*** When a push earns a re-check: an approval carried over a rebase, and the wait for CI.
+*** @spec external-floor spec.md#The+pipelines
+mod EXTERNAL-FLOOR-RECHECK is
+  including EXTERNAL-FLOOR-REACHING .
+
+  sorts Change Checks .
+  ops sameChange otherChange uncomparable : -> Change [ctor] .
+  ops noChecks runningChecks redChecks greenChecks : -> Checks [ctor] .
+  op push : Change -> Fact [ctor] .
+  op checks : Checks -> Fact [ctor] .
+  *** what the last verdict left: a review ran, it approved, the judged commit carried CI
+  ops reviewedOnce judgedApproved judgedCarriedCi unreviewed : -> Fact [ctor] .
+  ops pushDue approvalCarried recheckRunning shaJudged : -> Fact [ctor] .
+
+  vars CHECKS : Checks .
+  vars CHANGE : Change .
+  vars SOUP : Soup .
+
+  *** @stmt FR2.9a @8226df0f a rebase-only push of an approved pull request carries the approval and starts no re-check
+  rl [push-only-rebases] : { pushDue SOUP } => { push(sameChange) checks(noChecks) SOUP } .
+  rl [push-changes-lines] : { pushDue SOUP } => { push(otherChange) checks(noChecks) SOUP } .
+  rl [push-cannot-be-compared] : { pushDue SOUP } => { push(uncomparable) checks(noChecks) SOUP } .
+  crl [approval-is-carried] : { push(sameChange) SOUP } => { push(sameChange) approvalCarried SOUP }
+    if has(judgedApproved, SOUP) /\ not has(approvalCarried, SOUP) /\ not has(shaJudged, SOUP)
+    /\ not has(recheckRunning, SOUP) .
+  eq holds("external-floor:FR2.9a", approvalCarried recheckRunning SOUP) = false .
+  eq holds("external-floor:FR2.9a", approvalCarried push(CHANGE) SOUP) =
+    CHANGE == sameChange and has(judgedApproved, SOUP) .
+  eq holds("external-floor:FR2.9a", SOUP) = true [owise] .
+
+  *** @stmt FR2.9b @caaf0927 a re-check waits for CI and judges each sha once; a check suite starts no first review
+  rl [ci-starts] : { checks(noChecks) SOUP } => { checks(runningChecks) SOUP } .
+  rl [ci-turns-red] : { checks(runningChecks) SOUP } => { checks(redChecks) SOUP } .
+  rl [ci-turns-green] : { checks(runningChecks) SOUP } => { checks(greenChecks) SOUP } .
+  crl [recheck-starts] : { push(CHANGE) checks(CHECKS) SOUP } =>
+    { push(CHANGE) checks(CHECKS) recheckRunning SOUP }
+    if earnsRecheck(CHANGE, SOUP) /\ ciAllows(CHECKS, SOUP) .
+  rl [recheck-finishes] : { recheckRunning SOUP } => { shaJudged SOUP } .
+  op earnsRecheck : Change Soup -> Bool .
+  eq earnsRecheck(CHANGE, SOUP) = has(reviewedOnce, SOUP) and not has(recheckRunning, SOUP)
+    and not has(shaJudged, SOUP) and not has(approvalCarried, SOUP)
+    and (CHANGE =/= sameChange or not has(judgedApproved, SOUP)) .
+  op ciAllows : Checks Soup -> Bool .
+  eq ciAllows(greenChecks, SOUP) = true .
+  eq ciAllows(noChecks, SOUP) = not has(judgedCarriedCi, SOUP) .
+  eq ciAllows(CHECKS, SOUP) = false [owise] .
+  eq holds("external-floor:FR2.9b", recheckRunning checks(redChecks) SOUP) = not has(judgedCarriedCi, SOUP) .
+  eq holds("external-floor:FR2.9b", recheckRunning unreviewed SOUP) = false .
+  eq holds("external-floor:FR2.9b", recheckRunning shaJudged SOUP) = false .
+  eq holds("external-floor:FR2.9b", SOUP) = true [owise] .
+
+  op recheckSaid : Soup -> Sayings .
+  eq recheckSaid(theFiles SOUP) =
+    says("external-floor:FR2.9b", "a re-check after a rebase that changed lines", "reads", "the differing files") .
+  eq recheckSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(push(sameChange)) = "The push only rebased the pull request." .
+  eq say(push(otherChange)) = "The push changes lines." .
+  eq say(push(uncomparable)) = "GitHub cannot compare the two commits." .
+  eq say(checks(noChecks)) = "No check has started on the new head." .
+  eq say(checks(runningChecks)) = "CI runs." .
+  eq say(checks(redChecks)) = "CI is red." .
+  eq say(checks(greenChecks)) = "CI is green." .
+  eq say(reviewedOnce) = "A review has run on the pull request." .
+  eq say(unreviewed) = "No review has run on the pull request." .
+  eq say(judgedApproved) = "Lore approved the judged commit." .
+  eq say(judgedCarriedCi) = "The judged commit carried CI." .
+  eq say(pushDue) = "" .
+  eq say(approvalCarried) = "The approval is carried to the new head." .
+  eq say(recheckRunning) = "A re-check runs." .
+  eq say(shaJudged) = "The sha is judged." .
+  eq act('push-only-rebases) = "A rebase is pushed." .
+  eq act('push-changes-lines) = "A change is pushed." .
+  eq act('push-cannot-be-compared) = "A push is made that GitHub cannot compare." .
+  eq act('approval-is-carried) = "Lore carries the approval." .
+  eq act('ci-starts) = "CI starts." .
+  eq act('ci-turns-red) = "CI fails." .
+  eq act('ci-turns-green) = "CI passes." .
+  eq act('recheck-starts) = "A re-check starts." .
+  eq act('recheck-finishes) = "The re-check finishes." .
+  eq claim("external-floor:FR2.9a") = "only an unchanged, approved change carries its approval, with no re-check." .
+  eq claim("external-floor:FR2.9b") = "a re-check does not run on red CI, a judged sha or an unreviewed pull request." .
+endm

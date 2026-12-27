@@ -1,0 +1,63 @@
+*** Scenario 4: which facts of another repo reach the assembled context.
+*** @spec hippo-memory-adaptations spec.md#Scenario+4
+mod HIPPO-MEMORY-ADAPTATIONS-TRANSFER is
+  including HIPPO-MEMORY-ADAPTATIONS-CONFIDENCE .
+
+  sorts Words Foreign .
+  ops portableWords localWords : -> Words [ctor] .
+  ops gotchaTip urlSetting : -> Foreign [ctor] .
+
+  *** a fact of another repo
+  op foreign : Foreign -> Fact [ctor] .
+
+  vars ITEM : Item .
+  vars OUTSIDE : Foreign .
+  vars META : Meta .
+  vars WORDS : Words .
+  vars SOUP ALL : Soup .
+
+  op title : Foreign -> String .
+  eq title(gotchaTip) = "the other repo's gotcha" .
+  eq title(urlSetting) = "the other repo's url setting" .
+
+  op foreignText : Foreign -> Words .
+  eq foreignText(gotchaTip) = portableWords .
+  eq foreignText(urlSetting) = localWords .
+
+  op ownText : Item -> Words .
+  eq ownText(deployFact) = localWords .
+  eq ownText(ITEM) = portableWords [owise] .
+
+  *** @stmt D2 @06202bed portable keywords boost the score, local keywords suppress it
+  *** @stmt D4 @9071cd38 the score is computed from the text when asked, never stored
+  *** in hundredths, for a text with one keyword of the kind; the exact sum is FR-5's
+  op transferScore : Words -> Nat .
+  eq transferScore(portableWords) = 65 .
+  eq transferScore(localWords) = 35 .
+
+  op passes : Words -> String .
+  eq passes(WORDS) = if transferScore(WORDS) >= 50 then "yes" else "no" fi .
+
+  *** @stmt D1 @9de26612 an agent assembles context with cross-repo enabled
+  *** @stmt D3 @a1a026ce only high-scoring facts come from other repos
+  *** @stmt D5 @ab116aea cross-repo facts are filtered to a score of 0.5 or more
+  op foreignSaid : Soup -> Sayings .
+  eq foreignSaid(foreign(OUTSIDE) SOUP) =
+    answers("hippo-memory-adaptations:D5", "lore_assemble_context", "includes " + title(OUTSIDE),
+      passes(foreignText(OUTSIDE))) ;;
+    foreignSaid(SOUP) .
+  eq foreignSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt D6 @fc566f1b a fact of the same repo is included whatever its keywords
+  op sameRepoSaid : Soup Soup -> Sayings .
+  ceq sameRepoSaid(row(ITEM, META) SOUP, ALL) =
+    answers("hippo-memory-adaptations:D6", "lore_assemble_context", "includes " + called(ITEM), "yes") ;;
+    sameRepoSaid(SOUP, ALL)
+    if ownText(ITEM) == localWords /\ retrievable(ITEM, ALL) .
+  eq sameRepoSaid(SOUP, ALL) = nothingSaid [owise] .
+
+  op transferSaid : Soup -> Sayings .
+  eq transferSaid(SOUP) = foreignSaid(SOUP) ;; sameRepoSaid(SOUP, SOUP) .
+
+  eq say(foreign(OUTSIDE)) = "There is " + title(OUTSIDE) + "." .
+endm

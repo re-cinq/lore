@@ -1,0 +1,131 @@
+*** The hook installs it: the run of migrate.sh, its resume, and the refused extension.
+*** @spec schema-baseline-install spec.md#The+hook
+mod SCHEMA-BASELINE-INSTALL-HOOK is
+  including SCHEMA-BASELINE-INSTALL-BASELINE .
+  protecting AGREEMENT .
+  including PROMISE .
+
+  vars FILE : BaselineFile .
+  vars REST : Files .
+  vars RUN : Run .
+  vars SOUP : Soup .
+
+  *** @stmt B9 @41b6ccee a baseline that stopped midway resumes after the last file that committed
+  op pending : Files Soup -> Files .
+  eq pending(noFile, SOUP) = noFile .
+  eq pending(FILE then REST, SOUP) = if has(progress(FILE), SOUP) then pending(REST, SOUP) else FILE then REST fi .
+  eq holds("schema-baseline-install:B9", appliedTwice SOUP) = false .
+  eq holds("schema-baseline-install:B9", SOUP) = true [owise] .
+  eq promise("schema-baseline-install:B9") = [] (there(job(broke)) -> <> complete) .
+  eq scenario("schema-baseline-install:B9") =
+    pending(baseline, progress(vectorFile) progress(reposFile) progress(pipelineFile) progress(agentFile))
+      == memoryFile then darkFactoryFile then teamChunksFile then noFile .
+
+  *** @stmt B8 @7db4b87a the marker follows the last file; a marked or script-provisioned database gets no baseline
+  op needsBaseline : Soup -> Bool .
+  eq needsBaseline(marker SOUP) = false .
+  eq needsBaseline(SOUP) = not (has(built(pipelineFile), SOUP) and noneOf(baseline, SOUP)) [owise] .
+  crl [hook-records-marker] : { job(running) SOUP } => { job(running) marker SOUP }
+    if needsBaseline(SOUP) /\ committed(baseline, SOUP) .
+  eq holds("schema-baseline-install:B8", marker SOUP) = committed(baseline, SOUP) .
+  eq holds("schema-baseline-install:B8", provisioned SOUP) = noneOf(baseline, SOUP) .
+  eq holds("schema-baseline-install:B8", SOUP) = true [owise] .
+
+  *** @stmt B7 @2d4f697b the hook applies the files before the migrations, each in one transaction with its progress row
+  op applyFile : BaselineFile Soup -> Soup .
+  eq applyFile(vectorFile, SOUP) = record(vectorFile, extension SOUP) [owise] .
+  eq applyFile(teamChunksFile, SOUP) = record(teamChunksFile, teams(chartTeams) SOUP) [owise] .
+  eq applyFile(FILE, SOUP) = record(FILE, SOUP) [owise] .
+  op record : BaselineFile Soup -> Soup .
+  eq record(FILE, progress(FILE) SOUP) = progress(FILE) built(FILE) appliedTwice SOUP .
+  eq record(FILE, SOUP) = progress(FILE) built(FILE) SOUP [owise] .
+  op refusedVector : BaselineFile Soup -> Bool .
+  eq refusedVector(vectorFile, server(refusesExtension) SOUP) = not has(extension, SOUP) .
+  eq refusedVector(FILE, SOUP) = false [owise] .
+  crl [hook-applies-file] : { job(running) SOUP } => { applyFile(FILE, job(running) SOUP) }
+    if needsBaseline(SOUP) /\ FILE then REST := pending(baseline, SOUP) /\ not refusedVector(FILE, SOUP) .
+  crl [file-breaks] : { job(running) SOUP } => { job(broke) brokeOnce SOUP }
+    if needsBaseline(SOUP) /\ pending(baseline, SOUP) =/= noFile /\ not has(brokeOnce, SOUP) .
+  crl [hook-applies-migrations] : { job(running) SOUP } => { job(running) migrated SOUP }
+    if not needsBaseline(SOUP) /\ not has(migrated, SOUP) .
+  crl [hook-finishes] : { job(running) migrated SOUP } => { job(done) migrated SOUP }
+    if not needsBaseline(SOUP) .
+  *** a run that stopped for the extension is repeated once the extension is there; before that it changes nothing
+  crl [helm-upgrade] : { job(RUN) SOUP } => { job(running) SOUP }
+    if RUN =/= running /\ (RUN =/= stopped or has(extension, SOUP)) .
+  op rowsMatch : Files Soup -> Bool .
+  eq rowsMatch(noFile, SOUP) = true .
+  eq rowsMatch(FILE then REST, SOUP) =
+    (has(progress(FILE), SOUP) == has(built(FILE), SOUP)) and rowsMatch(REST, SOUP) .
+  eq holds("schema-baseline-install:B7", provisioned SOUP) = true .
+  eq holds("schema-baseline-install:B7", SOUP) =
+    rowsMatch(baseline, SOUP) and (not has(migrated, SOUP) or not needsBaseline(SOUP)) [owise] .
+
+  *** @stmt B10 @cfed9afe a refused extension stops the hook, which prints the statement; the next upgrade continues
+  crl [hook-stops-at-extension] : { job(running) SOUP } => { job(stopped) printed SOUP }
+    if needsBaseline(SOUP) /\ FILE then REST := pending(baseline, SOUP) /\ refusedVector(FILE, SOUP) .
+  crl [admin-creates-extension] : { job(stopped) printed SOUP } => { job(stopped) printed extension SOUP }
+    if not has(extension, SOUP) .
+  eq printed printed = printed .
+  eq holds("schema-baseline-install:B10", job(stopped) SOUP) = has(printed, SOUP) .
+  eq holds("schema-baseline-install:B10", SOUP) = true [owise] .
+  eq promise("schema-baseline-install:B10") = [] (there(job(stopped)) -> <> complete) .
+
+  *** @stmt B1 @18dde5f1 the first install builds the whole schema itself, as the role that owns the database
+  op complete : -> Prop [ctor] .
+  eq { SOUP } |= complete = isComplete(SOUP) .
+  op isComplete : Soup -> Bool .
+  eq isComplete(SOUP) = allBuilt(baseline, SOUP) and has(migrated, SOUP) .
+  eq holds("schema-baseline-install:B1", job(stopped) SOUP) = false .
+  eq holds("schema-baseline-install:B1", SOUP) = true [owise] .
+  eq promise("schema-baseline-install:B1") = <> [] complete .
+
+  *** @stmt B11 @f4e1dc5c the baseline and the migrations are two ConfigMaps with the same hook annotations
+  *** @stmt B12 @96fc8ff7 setup-local-schema.sh runs the same migrate.sh, so CI and the cluster take one path
+  op schemaSaid : Soup -> Sayings .
+  eq schemaSaid(SOUP) =
+    says("schema-baseline-install:B11", "ConfigMap <chart>-baseline", "mounted at", "/baseline") ;;
+    says("schema-baseline-install:B11", "ConfigMap <chart>-migrations", "mounted at", "/migrations") ;;
+    says("schema-baseline-install:B11", "ConfigMap <chart>-baseline", "hook annotations", "the hook's") ;;
+    says("schema-baseline-install:B11", "ConfigMap <chart>-migrations", "hook annotations", "the hook's") ;;
+    says("schema-baseline-install:B12", "migration loop of the hook", "script", "migrate.sh") ;;
+    says("schema-baseline-install:B12", "migration loop of setup-local-schema.sh", "script", "migrate.sh") .
+
+  op called : BaselineFile -> String .
+  eq called(vectorFile) = "the vector extension" .
+  eq called(reposFile) = "repos" .
+  eq called(pipelineFile) = "pipeline" .
+  eq called(agentFile) = "agent" .
+  eq called(memoryFile) = "memory" .
+  eq called(darkFactoryFile) = "dark factory" .
+  eq called(teamChunksFile) = "team chunks" .
+
+  eq say(server(allowsExtension)) = "The managed server lets the role create the extension." .
+  eq say(server(refusesExtension)) = "The managed server refuses the extension to the role." .
+  eq say(job(notRun)) = "The hook has not run." .
+  eq say(job(running)) = "The hook is running." .
+  eq say(job(stopped)) = "The hook stops." .
+  eq say(job(broke)) = "The run breaks midway." .
+  eq say(job(done)) = "The hook finishes." .
+  eq say(built(FILE)) = "The objects of " + called(FILE) + " exist." .
+  eq say(progress(FILE)) = "The progress row of " + called(FILE) + " is written." .
+  eq say(extension) = "The vector extension exists." .
+  eq say(marker) = "The baseline marker is recorded." .
+  eq say(migrated) = "The incremental migrations are applied." .
+  eq say(printed) = "The statement for a server admin is printed." .
+  eq say(brokeOnce) = "" .
+  eq say(appliedTwice) = "A committed file is applied again." .
+  eq act('helm-upgrade) = "Helm installs or upgrades, and the hook starts." .
+  eq act('hook-applies-file) = "The hook applies the next baseline file." .
+  eq act('file-breaks) = "A baseline file fails." .
+  eq act('hook-records-marker) = "The hook records the marker." .
+  eq act('hook-applies-migrations) = "The hook applies the incremental migrations." .
+  eq act('hook-finishes) = "The run ends." .
+  eq act('hook-stops-at-extension) = "The server refuses the extension." .
+  eq act('admin-creates-extension) = "A server admin creates the extension." .
+  eq claim("schema-baseline-install:B1") = "the install builds the whole schema itself, with nobody's help." .
+  eq claim("schema-baseline-install:B7") = "a file and its progress row commit together, before the migrations." .
+  eq claim("schema-baseline-install:B8") = "the marker follows the last file; a provisioned database gets none." .
+  eq claim("schema-baseline-install:B9") = "a stopped baseline resumes after the last committed file." .
+  eq claim("schema-baseline-install:B10") = "a refused extension prints the statement, and a later run continues." .
+endm

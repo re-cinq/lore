@@ -1,0 +1,78 @@
+*** The generator: walk the registered routes, freeform bodies where there is no zod schema.
+*** @spec lore-api-openapi spec.md#Partial+coverage
+mod LORE-API-OPENAPI-COVERAGE is
+  including LORE-API-OPENAPI-AUTH .
+
+  sorts Verbs .
+  subsort Verb < Verbs .
+  op noVerb : -> Verbs [ctor] .
+  op _,_ : Verbs Verbs -> Verbs [ctor assoc comm id: noVerb] .
+
+  op success : Route String -> Fact [ctor] .
+  op listedPath : String -> Fact [ctor] .
+  op excluded : Route -> Fact [ctor] .
+  op logged : Route -> Fact [ctor] .
+  op nameReused : -> Fact [ctor] .
+
+  vars ROUTE : Route .
+  vars VERB : Verb .
+  vars VERBS : Verbs .
+  vars SOUP REST : Soup .
+  vars SECURITY BODY PATH : String .
+
+  eq listedPath(PATH) listedPath(PATH) = listedPath(PATH) .
+  eq success(ROUTE, BODY) success(ROUTE, BODY) = success(ROUTE, BODY) .
+
+  *** the real verbs of a route; only a wildcard differs from what it declares
+  op verbsServed : Route Soup -> Verbs .
+  eq verbsServed(tokensRoute, SOUP) = (get, post) [owise] .
+  eq verbsServed(strayRoute, SOUP) = noVerb .
+  eq verbsServed(ROUTE, SOUP) = declaredVerb(ROUTE) [owise] .
+
+  op bodyOf : Route Verb Soup -> String .
+  eq bodyOf(ROUTE, get, SOUP) = "none" .
+  eq bodyOf(ROUTE, VERB, SOUP) = if contractOf(ROUTE, SOUP) == zodBody then "converted" else "freeform" fi [owise] .
+
+  op successOf : Route Soup -> String .
+  eq successOf(ROUTE, SOUP) = "generic 200" [owise] .
+
+  *** what later sections add to the operations of a route
+  op annotated : Route -> Soup .
+
+  op operations : Route Verbs Soup -> Soup .
+  eq operations(ROUTE, noVerb, SOUP) = none .
+  eq operations(ROUTE, (VERB, VERBS), SOUP) =
+    operation(ROUTE, VERB, securityOf(ROUTE), bodyOf(ROUTE, VERB, SOUP)) listedPath(pathOf(ROUTE))
+    extension(ROUTE, scopeOf(ROUTE), bucketOf(ROUTE)) sharedErrors(ROUTE) success(ROUTE, successOf(ROUTE, SOUP))
+    annotated(ROUTE) operations(ROUTE, VERBS, SOUP) .
+
+  op describe : Route Soup -> Soup .
+  eq describe(ROUTE, SOUP) =
+    if apiRoute(ROUTE) then operations(ROUTE, verbsServed(ROUTE, SOUP), SOUP)
+    else excluded(ROUTE) logged(ROUTE) fi .
+
+  op build : Soup Soup -> Soup .
+  eq build(route(ROUTE) REST, SOUP) = describe(ROUTE, SOUP) build(REST, SOUP) .
+  eq build(REST, SOUP) = none [owise] .
+
+  crl [document-built] : { SOUP } => { documentBuilt build(SOUP, SOUP) SOUP }
+    if not has(documentBuilt, SOUP) /\ not has(nameReused, SOUP) .
+
+  *** @stmt C1 @a23a9424 features validate by hand, so their body is documented as freeform
+  eq holds("lore-api-openapi:C1", operation(featuresRoute, post, SECURITY, "converted") SOUP) = false .
+  eq holds("lore-api-openapi:C1", SOUP) = true [owise] .
+
+  *** @stmt C2 @3720deb9 tokens have no zod schema, so their body is documented as freeform
+  eq holds("lore-api-openapi:C2", operation(tokensRoute, post, SECURITY, "converted") SOUP) = false .
+  eq holds("lore-api-openapi:C2", operation(tokensWrite, post, SECURITY, "converted") SOUP) = false .
+  eq holds("lore-api-openapi:C2", SOUP) = true [owise] .
+
+  eq say(success(ROUTE, BODY)) = "" .
+  eq say(listedPath(PATH)) = "" .
+  eq say(excluded(ROUTE)) = "" .
+  eq say(logged(ROUTE)) = "" .
+  eq say(nameReused) = "One component name is registered with two different shapes." .
+  eq act('document-built) = "The generator builds the document from the routes." .
+  eq claim("lore-api-openapi:C1") = "a features body is freeform." .
+  eq claim("lore-api-openapi:C2") = "a tokens body is freeform." .
+endm

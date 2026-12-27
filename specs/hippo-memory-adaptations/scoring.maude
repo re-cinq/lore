@@ -1,0 +1,43 @@
+*** FR-5: the transfer score's keywords and sum, and the cross-repo filter.
+*** @spec hippo-memory-adaptations spec.md#FR-5
+mod HIPPO-MEMORY-ADAPTATIONS-SCORING is
+  including HIPPO-MEMORY-ADAPTATIONS-TRANSFER .
+
+  vars OUTSIDE : Foreign .
+  vars WORD : String .
+  vars PORTABLE LOCAL : Nat .
+  vars SOUP : Soup .
+
+  *** in hundredths: from the number of portable and of local keywords
+  op keywordSum : Nat Nat -> Nat .
+
+  *** @stmt J1 @4ff62a8e computeTransferScore gives a number for a fact's text
+  eq scenario("hippo-memory-adaptations:J1") =
+    transferScore(portableWords) == keywordSum(1, 0) and transferScore(localWords) == keywordSum(0, 1) .
+
+  *** @stmt J2 @744f55b2 the portable keywords raise the score
+  op portableKeyword : String -> Bool .
+  eq portableKeyword(WORD) = WORD == "error" or WORD == "pattern" or WORD == "gotcha" or WORD == "rule"
+    or WORD == "convention" or WORD == "best-practice" or WORD == "anti-pattern" .
+  eq scenario("hippo-memory-adaptations:J2") = keywordSum(1, 0) > keywordSum(0, 0) and portableKeyword("gotcha") .
+
+  *** @stmt J3 @66c9be4d the local keywords lower the score
+  op localKeyword : String -> Bool .
+  eq localKeyword(WORD) = WORD == "config" or WORD == "deploy" or WORD == "url" or WORD == "auth"
+    or WORD == "secret" or WORD == "env" or WORD == "port" or WORD == "hostname" or WORD == "endpoint" .
+  eq scenario("hippo-memory-adaptations:J3") = keywordSum(0, 1) < keywordSum(0, 0) and localKeyword("url") .
+
+  *** @stmt J4 @ebb7f281 base 0.5, plus or minus 0.15 per keyword, clamped to 0 and 1
+  eq keywordSum(PORTABLE, LOCAL) =
+    if 50 + 15 * PORTABLE > 15 * LOCAL then min(sd(50 + 15 * PORTABLE, 15 * LOCAL), 100) else 0 fi .
+  eq scenario("hippo-memory-adaptations:J4") =
+    keywordSum(0, 0) == 50 and keywordSum(2, 1) == 65 and keywordSum(5, 0) == 100 and keywordSum(0, 4) == 0 .
+
+  *** @stmt J5 @2d444d05 cross-repo facts are filtered to a score of 0.5 or more
+  op scoringSaid : Soup -> Sayings .
+  eq scoringSaid(foreign(OUTSIDE) SOUP) =
+    answers("hippo-memory-adaptations:J5", "lore_assemble_context", "includes " + title(OUTSIDE),
+      passes(foreignText(OUTSIDE))) ;;
+    scoringSaid(SOUP) .
+  eq scoringSaid(SOUP) = nothingSaid [owise] .
+endm

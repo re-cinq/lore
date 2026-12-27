@@ -1,0 +1,105 @@
+*** The onboarding check: the onboard task looks for a manifest and proposes one when there is none.
+*** @spec project-test-interface spec.md#Onboarding+check
+mod PROJECT-TEST-INTERFACE-ONBOARDING is
+  including PROJECT-TEST-INTERFACE-SOLUTION .
+
+  sorts Toolchain Proposal Report Mode .
+  ops nodeToolchain goToolchain : -> Toolchain [ctor] .
+  ops manifestEntry workflowFile : Toolchain -> Proposal [ctor] .
+  ops configured suggested : -> Report [ctor] .
+  ops authoritativeMode fallbackMode errorMode : -> Mode [ctor] .
+
+  op toolchain : Toolchain -> Fact [ctor] .
+  op proposed : Proposal -> Fact [ctor] .
+  op onboarded : Report -> Fact [ctor] .
+  op runsIn : Mode -> Fact [ctor] .
+  ops onboardDue prOpen declined loreDue : -> Fact [ctor] .
+
+  vars TOOLCHAIN : Toolchain .
+  vars SOURCE : Source .
+  vars MODE : Mode .
+  vars PROPOSAL : Proposal .
+  vars SOUP : Soup .
+
+  op declares : Soup -> Bool .
+  eq declares(declared(SOURCE) SOUP) = true .
+  eq declares(SOUP) = false [owise] .
+
+  op scaffold : Soup -> Soup .
+  eq scaffold(toolchain(TOOLCHAIN) SOUP) =
+    proposed(manifestEntry(TOOLCHAIN)) proposed(workflowFile(TOOLCHAIN)) toolchain(TOOLCHAIN) scaffold(SOUP) .
+  eq scaffold(SOUP) = SOUP [owise] .
+
+  op dropProposals : Soup -> Soup .
+  eq dropProposals(proposed(PROPOSAL) SOUP) = dropProposals(SOUP) .
+  eq dropProposals(SOUP) = SOUP [owise] .
+
+  *** @stmt O1 @74155780 the onboard task checks for a manifest and, when there is none, proposes one in the PR
+  op onboard : Soup -> Soup .
+  eq onboard(SOUP) =
+    if declares(SOUP) then onboarded(configured) SOUP
+    else onboarded(suggested) prOpen scaffold(SOUP) fi [owise] .
+  rl [onboard-runs] : { onboardDue SOUP } => { onboard(SOUP) } .
+  eq holds("project-test-interface:O1", prOpen SOUP) = anyProposed(SOUP) .
+  eq holds("project-test-interface:O1", SOUP) = true [owise] .
+
+  op anyProposed : Soup -> Bool .
+  eq anyProposed(proposed(PROPOSAL) SOUP) = true .
+  eq anyProposed(SOUP) = false [owise] .
+
+  *** @stmt O2 @8c055e0c a repo that already declares a manifest is reported configured and gets no scaffold
+  eq holds("project-test-interface:O2", declared(inFile) proposed(PROPOSAL) SOUP) = false .
+  eq holds("project-test-interface:O2", declared(inSettings) proposed(PROPOSAL) SOUP) = false .
+  eq holds("project-test-interface:O2", declared(inFile) onboarded(suggested) SOUP) = false .
+  eq holds("project-test-interface:O2", declared(inSettings) onboarded(suggested) SOUP) = false .
+  eq holds("project-test-interface:O2", SOUP) = true [owise] .
+
+  *** @stmt O3 @b9075dfc each detected toolchain gets its own manifest entry and its own workflow file
+  eq holds("project-test-interface:O3", prOpen toolchain(TOOLCHAIN) SOUP) =
+    has(proposed(manifestEntry(TOOLCHAIN)), SOUP) and has(proposed(workflowFile(TOOLCHAIN)), SOUP) .
+  eq holds("project-test-interface:O3", SOUP) = true [owise] .
+
+  rl [repo-merges-the-scaffold] : { prOpen SOUP } => { declared(fromScaffold) dropProposals(SOUP) } .
+
+  *** @stmt O4 @a158f866 declining the scaffold is a normal outcome: fallback mode, no error
+  rl [repo-drops-the-scaffold] : { prOpen SOUP } => { declined dropProposals(SOUP) } .
+  op modeOf : Soup -> Mode .
+  eq modeOf(SOUP) = if declares(SOUP) then authoritativeMode else fallbackMode fi [owise] .
+  crl [lore-reads-the-repo] : { loreDue SOUP } => { runsIn(modeOf(SOUP)) SOUP }
+    if not has(prOpen, SOUP) /\ not has(onboardDue, SOUP) .
+  eq holds("project-test-interface:O4", declined runsIn(MODE) SOUP) = MODE == fallbackMode .
+  eq holds("project-test-interface:O4", SOUP) = true [owise] .
+
+  op onboardingSaid : Soup -> Sayings .
+  eq onboardingSaid(onboarded(configured) SOUP) =
+    answers("project-test-interface:O2", "lore onboard", "test interface", "configured") .
+  eq onboardingSaid(SOUP) = nothingSaid [owise] .
+
+  op tool : Toolchain -> String .
+  eq tool(nodeToolchain) = "the Node toolchain" .
+  eq tool(goToolchain) = "the Go toolchain" .
+
+  op filed : Proposal -> String .
+  eq filed(manifestEntry(TOOLCHAIN)) = "a manifest entry for " + tool(TOOLCHAIN) .
+  eq filed(workflowFile(TOOLCHAIN)) = "a workflow file for " + tool(TOOLCHAIN) .
+
+  eq say(toolchain(TOOLCHAIN)) = "The repository uses " + tool(TOOLCHAIN) + "." .
+  eq say(proposed(PROPOSAL)) = "The pull request proposes " + filed(PROPOSAL) + "." .
+  eq say(onboarded(configured)) = "Onboarding reports the test interface as configured." .
+  eq say(onboarded(suggested)) = "Onboarding finds no manifest." .
+  eq say(runsIn(authoritativeMode)) = "Lore uses the project's own commands." .
+  eq say(runsIn(fallbackMode)) = "Lore runs in fallback mode." .
+  eq say(runsIn(errorMode)) = "Lore raises an error." .
+  eq say(onboardDue) = "The repository is to be onboarded." .
+  eq say(prOpen) = "The onboarding pull request is open." .
+  eq say(declined) = "The scaffold is declined." .
+  eq say(loreDue) = "" .
+  eq act('onboard-runs) = "The onboard task runs." .
+  eq act('repo-merges-the-scaffold) = "The repository merges the scaffold." .
+  eq act('repo-drops-the-scaffold) = "The repository drops the scaffold." .
+  eq act('lore-reads-the-repo) = "Lore looks for the repository's manifest." .
+  eq claim("project-test-interface:O1") = "the onboarding pull request proposes the missing manifest." .
+  eq claim("project-test-interface:O2") = "a repository that declares a manifest is not scaffolded." .
+  eq claim("project-test-interface:O3") = "each toolchain gets its own entry and workflow file." .
+  eq claim("project-test-interface:O4") = "a repository that declined runs in fallback mode." .
+endm

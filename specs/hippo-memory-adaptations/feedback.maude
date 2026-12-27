@@ -1,0 +1,55 @@
+*** FR-6: the context column, the bounds on what a merge or rejection does, and the audit.
+*** @spec hippo-memory-adaptations spec.md#FR-6
+mod HIPPO-MEMORY-ADAPTATIONS-FEEDBACK is
+  including HIPPO-MEMORY-ADAPTATIONS-OUTCOME .
+  including HIPPO-MEMORY-ADAPTATIONS-METADATA .
+
+  vars ITEMS : Items .
+  vars ITEM : Item .
+  vars TIER NEXT : Tier .
+  vars COUNT AFTER HALF LONGER : Nat .
+  vars LAST STAMP : Stamp .
+  vars SOUP : Soup .
+
+  op hasRefs : Soup -> Bool .
+  eq hasRefs(contextRefs(ITEMS) SOUP) = true .
+  eq hasRefs(SOUP) = false [owise] .
+
+  *** @stmt K1 @e0f206fc tasks have a context_refs column
+  *** @stmt K2 @5156a2e5 creating a task stores the ids of what was assembled
+  eq holds("hippo-memory-adaptations:K1", openPr SOUP) = hasRefs(SOUP) .
+  eq holds("hippo-memory-adaptations:K1", SOUP) = true [owise] .
+  eq holds("hippo-memory-adaptations:K2", SOUP) = holds("hippo-memory-adaptations:K1", SOUP) .
+  eq scenario("hippo-memory-adaptations:K2") =
+    assembled(row(deployFact, startMeta(factRow, noTier))) == deployFact .
+
+  *** @stmt K3 @a80d7f98 a merge adds 5 days, capped at 365; an empty id list does nothing
+  *** no column is ever null here: a row not yet adjusted holds its table default
+  ceq feedback(merged, meta(COUNT, LAST, HALF, TIER)) = meta(COUNT, LAST, 365, TIER) if HALF + 5 > 365 .
+  ceq holds("hippo-memory-adaptations:K3",
+      adjusted(ITEM, merged, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT)) SOUP) = false
+    if LONGER =/= min(HALF + 5, 365) .
+  eq holds("hippo-memory-adaptations:K3", SOUP) = true [owise] .
+  eq scenario("hippo-memory-adaptations:K3") =
+    judged(merged, noItems, openPr) == openPr
+    and feedback(merged, startMeta(factRow, noTier)) == meta(0, never, 35, noTier) .
+
+  *** @stmt K4 @d7d8d6f4 a rejection takes 3 days, never going below 7
+  ceq feedback(rejected, meta(COUNT, LAST, HALF, TIER)) = meta(COUNT, LAST, 7, TIER) if HALF < 10 .
+  ceq holds("hippo-memory-adaptations:K4",
+      adjusted(ITEM, rejected, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT)) SOUP) = false
+    if LONGER < 7 or (HALF >= 10 and LONGER + 3 =/= HALF) .
+  eq holds("hippo-memory-adaptations:K4", SOUP) = true [owise] .
+  eq scenario("hippo-memory-adaptations:K4") =
+    feedback(rejected, startMeta(memoryRow, noTier)) == meta(0, never, 57, noTier) .
+
+  *** @stmt K5 @c375de33 outcome feedback is audit logged
+  *** what the serialized metadata says is not walked
+  eq holds("hippo-memory-adaptations:K5", SOUP) = holds("hippo-memory-adaptations:E8", SOUP) .
+
+  eq claim("hippo-memory-adaptations:K1") = "an open PR's task has its context recorded." .
+  eq claim("hippo-memory-adaptations:K2") = "a created task stores what was assembled for it." .
+  eq claim("hippo-memory-adaptations:K3") = "a merge adds 5 days, up to 365." .
+  eq claim("hippo-memory-adaptations:K4") = "a rejection takes 3 days, down to 7." .
+  eq claim("hippo-memory-adaptations:K5") = "outcome feedback is written to the audit log." .
+endm

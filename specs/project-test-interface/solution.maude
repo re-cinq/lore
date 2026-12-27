@@ -1,0 +1,104 @@
+*** The problem and the solution: the manifest, the two commands, the CI run and where project code may run.
+*** @spec project-test-interface spec.md#Problem+Statement,Solution
+mod PROJECT-TEST-INTERFACE-SOLUTION is
+  including SOUP .
+  including PROMISE .
+  protecting SCREEN .
+  protecting SERVICE .
+
+  sorts Source Venue Test Statement Reason .
+  ops inFile inSettings fromScaffold writtenByClaude : -> Source [ctor] .
+  ops devMachine ciRunner runnerPod sharedService : -> Venue [ctor] .
+  ops loginTest lockoutTest bannerTest : -> Test [ctor] .
+  ops loginStatement lockoutStatement : -> Statement [ctor] .
+  op testFailed : -> Reason [ctor] .
+
+  op declared : Source -> Fact [ctor] .
+  ops pushed posted ingested : -> Fact [ctor] .
+  op asks : Venue -> Fact [ctor] .
+  op ran : Venue -> Fact [ctor] .
+  *** bookkeeping for S5: a context that was asked to run a command and refused
+  op refusedRun : Venue -> Fact [ctor] .
+  op violated : Statement Reason -> Fact [ctor] .
+
+  vars CONTEXT : Venue .
+  vars SOURCE : Source .
+  vars SOUP : Soup .
+  vars TEST : Test .
+
+  eq ran(CONTEXT) ran(CONTEXT) = ran(CONTEXT) .
+
+  *** the tests of the repository the examples run on: the anchor each carries
+  op anchored : Test -> Bool .
+  eq anchored(bannerTest) = false .
+  eq anchored(TEST) = true [owise] .
+
+  op anchorOf : Test -> Statement .
+  eq anchorOf(loginTest) = loginStatement .
+  eq anchorOf(lockoutTest) = lockoutStatement .
+
+  *** @skip @417b019a describes how discovery by file-name pattern falls short before this feature
+  *** @skip @bb0274c6 describes the coarse, CI-coupled bulk upload of the design this one replaces
+  *** @skip @85b686a3 describes what Lore is not told before this feature
+
+  *** @stmt S1 @91567dc4 tests.list enumerates the repo's tests as descriptors
+  *** @stmt S2 @2f975871 tests.run runs one test with coverage and returns pass or fail and the covered chunks
+  *** @stmt S3 @83e764a4 the binary runs the manifest in CI, parses coverage and posts the report to ci-tests
+  rl [ci-runs-the-manifest] : { pushed declared(SOURCE) SOUP } =>
+    { posted ran(ciRunner) declared(SOURCE) SOUP } .
+
+  op solutionSaid : Soup -> Sayings .
+  eq solutionSaid(SOUP) =
+    answers("project-test-interface:S1", "tests.list", "prints", "a JSON array of test descriptors") ;;
+    answers("project-test-interface:S2", "tests.run <id>", "prints", "passed and the covered chunks") ;;
+    answers("project-test-interface:S3", "lore-code-trace", "posts to", "POST /api/webhook/ci-tests") ;;
+    answers("project-test-interface:S3", "lore-code-trace", "coverage parsed by", "the binary") ;;
+    answers("project-test-interface:S3", "POST /api/repos/:o/:r/test-report", "route", "removed") ;;
+    answers("project-test-interface:S3", "POST /api/repos/:o/:r/coverage", "route", "removed") .
+
+  *** @stmt S4 @bb6381b8 ingest seeds chunks and coverage, links anchored tests and raises violated on a failing one
+  eq holds("project-test-interface:S4", ingested SOUP) = projected(SOUP) .
+  eq holds("project-test-interface:S4", SOUP) = true [owise] .
+  eq promise("project-test-interface:S4") = [] (there(posted) -> <> there(violated(loginStatement, testFailed))) .
+
+  *** every reported test left its chunk, its coverage and, when anchored, its link; the data model says how
+  op projected : Soup -> Bool .
+
+  *** @stmt S5 @b0e3e0ce project code runs only on the dev machine, in CI or in the runner pod, never on shared services
+  op execute : Venue -> Fact .
+  eq execute(sharedService) = refusedRun(sharedService) .
+  eq execute(CONTEXT) = ran(CONTEXT) [owise] .
+  rl [context-is-asked-to-run] : { asks(CONTEXT) SOUP } => { execute(CONTEXT) SOUP } .
+  eq holds("project-test-interface:S5", ran(sharedService) SOUP) = false .
+  eq holds("project-test-interface:S5", refusedRun(devMachine) SOUP) = false .
+  eq holds("project-test-interface:S5", refusedRun(ciRunner) SOUP) = false .
+  eq holds("project-test-interface:S5", refusedRun(runnerPod) SOUP) = false .
+  eq holds("project-test-interface:S5", SOUP) = true [owise] .
+
+  op placed : Venue -> String .
+  eq placed(devMachine) = "the dev machine" .
+  eq placed(ciRunner) = "CI" .
+  eq placed(runnerPod) = "the runner pod" .
+  eq placed(sharedService) = "a shared service" .
+
+  op titled : Statement -> String .
+  eq titled(loginStatement) = "the login statement" .
+  eq titled(lockoutStatement) = "the lockout statement" .
+
+  eq say(declared(inFile)) = "The repository declares a manifest in its file." .
+  eq say(declared(inSettings)) = "The repository declares a manifest in its settings." .
+  eq say(declared(fromScaffold)) = "The repository now declares the scaffolded manifest." .
+  eq say(declared(writtenByClaude)) = "The repository now declares the manifest Claude wrote." .
+  eq say(pushed) = "A commit is pushed." .
+  eq say(posted) = "The test report is posted." .
+  eq say(ingested) = "The report is ingested." .
+  eq say(asks(CONTEXT)) = "A test run is asked for on " + placed(CONTEXT) + "." .
+  eq say(ran(CONTEXT)) = "Project code ran on " + placed(CONTEXT) + "." .
+  eq say(refusedRun(CONTEXT)) = "The run is refused on " + placed(CONTEXT) + "." .
+  eq say(violated(loginStatement, testFailed)) = "The login statement is marked violated." .
+  eq say(violated(lockoutStatement, testFailed)) = "The lockout statement is marked violated." .
+  eq act('ci-runs-the-manifest) = "CI runs the manifest and posts the report." .
+  eq act('context-is-asked-to-run) = "A context is asked to run a test." .
+  eq claim("project-test-interface:S4") = "an ingested report reaches the graph, and a failing test marks it." .
+  eq claim("project-test-interface:S5") = "project code runs only in the three trusted contexts." .
+endm

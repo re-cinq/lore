@@ -1,0 +1,77 @@
+*** Contradiction detection while facts are extracted from a written memory.
+*** @spec temporal-fact-invalidation spec.md#FR-2
+mod TEMPORAL-FACT-INVALIDATION-DETECTION is
+  including TEMPORAL-FACT-INVALIDATION-COLUMNS .
+
+  *** a memory written and not yet extracted
+  op memory : Text -> Fact [ctor] .
+  *** bookkeeping: extraction of this memory ran; detection failed while it did
+  ops extracted detectionFailed : Text -> Fact [ctor] .
+  op configured : Nat -> Fact [ctor] .
+
+  vars TEXT OTHER THIRD : Text .
+  vars FROM LATER TIME LIMIT PERCENT : Nat .
+  vars STAMP : Stamp .
+  vars REF MORE : Ref .
+  vars SOUP : Soup .
+
+  *** cosine similarity in hundredths
+  op similarity : Text Text -> Nat [comm] .
+  eq similarity(TEXT, TEXT) = 100 .
+  eq similarity(rest, grpc) = 85 .
+  ceq similarity(TEXT, OTHER) = 95 if TEXT =/= OTHER /\ isCi(TEXT) /\ isCi(OTHER) .
+  eq similarity(TEXT, OTHER) = 30 [owise] .
+
+  *** @stmt D3 @23f8d118 the threshold is configurable and 0.92 by default
+  op threshold : Soup -> Nat .
+  eq threshold(configured(PERCENT) SOUP) = PERCENT .
+  eq threshold(SOUP) = 92 [owise] .
+  eq scenario("temporal-fact-invalidation:D3") =
+    threshold(none) == 92 and threshold(configured(80)) == 80 .
+
+  *** @stmt D2 @03554293 each valid match at or above the threshold gets valid_to = now and invalidated_by
+  op invalidate : Text Nat Nat Soup -> Soup .
+  ceq invalidate(TEXT, TIME, s LIMIT, row(OTHER, FROM, unset, nobody) SOUP) =
+      row(OTHER, FROM, atStep(TIME), byFact(TEXT)) audit(OTHER, TEXT) invalidate(TEXT, TIME, LIMIT, SOUP)
+    if similarity(TEXT, OTHER) >= threshold(SOUP) .
+  eq invalidate(TEXT, TIME, LIMIT, SOUP) = SOUP [owise] .
+  ceq holds("temporal-fact-invalidation:D2",
+      extracted(TEXT) row(TEXT, LATER, STAMP, REF) row(OTHER, FROM, unset, MORE) SOUP) = false
+    if FROM < LATER /\ similarity(TEXT, OTHER) >= threshold(SOUP) /\ not has(detectionFailed(TEXT), SOUP) .
+  eq holds("temporal-fact-invalidation:D2", SOUP) = true [owise] .
+
+  *** @stmt D1 @a6c266f5 after extraction, each new fact is compared with the existing valid facts
+  eq holds("temporal-fact-invalidation:D1", audit(TEXT, OTHER) audit(TEXT, THIRD) SOUP) = false .
+  eq holds("temporal-fact-invalidation:D1", SOUP) = true [owise] .
+
+  *** @stmt D4 @2ab4ceea detection runs inline in the extraction, not as a separate step
+  *** at most 5 matches are taken (NFR-1)
+  op extract : Text Soup -> Soup .
+  eq extract(TEXT, memory(TEXT) embedding(working) clockAt(TIME) SOUP) =
+    embedding(working) clockAt(s TIME) invalidate(TEXT, s TIME, 5, SOUP)
+    row(TEXT, s TIME, unset, nobody) extracted(TEXT) [owise] .
+  eq extract(TEXT, memory(TEXT) embedding(failing) clockAt(TIME) SOUP) =
+    embedding(failing) clockAt(s TIME) SOUP
+    row(TEXT, s TIME, unset, nobody) extracted(TEXT) detectionFailed(TEXT) [owise] .
+  rl [facts-extracted] : { memory(TEXT) SOUP } => { extract(TEXT, memory(TEXT) SOUP) } .
+
+  *** @stmt D5 @f1df92ab if detection fails the new fact is still stored and no old fact is invalidated
+  rl [embedding-fails] : { embedding(working) SOUP } => { embedding(failing) SOUP } .
+  rl [embedding-recovers] : { embedding(failing) SOUP } => { embedding(working) SOUP } .
+  ceq holds("temporal-fact-invalidation:D5", detectionFailed(TEXT) SOUP) = false
+    if not stored(TEXT, SOUP) .
+  eq holds("temporal-fact-invalidation:D5",
+    detectionFailed(TEXT) row(OTHER, FROM, STAMP, byFact(TEXT)) SOUP) = false .
+  eq holds("temporal-fact-invalidation:D5", SOUP) = true [owise] .
+
+  eq say(memory(TEXT)) = "An agent has written a memory: '" + worded(TEXT) + "'." .
+  eq say(extracted(TEXT)) = "" .
+  eq say(detectionFailed(TEXT)) = "Detection failed for '" + worded(TEXT) + "', so nothing is invalidated." .
+  eq say(configured(PERCENT)) = "The threshold is set to " + string(PERCENT, 10) + " hundredths." .
+  eq act('facts-extracted) = "Facts are extracted from the memory." .
+  eq act('embedding-fails) = "The embedding service goes down." .
+  eq act('embedding-recovers) = "The embedding service comes back." .
+  eq claim("temporal-fact-invalidation:D1") = "only a valid fact is invalidated, so none is invalidated twice." .
+  eq claim("temporal-fact-invalidation:D2") = "detection leaves no older valid match behind." .
+  eq claim("temporal-fact-invalidation:D5") = "a failed detection stores the fact and invalidates nothing." .
+endm

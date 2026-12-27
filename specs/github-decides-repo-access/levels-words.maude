@@ -1,0 +1,52 @@
+*** The words of the Step 2 part, kept apart so that section's statements fit one file.
+*** @spec github-decides-repo-access spec.md#Step+2
+mod GITHUB-DECIDES-REPO-ACCESS-LEVELS-WORDS is
+  including GITHUB-DECIDES-REPO-ACCESS-LEVELS .
+
+  var ROUTE : String .
+  var CALLER : Caller .
+  var ASKER : Asker .
+  vars NUM SCOPE PERM STATUS : Nat .
+  vars FLAG SHOWN HIDDEN : Bool .
+
+  op levelName : Nat -> String .
+  eq levelName(NUM) = if NUM == 0 then "nothing" else if NUM == 1 then "read" else if NUM == 2 then "write"
+    else if NUM == 3 then "maintain" else "admin" fi fi fi fi .
+  op callerName : Caller -> String .
+  eq callerName(person(SCOPE)) = "A person whose session carries " + levelName(SCOPE) .
+  eq callerName(service(SCOPE)) = "A service token with scope " + levelName(SCOPE) .
+
+  eq say(menu(ROUTE)) = "" .
+  eq say(offer(CALLER)) = "" .
+  eq say(gives(PERM, FLAG)) = "" .
+  eq say(step(NUM)) = "The install is at Step " + string(NUM, 10) + "." .
+  eq say(call(CALLER, ROUTE)) = callerName(CALLER) + " calls " + ROUTE + "." .
+  eq say(granted(PERM, FLAG)) = "GitHub gives the person " + levelName(reading(PERM, FLAG)) + " on the repository." .
+  eq say(done(CALLER, ROUTE, STATUS, ASKER)) = "The guard answers " + string(STATUS, 10) + "." .
+  eq say(rows(SHOWN, HIDDEN)) = if SHOWN then "Rows are returned." else "No rows are returned." fi .
+  eq say(merged) = "The repository's onboarding pull request has merged." .
+  eq say(noRepoId) = "GitHub does not answer the repository's id." .
+  eq say(onboarded(STATUS)) = "The onboarding transaction answers " + string(STATUS, 10) + "." .
+
+  eq act('caller-calls) = "A caller calls a route." .
+  eq act('level-falls) = "The person's permission falls on GitHub." .
+  eq act('guard-answers) = "The repository guard answers." .
+  eq act('onboarding-pr-merges) = "The onboarding pull request merges." .
+  eq act('github-gives-no-id) = "GitHub gives no repository id." .
+  eq act('onboarding-decided) = "The onboarding transaction decides." .
+
+  eq claim("github-decides-repo-access:FR-007") = "a person below the declared level is answered 403." .
+  eq claim("github-decides-repo-access:FR-008") = "Step 2 asks GitHub as the App, Step 3 with the person's token." .
+  eq claim("github-decides-repo-access:FR-002") = "a route that changes nothing needs read." .
+  eq claim("github-decides-repo-access:FR-003") = "a change to a repository needs write or more." .
+  eq claim("github-decides-repo-access:FR-260") = "a person gets only rows of repositories they can read." .
+  eq claim("github-decides-repo-access:FR-262") = "a repository read is refused to a person without read." .
+  eq claim("github-decides-repo-access:FR-488") = "approving a plan needs write." .
+  eq claim("github-decides-repo-access:FR-489") = "a missing plan is 404 to a person only." .
+  eq claim("github-decides-repo-access:FR-165") = "no route outside the listed admin routes declares admin." .
+  eq claim("github-decides-repo-access:FR-737") = "the maintain routes are exactly the listed ones." .
+  eq claim("github-decides-repo-access:FR-738") = "a setting outside the maintainers' list needs admin." .
+  eq claim("github-decides-repo-access:FR-739") = "switching auto-merge needs maintain." .
+  eq claim("github-decides-repo-access:FR-697") = "onboarding a merged repository needs admin." .
+  eq claim("github-decides-repo-access:FR-700") = "a first onboarding with no repository id creates nothing." .
+endm

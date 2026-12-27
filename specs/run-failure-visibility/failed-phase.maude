@@ -1,0 +1,81 @@
+*** FR2: a failed run is a failed phase, and the failure block it renders.
+*** @spec run-failure-visibility spec.md#FR2
+mod RUN-FAILURE-VISIBILITY-FAILED-PHASE is
+  including RUN-FAILURE-VISIBILITY-RUN-OUTCOME .
+  protecting SCREEN .
+
+  sort Phase .
+  ops working waiting merging done failedPhase : -> Phase [ctor] .
+  op failedRow : -> Fact [ctor] .
+
+  vars STATUS : Status .
+  vars OUTCOME : Outcome .
+  vars REASON : Reason .
+  vars SOUP : Soup .
+
+  op phaseOf : Payload Soup -> Phase .
+  eq phaseOf(payload(failed, OUTCOME, REASON), SOUP) = failedPhase .
+  eq phaseOf(payload(STATUS, OUTCOME, REASON), failedRow SOUP) = failedPhase .
+  eq phaseOf(payload(STATUS, OUTCOME, REASON), SOUP) = todayPhase(STATUS) [owise] .
+  op todayPhase : Status -> Phase .
+  eq todayPhase(midFlight) = working .
+  eq todayPhase(parked) = waiting .
+  eq todayPhase(awaitingMerge) = merging .
+  eq todayPhase(finished) = done .
+  eq todayPhase(failed) = failedPhase .
+
+  op shownPhase : Soup -> Phase .
+  eq shownPhase(run(STATUS, OUTCOME, REASON) SOUP) = phaseOf(project(STATUS, OUTCOME, REASON), SOUP) .
+
+  *** @stmt R3 @6d690ce7 a run whose status is failed is in the failed phase, whatever its node rows say
+  eq holds("run-failure-visibility:R3", run(failed, OUTCOME, REASON) SOUP) =
+    shownPhase(run(failed, OUTCOME, REASON) SOUP) == failedPhase .
+  eq holds("run-failure-visibility:R3", SOUP) = true [owise] .
+  eq scenario("run-failure-visibility:R3") =
+    shownPhase(run(failed, failure, pushedNothing)) == failedPhase .
+
+  *** @stmt R4 @2ecb0636 a run with a failed node row is in the failed phase
+  eq holds("run-failure-visibility:R4", failedRow SOUP) = shownPhase(failedRow SOUP) == failedPhase .
+  eq holds("run-failure-visibility:R4", SOUP) = true [owise] .
+
+  *** @stmt R5 @19ede11e a terminal run that did not fail is done
+  eq holds("run-failure-visibility:R5", run(finished, OUTCOME, REASON) SOUP) =
+    has(failedRow, SOUP) or shownPhase(run(finished, OUTCOME, REASON) SOUP) == done .
+  eq holds("run-failure-visibility:R5", SOUP) = true [owise] .
+
+  *** how the planning line moves; a failed visit writes its row before the run is closed
+  crl [line-parks] : { run(midFlight, OUTCOME, REASON) SOUP } => { run(parked, OUTCOME, REASON) SOUP }
+    if not has(failedRow, SOUP) .
+  crl [line-ends] : { run(midFlight, OUTCOME, REASON) SOUP } => { run(finished, succeeded, REASON) SOUP }
+    if not has(failedRow, SOUP) .
+  rl [line-merges] : { run(awaitingMerge, OUTCOME, REASON) SOUP } => { run(finished, succeeded, REASON) SOUP } .
+  crl [visit-fails] : { run(midFlight, OUTCOME, REASON) SOUP } =>
+    { failedRow run(midFlight, OUTCOME, REASON) SOUP } if not has(failedRow, SOUP) .
+  crl [walk-fails] : { run(STATUS, OUTCOME, REASON) SOUP } => { run(failed, failure, pushedNothing) SOUP }
+    if STATUS =/= finished /\ STATUS =/= failed .
+
+  op reasonText : Reason -> String .
+  eq reasonText(noReason) = "" .
+  eq reasonText(pushedNothing) = "the push node reported success but pushed nothing" .
+
+  *** @stmt R6 @3f494c57 a run-level failure renders FailureBlock with its reason, transcript link and Retry
+  op failureSaid : Soup -> Sayings .
+  eq failureSaid(run(failed, OUTCOME, REASON) SOUP) =
+    shows("run-failure-visibility:R6", "failure-block", "slot", "feature.body") ;;
+    shows("run-failure-visibility:R6", "failure-reason", "within", "failure-block") ;;
+    shows("run-failure-visibility:R6", "failure-reason", "label",
+      reasonText(reasonOf(project(failed, OUTCOME, REASON)))) ;;
+    shows("run-failure-visibility:R6", "transcript-link", "within", "failure-block") ;;
+    shows("run-failure-visibility:R6", "retry", "within", "failure-block") .
+  eq failureSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(failedRow) = "A node row is failed." .
+  eq act('line-parks) = "The line parks on the author." .
+  eq act('line-ends) = "The line ends cleanly." .
+  eq act('line-merges) = "The merge lands." .
+  eq act('visit-fails) = "A visit fails." .
+  eq act('walk-fails) = "The run fails between nodes." .
+  eq claim("run-failure-visibility:R3") = "a failed run is in the failed phase." .
+  eq claim("run-failure-visibility:R4") = "a failed node row means the failed phase." .
+  eq claim("run-failure-visibility:R5") = "a terminal run that did not fail is done." .
+endm

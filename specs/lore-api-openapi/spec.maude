@@ -1,0 +1,5 @@
+*** The whole model of the OpenAPI document spec: its parts by section.
+*** @spec lore-api-openapi spec.md
+mod LORE-API-OPENAPI is
+  including LORE-API-OPENAPI-SUCCESS .
+endm

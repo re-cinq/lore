@@ -1,0 +1,113 @@
+*** Scenario 1: a search returns facts and memories, and being returned strengthens them.
+*** @spec hippo-memory-adaptations spec.md#Scenario+1
+mod HIPPO-MEMORY-ADAPTATIONS-RETRIEVAL is
+  including CLOCK .
+  including PROMISE .
+
+  sorts Item Items Tier Stamp Meta .
+  subsort Item < Items .
+
+  ops deployFact newerFact episodeFact memoryFact rankingNote freshNote : -> Item [ctor] .
+  op noItems : -> Items [ctor] .
+  op _,_ : Items Items -> Items [ctor assoc comm id: noItems] .
+
+  *** the confidence of a memory, which has none
+  op noTier : -> Tier [ctor] .
+  op never : -> Stamp [ctor] .
+  op atStep : Nat -> Stamp [ctor] .
+  *** retrieval_count, last_retrieved_at, half_life_days, confidence
+  op meta : Nat Stamp Nat Tier -> Meta [ctor] .
+
+  op row : Item Meta -> Fact [ctor] .
+  *** created_at, in steps; one step is 30 days
+  op made : Item Nat -> Fact [ctor] .
+  op searches : Nat -> Fact [ctor] .
+  *** results already returned whose update has not yet landed
+  op pending : Items -> Fact [ctor] .
+  *** bookkeeping: the row before and after the last update a search made to it, and when
+  op searched : Item Meta Meta Nat -> Fact [ctor] .
+
+  vars ITEM : Item .
+  vars TIER NEXT : Tier .
+  vars COUNT AFTER HALF LONGER TIME MADE DONE : Nat .
+  vars LAST STAMP : Stamp .
+  vars META OTHER : Meta .
+  vars SOUP : Soup .
+
+  op called : Item -> String .
+  eq called(deployFact) = "the deploy fact" .
+  eq called(newerFact) = "the newer fact" .
+  eq called(episodeFact) = "the episode's fact" .
+  eq called(memoryFact) = "the memory's fact" .
+  eq called(rankingNote) = "the ranking memory" .
+  eq called(freshNote) = "the fresh memory" .
+
+  *** invalidated rows are no search hit; the conflicts part says which those are
+  op retrievable : Item Soup -> Bool .
+  eq retrievable(ITEM, SOUP) = true [owise] .
+
+  op returned : Soup Soup -> Items .
+  ceq returned(row(ITEM, META) SOUP, OTHERS:Soup) = ITEM, returned(SOUP, OTHERS:Soup)
+    if retrievable(ITEM, OTHERS:Soup) .
+  eq returned(SOUP, OTHERS:Soup) = noItems [owise] .
+
+  op waiting : Soup -> Bool .
+  eq waiting(pending(ITEMS:Items) SOUP) = true .
+  eq waiting(SOUP) = false [owise] .
+
+  *** @stmt A1 @d91a970b an agent searches
+  *** two searches are enough to walk; the spec sets no bound
+  crl [agent-searches] : { searches(DONE) SOUP } =>
+    { searches(s DONE) pending(returned(SOUP, SOUP)) SOUP }
+    if DONE < 2 /\ not waiting(SOUP) /\ returned(SOUP, SOUP) =/= noItems .
+
+  *** @skip @a197df09 the RRF ranking and the number of results are outside what the model walks
+
+  *** a stale fact comes back to life; the confidence part says to what
+  op revived : Tier -> Tier .
+  eq revived(TIER) = TIER [owise] .
+
+  *** @stmt A3 @04fd7b88 each returned row counts one more retrieval and lives two days longer
+  op strengthen : Meta Nat -> Meta .
+  eq strengthen(meta(COUNT, LAST, HALF, TIER), TIME) =
+    meta(s COUNT, atStep(TIME), min(HALF + 2, 365), revived(TIER)) [owise] .
+
+  *** @stmt A4 @002fb286 a retrieved row is more recent and longer lived, so it scores higher
+  ceq holds("hippo-memory-adaptations:A4",
+      searched(ITEM, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT), TIME) SOUP) = false
+    if STAMP =/= atStep(TIME) or (LONGER <= HALF and HALF < 365) .
+  eq holds("hippo-memory-adaptations:A4", SOUP) = true [owise] .
+
+  *** @stmt A5 @7be42ff5 every search hit updates retrieval_count and last_retrieved_at, facts and memories
+  ceq holds("hippo-memory-adaptations:A5",
+      searched(ITEM, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT), TIME) SOUP) = false
+    if AFTER =/= s COUNT or STAMP =/= atStep(TIME) .
+  eq holds("hippo-memory-adaptations:A5", SOUP) = true [owise] .
+
+  *** @stmt A6 @4d178a10 half_life_days grows by 2 per retrieval, capped at 365
+  ceq holds("hippo-memory-adaptations:A6",
+      searched(ITEM, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT), TIME) SOUP) = false
+    if LONGER =/= min(HALF + 2, 365) .
+  eq holds("hippo-memory-adaptations:A6", SOUP) = true [owise] .
+
+  *** @stmt A7 @cf2e58bf recency is counted from the last retrieval, from creation only when there is none
+  *** the score itself, and how half_life_days enters it, is FR-7's
+  op recency : Meta Nat -> Nat .
+  eq recency(meta(COUNT, atStep(TIME), HALF, TIER), MADE) = TIME .
+  eq recency(meta(COUNT, never, HALF, TIER), MADE) = MADE .
+
+  eq say(row(ITEM, meta(COUNT, LAST, HALF, TIER))) =
+    called(ITEM) + " has " + string(COUNT, 10) + " retrievals, a half-life of " + string(HALF, 10)
+    + " days" + tierWords(TIER) + "." .
+  op tierWords : Tier -> String .
+  eq tierWords(noTier) = "" .
+  eq say(made(ITEM, TIME)) = "" .
+  eq say(searches(DONE)) = "" .
+  eq say(pending(ITEMS:Items)) = "The search has answered; its update is still to land." .
+  eq unsay(pending(ITEMS:Items), SOUP) = "The update has landed." .
+  eq say(searched(ITEM, META, OTHER, TIME)) = "" .
+  eq act('agent-searches) = "An agent searches memory." .
+  eq claim("hippo-memory-adaptations:A4") = "a retrieved row is more recent and longer lived." .
+  eq claim("hippo-memory-adaptations:A5") = "every search hit updates the count and the last retrieval." .
+  eq claim("hippo-memory-adaptations:A6") = "a retrieval adds two days of half-life, up to 365." .
+endm

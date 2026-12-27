@@ -1,0 +1,102 @@
+*** Scenario 5: a task's context is recorded, and its PR's fate changes the half-lives.
+*** @spec hippo-memory-adaptations spec.md#Scenario+5
+mod HIPPO-MEMORY-ADAPTATIONS-OUTCOME is
+  including HIPPO-MEMORY-ADAPTATIONS-RETRIEVAL .
+
+  sort Outcome .
+  ops merged rejected : -> Outcome [ctor] .
+
+  op taskWanted : -> Fact [ctor] .
+  *** pipeline.tasks.context_refs, and the task's PR
+  op contextRefs : Items -> Fact [ctor] .
+  op openPr : -> Fact [ctor] .
+  op closedPr : Outcome -> Fact [ctor] .
+  op audit : Item Outcome -> Fact [ctor] .
+  *** bookkeeping: what the outcome did to a row
+  op adjusted : Item Outcome Meta Meta -> Fact [ctor] .
+
+  vars ITEM : Item .
+  vars ITEMS : Items .
+  vars TIER NEXT : Tier .
+  vars COUNT AFTER HALF LONGER : Nat .
+  vars LAST STAMP : Stamp .
+  vars META OTHER : Meta .
+  vars OUTCOME : Outcome .
+  vars SOUP : Soup .
+
+  op assembled : Soup -> Items .
+  eq assembled(row(ITEM, META) SOUP) = ITEM, assembled(SOUP) .
+  eq assembled(SOUP) = noItems [owise] .
+
+  *** @stmt E3 @970892a1 the facts and memories of the task's context assembly are found again
+  *** @stmt E6 @b6bc9c04 creating a task records what was assembled as its context
+  rl [task-is-created] : { taskWanted SOUP } => { contextRefs(assembled(SOUP)) openPr SOUP } .
+
+  op feedback : Outcome Meta -> Meta .
+  eq feedback(merged, meta(COUNT, LAST, HALF, TIER)) = meta(COUNT, LAST, HALF + 5, TIER) [owise] .
+  eq feedback(rejected, meta(COUNT, LAST, HALF, TIER)) = meta(COUNT, LAST, sd(HALF, 3), TIER) [owise] .
+
+  op judged : Outcome Items Soup -> Soup .
+  eq judged(OUTCOME, noItems, SOUP) = SOUP .
+  eq judged(OUTCOME, (ITEM, ITEMS), row(ITEM, META) SOUP) =
+    judged(OUTCOME, ITEMS, row(ITEM, feedback(OUTCOME, META))
+      adjusted(ITEM, OUTCOME, META, feedback(OUTCOME, META)) audit(ITEM, OUTCOME) SOUP) .
+
+  *** @stmt E1 @d5989eb7 a PR merges
+  *** @stmt E2 @67cfd0c1 merge-check finds the task that made the PR
+  rl [pr-merges] : { openPr contextRefs(ITEMS) SOUP } =>
+    { judged(merged, ITEMS, closedPr(merged) contextRefs(ITEMS) SOUP) } .
+  rl [pr-is-rejected] : { openPr contextRefs(ITEMS) SOUP } =>
+    { judged(rejected, ITEMS, closedPr(rejected) contextRefs(ITEMS) SOUP) } .
+
+  op judgedAll : Outcome Items Soup -> Bool .
+  eq judgedAll(OUTCOME, noItems, SOUP) = true .
+  eq judgedAll(OUTCOME, (ITEM, ITEMS), adjusted(ITEM, OUTCOME, META, OTHER) SOUP) =
+    judgedAll(OUTCOME, ITEMS, SOUP) .
+  eq judgedAll(OUTCOME, ITEMS, SOUP) = false [owise] .
+
+  *** @stmt E4 @b081448e a merged PR adds 5 days to every contributing row
+  ceq holds("hippo-memory-adaptations:E4",
+      adjusted(ITEM, merged, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT)) SOUP) = false
+    if LONGER =/= HALF + 5 .
+  ceq holds("hippo-memory-adaptations:E4", closedPr(merged) contextRefs(ITEMS) SOUP) = false
+    if not judgedAll(merged, ITEMS, SOUP) .
+  eq holds("hippo-memory-adaptations:E4", SOUP) = true [owise] .
+
+  *** @stmt E5 @a5f1daea a rejected PR takes 3 days from every contributing row
+  ceq holds("hippo-memory-adaptations:E5",
+      adjusted(ITEM, rejected, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT)) SOUP) = false
+    if LONGER + 3 =/= HALF .
+  ceq holds("hippo-memory-adaptations:E5", closedPr(rejected) contextRefs(ITEMS) SOUP) = false
+    if not judgedAll(rejected, ITEMS, SOUP) .
+  eq holds("hippo-memory-adaptations:E5", SOUP) = true [owise] .
+
+  op listed : Item Soup -> Bool .
+  eq listed(ITEM, contextRefs((ITEM, ITEMS)) SOUP) = true .
+  eq listed(ITEM, SOUP) = false [owise] .
+
+  *** @stmt E7 @82acd135 merge-check adjusts the rows context_refs names, and those
+  ceq holds("hippo-memory-adaptations:E7", adjusted(ITEM, OUTCOME, META, OTHER) SOUP) = false
+    if not listed(ITEM, SOUP) .
+  eq holds("hippo-memory-adaptations:E7", SOUP) = true [owise] .
+
+  *** @stmt E8 @7371c6bf every adjustment is in the audit log
+  ceq holds("hippo-memory-adaptations:E8", adjusted(ITEM, OUTCOME, META, OTHER) SOUP) = false
+    if not has(audit(ITEM, OUTCOME), SOUP) .
+  eq holds("hippo-memory-adaptations:E8", SOUP) = true [owise] .
+
+  eq say(taskWanted) = "" .
+  eq say(contextRefs(ITEMS)) = "The task records its context." .
+  eq say(openPr) = "The task's PR is open." .
+  eq say(closedPr(merged)) = "The PR is merged." .
+  eq say(closedPr(rejected)) = "The PR is rejected." .
+  eq say(audit(ITEM, OUTCOME)) = "" .
+  eq say(adjusted(ITEM, OUTCOME, META, OTHER)) = "" .
+  eq act('task-is-created) = "A task is created." .
+  eq act('pr-merges) = "merge-check sees the PR merged." .
+  eq act('pr-is-rejected) = "merge-check sees the PR rejected." .
+  eq claim("hippo-memory-adaptations:E4") = "a merge adds 5 days to every contributing row." .
+  eq claim("hippo-memory-adaptations:E5") = "a rejection takes 3 days from every contributing row." .
+  eq claim("hippo-memory-adaptations:E7") = "only rows the task's context names are adjusted." .
+  eq claim("hippo-memory-adaptations:E8") = "every adjustment is audited." .
+endm

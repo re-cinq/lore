@@ -1,0 +1,25 @@
+*** What the check of the sidebar version spec runs: the kernel, the spec, where a search starts.
+load ../../kernel/all.maude
+load availability.maude
+load route.maude
+load sidebar.maude
+load spec.maude
+
+mod SIDEBAR-VERSION-CHECK is
+  including SIDEBAR-VERSION .
+  including STORY .
+
+  vars SOUP : Soup .
+  vars RUNNING LATEST : Version .
+
+  eq checked = "sidebar-version" .
+  eq horizon = 3 .
+
+  op load : Version Version -> Soup .
+  eq load(RUNNING, LATEST) =
+    chartTag(RUNNING) github(LATEST, healthy) page(unread) reads(0) mode(expanded) now(0) .
+  eq start("release install") = load(tag(1, 2, 3), tag(1, 2, 3)) .
+  eq start("internal cluster") = load(shortSha, tag(1, 3, 0)) .
+  eq start("ahead of the latest") = load(tag(1, 10, 0), tag(1, 9, 0)) .
+  eq said(SOUP) = sidebarVersionSaid(SOUP) .
+endm

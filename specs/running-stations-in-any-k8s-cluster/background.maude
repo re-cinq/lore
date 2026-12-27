@@ -1,0 +1,42 @@
+*** The problem the spec answers and the reasons it gives.
+*** @spec running-stations-in-any-k8s-cluster spec.md#Problem+Statement,Rationale
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-BACKGROUND is
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-PAGE .
+
+  vars CLUSTER : Cluster .
+  vars SOUP : Soup .
+  vars KEY : Nat .
+
+  *** @skip @42b1172a describes the state before this feature; FR4, FR20 and FR21 state what replaces it
+  *** @skip @cc1d63cc describes the state before this feature; FR2, FR3 and FR15 state what replaces it
+  *** @skip @42ea088d describes the state before this feature; FR5 and FR6 state what replaces it
+  *** @skip @a2c17bb7 describes the state before this feature; FR28 to FR30 state what replaces it
+  *** @skip @46cae95f describes the state before this feature; FR25 and FR26 state what replaces it
+
+  *** @stmt N1 @9101ca62 the floor owns each cluster; Lore keeps only the floor it joined and who connected it
+  eq holds("running-stations-in-any-k8s-cluster:N1", loreKeepsToken SOUP) = false .
+  eq holds("running-stations-in-any-k8s-cluster:N1", SOUP) = true [owise] .
+
+  *** @stmt N2 @d1604b5d the floor never calls a cluster, so there is no restart
+  op restartSaid : Soup -> Sayings .
+  eq restartSaid(onFloor(CLUSTER) SOUP) =
+    hides("running-stations-in-any-k8s-cluster:N2", "restart button of " + called(CLUSTER)) ;; restartSaid(SOUP) .
+  eq restartSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt N3 @c151b6b1 a floor is named by its public URL
+  op backgroundSaid : Soup -> Sayings .
+  eq backgroundSaid(SOUP) =
+    answers("running-stations-in-any-k8s-cluster:N3", "GET /api/clusters/floors", "names a floor by", "public URL") ;;
+    restartSaid(SOUP) .
+
+  *** @stmt N4 @54a08b10 the replaced token works until the new one is used, so there is no moment without one
+  ceq holds("running-stations-in-any-k8s-cluster:N4", onFloor(CLUSTER) secret(CLUSTER, KEY) SOUP) = false
+    if not works(CLUSTER, KEY, onFloor(CLUSTER) SOUP) /\ not has(revokedNow(CLUSTER), SOUP) .
+  eq holds("running-stations-in-any-k8s-cluster:N4", SOUP) = true [owise] .
+
+  *** @skip @0af644cd where the code lives is outside what the model walks
+
+  eq claim("running-stations-in-any-k8s-cluster:N1") = "Lore keeps no token of a cluster." .
+  eq claim("running-stations-in-any-k8s-cluster:N4") =
+    "a cluster is never left without a working credential while its token is replaced." .
+endm

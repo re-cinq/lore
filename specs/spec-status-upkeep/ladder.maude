@@ -1,0 +1,144 @@
+*** The status ladder: what a doc's test links entitle its header to say.
+*** @spec spec-status-upkeep spec.md#The+status+ladder
+mod SPEC-STATUS-UPKEEP-LADDER is
+  including SOUP .
+  protecting PHRASES .
+  protecting CONVERSION .
+
+  sorts DocKind Status Section Link Stmt Stmts .
+  subsort Stmt < Stmts .
+  ops specFile adrFile otherFile : -> DocKind [ctor] .
+  ops draft inProgress shipped rejected retired absent unknownWord noStatus : -> Status [ctor] .
+  ops requirement prose : -> Section [ctor] .
+  ops unlinked hollow grounded : -> Link [ctor] .
+  *** the line the statement starts on, the section it sits in, what its link is worth
+  op stmt : Nat Section Link -> Stmt [ctor] .
+  op noStmt : -> Stmts [ctor] .
+  op __ : Stmts Stmts -> Stmts [ctor assoc id: noStmt] .
+  op doc : DocKind Status Stmts -> Fact [ctor] .
+
+  vars KIND : DocKind .
+  vars STATUS : Status .
+  vars SECTION : Section .
+  vars LINK : Link .
+  vars STMTS : Stmts .
+  vars LINE : Nat .
+  vars SOUP : Soup .
+
+  ops testable linked ungrounded : Stmts -> Nat .
+  eq testable(noStmt) = 0 .
+  eq testable(stmt(LINE, requirement, LINK) STMTS) = s testable(STMTS) .
+  eq testable(stmt(LINE, prose, LINK) STMTS) = testable(STMTS) .
+  eq linked(noStmt) = 0 .
+  eq linked(stmt(LINE, requirement, grounded) STMTS) = s linked(STMTS) .
+  eq linked(stmt(LINE, SECTION, LINK) STMTS) = linked(STMTS) [owise] .
+  eq ungrounded(noStmt) = 0 .
+  eq ungrounded(stmt(LINE, requirement, hollow) STMTS) = s ungrounded(STMTS) .
+  eq ungrounded(stmt(LINE, SECTION, LINK) STMTS) = ungrounded(STMTS) [owise] .
+
+  op unlinkedLines : Stmts -> String .
+  eq unlinkedLines(noStmt) = "" .
+  eq unlinkedLines(stmt(LINE, requirement, unlinked) STMTS) = "L" + string(LINE, 10) + " " + unlinkedLines(STMTS) .
+  eq unlinkedLines(stmt(LINE, requirement, hollow) STMTS) = "L" + string(LINE, 10) + " " + unlinkedLines(STMTS) .
+  eq unlinkedLines(stmt(LINE, SECTION, LINK) STMTS) = unlinkedLines(STMTS) [owise] .
+
+  op entitled : Stmts -> Status .
+  eq entitled(STMTS) =
+    if testable(STMTS) == 0 then noStatus
+    else if linked(STMTS) == 0 then draft
+    else if linked(STMTS) == testable(STMTS) then shipped
+    else inProgress fi fi fi .
+
+  op terminal : Status -> Bool .
+  eq terminal(STATUS) = STATUS == rejected or STATUS == retired .
+
+  op label : Status DocKind -> String .
+  eq label(draft, specFile) = "Draft" .
+  eq label(inProgress, specFile) = "In Progress" .
+  eq label(shipped, specFile) = "Shipped" .
+  eq label(draft, adrFile) = "draft" .
+  eq label(inProgress, adrFile) = "in-progress" .
+  eq label(shipped, adrFile) = "shipped" .
+  eq label(rejected, KIND) = "caller bug" .
+  eq label(retired, KIND) = "caller bug" .
+  eq label(STATUS, KIND) = "" [owise] .
+
+  op resolve : DocKind Stmts -> String .
+  eq resolve(KIND, STMTS) = label(entitled(STMTS), KIND) .
+
+  *** @stmt D1 @0c3c9ed7 no linked statement is draft, some is in progress, all is shipped
+  ceq holds("spec-status-upkeep:D1", doc(KIND, STATUS, STMTS) SOUP) = false
+    if testable(STMTS) > 0 /\ linked(STMTS) == 0 /\ entitled(STMTS) =/= draft .
+  ceq holds("spec-status-upkeep:D1", doc(KIND, STATUS, STMTS) SOUP) = false
+    if testable(STMTS) > 0 /\ linked(STMTS) == testable(STMTS) /\ entitled(STMTS) =/= shipped .
+  ceq holds("spec-status-upkeep:D1", doc(KIND, STATUS, STMTS) SOUP) = false
+    if linked(STMTS) > 0 /\ linked(STMTS) < testable(STMTS) /\ entitled(STMTS) =/= inProgress .
+  eq holds("spec-status-upkeep:D1", SOUP) = true [owise] .
+
+  *** @stmt D2 @54e63b9a one walk tallies testable and linked statements
+  eq scenario("spec-status-upkeep:D2") =
+    testable(stmt(3, requirement, grounded) stmt(4, requirement, unlinked)) == 2
+    and linked(stmt(3, requirement, grounded) stmt(4, requirement, unlinked)) == 1 .
+
+  *** @stmt D3 @b5edccc9 the unlinked statements and their lines come from the same walk
+  ceq holds("spec-status-upkeep:D3", doc(KIND, STATUS, STMTS) SOUP) = false
+    if (unlinkedLines(STMTS) == "") =/= (linked(STMTS) == testable(STMTS)) .
+  eq holds("spec-status-upkeep:D3", SOUP) = true [owise] .
+  eq claim("spec-status-upkeep:D3") = "the unlinked lines and the tally agree on what is linked." .
+  eq scenario("spec-status-upkeep:D3") =
+    unlinkedLines(stmt(3, requirement, grounded) stmt(4, requirement, unlinked)) == "L4 " .
+
+  *** @stmt D4 @8c638928 a link failing the grounding check counts as unlinked and ungrounded
+  ceq holds("spec-status-upkeep:D4", doc(KIND, STATUS, STMTS) SOUP) = false
+    if ungrounded(STMTS) + linked(STMTS) > testable(STMTS) .
+  eq holds("spec-status-upkeep:D4", SOUP) = true [owise] .
+  eq scenario("spec-status-upkeep:D4") =
+    linked(stmt(3, requirement, hollow)) == 0 and ungrounded(stmt(3, requirement, hollow)) == 1
+    and ungrounded(stmt(3, requirement, unlinked)) == 0 .
+
+  *** @stmt D5 @9501377b prose sections never drag a status down
+  ceq holds("spec-status-upkeep:D5", doc(KIND, STATUS, STMTS stmt(LINE, prose, LINK)) SOUP) = false
+    if entitled(STMTS stmt(LINE, prose, LINK)) =/= entitled(STMTS) .
+  eq holds("spec-status-upkeep:D5", SOUP) = true [owise] .
+
+  *** @stmt D6 @4a06ad42 a doc with no testable statement gets no status
+  ceq holds("spec-status-upkeep:D6", doc(KIND, STATUS, STMTS) SOUP) = false
+    if testable(STMTS) == 0 /\ resolve(KIND, STMTS) =/= "" .
+  eq holds("spec-status-upkeep:D6", SOUP) = true [owise] .
+
+  *** @stmt D7 @499a4f6a rejected and retired are outside the ladder; asking their label fails
+  ceq holds("spec-status-upkeep:D7", doc(KIND, STATUS, STMTS) SOUP) = false
+    if terminal(entitled(STMTS)) .
+  eq holds("spec-status-upkeep:D7", SOUP) = true [owise] .
+  eq scenario("spec-status-upkeep:D7") = label(rejected, specFile) == "caller bug" .
+
+  *** @stmt D8 @0c7f7a09 Title Case in a spec, lowercase in an ADR
+  eq scenario("spec-status-upkeep:D8") =
+    label(inProgress, specFile) == "In Progress" and label(inProgress, adrFile) == "in-progress" .
+
+  *** @stmt D9 @f9317ea7 a doc resolves straight to the label its coverage entitles it to
+  eq scenario("spec-status-upkeep:D9") = resolve(adrFile, stmt(3, requirement, grounded)) == "shipped" .
+
+  op kindName : DocKind -> String .
+  eq kindName(specFile) = "spec" .
+  eq kindName(adrFile) = "ADR" .
+  eq kindName(otherFile) = "other markdown file" .
+  op statusName : Status -> String .
+  eq statusName(draft) = "Draft" .
+  eq statusName(inProgress) = "In Progress" .
+  eq statusName(shipped) = "Shipped" .
+  eq statusName(rejected) = "Rejected" .
+  eq statusName(retired) = "Retired" .
+  eq statusName(absent) = "nothing (no row)" .
+  eq statusName(unknownWord) = "an unknown word" .
+  eq statusName(noStatus) = "no status" .
+
+  eq say(doc(KIND, STATUS, STMTS)) =
+    "The " + kindName(KIND) + " declares " + statusName(STATUS) + "; " + string(linked(STMTS), 10) + " of "
+    + string(testable(STMTS), 10) + " testable statements linked." .
+  eq claim("spec-status-upkeep:D1") = "none linked is draft, some is in progress, all is shipped." .
+  eq claim("spec-status-upkeep:D4") = "a hollow link does not count as linked." .
+  eq claim("spec-status-upkeep:D5") = "prose never drags a status down." .
+  eq claim("spec-status-upkeep:D6") = "a doc with nothing testable gets no status." .
+  eq claim("spec-status-upkeep:D7") = "the ladder never yields a terminal status." .
+endm

@@ -1,0 +1,129 @@
+*** The page of one knowledge-graph entity: its relationships, header and what memory holds about it.
+*** @spec web-ui-entity-compare spec.md#Entity
+mod WEB-UI-ENTITY-COMPARE-ENTITY is
+  including SOUP .
+  protecting SCREEN .
+  protecting PHRASES .
+
+  sorts Edge Standing Hit .
+  ops olderEdge newerEdge : -> Edge [ctor] .
+  ops holding ended : -> Standing [ctor] .
+  ops memoryHit factHit : -> Hit [ctor] .
+
+  op entityOpen : -> Fact [ctor] .
+  *** the browse page carried the entity's own row
+  op rowCarried : -> Fact [ctor] .
+  op edge : Edge Standing -> Fact [ctor] .
+  op mention : Hit -> Fact [ctor] .
+
+  vars EDGE : Edge .
+  vars STANDING : Standing .
+  vars HIT : Hit .
+  vars SOUP : Soup .
+
+  op called : Edge -> String .
+  eq called(olderEdge) = "the older relationship" .
+  eq called(newerEdge) = "the newer relationship" .
+  op named : Hit -> String .
+  eq named(memoryHit) = "a memory" .
+  eq named(factHit) = "a fact" .
+
+  op recorded : Edge Soup -> Bool .
+  eq recorded(EDGE, edge(EDGE, STANDING) SOUP) = true .
+  eq recorded(EDGE, SOUP) = false [owise] .
+
+  crl [row-read] : { entityOpen SOUP } => { entityOpen rowCarried SOUP } if not has(rowCarried, SOUP) .
+  crl [older-recorded] : { entityOpen SOUP } => { entityOpen edge(olderEdge, holding) SOUP }
+    if not recorded(olderEdge, SOUP) .
+  crl [newer-recorded] : { entityOpen SOUP } => { entityOpen edge(newerEdge, holding) SOUP }
+    if not recorded(newerEdge, SOUP) .
+  rl [relationship-ended] : { edge(EDGE, holding) SOUP } => { edge(EDGE, ended) SOUP } .
+  crl [memory-written] : { entityOpen SOUP } => { entityOpen mention(memoryHit) SOUP }
+    if not has(mention(memoryHit), SOUP) .
+  crl [fact-written] : { entityOpen SOUP } => { entityOpen mention(factHit) SOUP }
+    if not has(mention(factHit), SOUP) .
+
+  *** the entity page itself is one this spec defines, so a link to it leads somewhere
+  eq defined("/entities/{name}") = true .
+
+  *** @stmt FR1.1 @8a5bc1ac a name no row or edge carries is not an entity; the page says the graph holds none
+  op isEntity : Soup -> Bool .
+  eq isEntity(SOUP) = has(rowCarried, SOUP) or recorded(olderEdge, SOUP) or recorded(newerEdge, SOUP) .
+  op entitySaid : Soup -> Sayings .
+  eq entitySaid(entityOpen SOUP) =
+    if isEntity(SOUP)
+    then typeSaid(SOUP) ;; headerSaid(SOUP) ;; listSaid(SOUP) ;; rowsSaid(SOUP) ;; knownSaid(SOUP)
+    else shows("web-ui-entity-compare:FR1.1", "entity notice", "label", "The graph holds no such entity") fi .
+  eq entitySaid(SOUP) = nothingSaid [owise] .
+  eq scenario("web-ui-entity-compare:FR1.1") =
+    isEntity(entityOpen mention(memoryHit)) == false and isEntity(entityOpen edge(olderEdge, ended)) == true
+    and isEntity(entityOpen rowCarried) == true .
+
+  *** @stmt FR1.2 @0034d614 relationships newest first, ended ones kept, only those that hold counted as active
+  op activeCount : Soup -> Nat .
+  eq activeCount(edge(EDGE, holding) SOUP) = s activeCount(SOUP) .
+  eq activeCount(SOUP) = 0 [owise] .
+  op newestFirst : Soup -> String .
+  eq newestFirst(SOUP) =
+    if recorded(newerEdge, SOUP)
+    then (if recorded(olderEdge, SOUP) then "newer, older" else "newer" fi)
+    else (if recorded(olderEdge, SOUP) then "older" else "" fi) fi .
+  op listSaid : Soup -> Sayings .
+  eq listSaid(SOUP) =
+    if newestFirst(SOUP) == "" then nothingSaid
+    else shows("web-ui-entity-compare:FR1.2", "relationships", "order", newestFirst(SOUP)) fi .
+  eq scenario("web-ui-entity-compare:FR1.2") =
+    newestFirst(edge(olderEdge, holding) edge(newerEdge, ended)) == "newer, older"
+    and activeCount(edge(olderEdge, holding) edge(newerEdge, ended)) == 1 .
+
+  *** @stmt FR1.3 @cac26178 the type comes from the entity row when carried, else from an edge
+  op typeOf : Soup -> String .
+  eq typeOf(rowCarried SOUP) = "the type on the entity row" .
+  eq typeOf(SOUP) = "the type on an edge" [owise] .
+  op typeSaid : Soup -> Sayings .
+  eq typeSaid(SOUP) = shows("web-ui-entity-compare:FR1.3", "entity type", "label", typeOf(SOUP)) .
+  eq scenario("web-ui-entity-compare:FR1.3") =
+    typeOf(rowCarried edge(olderEdge, holding)) == "the type on the entity row"
+    and typeOf(edge(olderEdge, holding)) == "the type on an edge" .
+
+  *** @stmt FR1.4 @94797ffa the header shows type, repository, active count and a link into the graph browser
+  op headerSaid : Soup -> Sayings .
+  eq headerSaid(SOUP) =
+    shows("web-ui-entity-compare:FR1.4", "entity type", "within", "entity header") ;;
+    shows("web-ui-entity-compare:FR1.4", "entity repository", "within", "entity header") ;;
+    shows("web-ui-entity-compare:FR1.4", "active count", "within", "entity header") ;;
+    shows("web-ui-entity-compare:FR1.4", "active count", "label", string(activeCount(SOUP), 10)) ;;
+    shows("web-ui-entity-compare:FR1.4", "graph browser link", "within", "entity header") ;;
+    shows("web-ui-entity-compare:FR1.4", "graph browser link", "opens", "the entity in the graph browser") .
+
+  *** @stmt FR1.5 @f06e3058 an ended relationship is marked ended with both dates; every other end links to its page
+  op rowsSaid : Soup -> Sayings .
+  eq rowsSaid(edge(EDGE, STANDING) SOUP) = rowSaid(EDGE, STANDING) ;; rowsSaid(SOUP) .
+  eq rowsSaid(SOUP) = nothingSaid [owise] .
+  op rowSaid : Edge Standing -> Sayings .
+  eq rowSaid(EDGE, holding) =
+    shows("web-ui-entity-compare:FR1.5", "other end of " + called(EDGE), "link", "/entities/{name}") ;;
+    hides("web-ui-entity-compare:FR1.5", "ended mark of " + called(EDGE)) .
+  eq rowSaid(EDGE, ended) =
+    shows("web-ui-entity-compare:FR1.5", "other end of " + called(EDGE), "link", "/entities/{name}") ;;
+    shows("web-ui-entity-compare:FR1.5", "ended mark of " + called(EDGE), "label", "ended, with both dates") .
+
+  *** @stmt FR1.6 @90ddaa9f What Lore knows lists the memories and facts that mention the entity
+  op knownSaid : Soup -> Sayings .
+  eq knownSaid(mention(HIT) SOUP) =
+    shows("web-ui-entity-compare:FR1.6", named(HIT) + " in What Lore knows", "label", "with source and agent") ;;
+    knownSaid(SOUP) .
+  eq knownSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(entityOpen) = "A reader is on the page of an entity name." .
+  eq say(rowCarried) = "The browse page carries the entity's row." .
+  eq say(edge(EDGE, holding)) = "The graph holds " + called(EDGE) + ", still true." .
+  eq say(edge(EDGE, ended)) = "The graph holds " + called(EDGE) + ", ended." .
+  eq say(mention(HIT)) = "Memory holds " + named(HIT) + " that mentions the name." .
+  eq act('row-read) = "The browse page carries the entity row." .
+  eq act('older-recorded) = "The older relationship is read." .
+  eq act('newer-recorded) = "The newer relationship is read." .
+  eq act('relationship-ended) = "A relationship stops holding." .
+  eq act('memory-written) = "A memory mentions the name." .
+  eq act('fact-written) = "A fact mentions the name." .
+endm

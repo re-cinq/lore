@@ -1,0 +1,66 @@
+*** The drift guard: the test that stops the document from silently rotting.
+*** @spec lore-api-openapi spec.md#Drift+guard
+mod LORE-API-OPENAPI-DRIFT is
+  including LORE-API-OPENAPI-SURFACE .
+
+  op guardRan : -> Fact [ctor] .
+  op guardFailed : Route -> Fact [ctor] .
+
+  vars ROUTE : Route .
+  vars VERB : Verb .
+  vars SOUP REST : Soup .
+  vars SECURITY BODY : String .
+
+  *** a 405 fallback is listed in its own table, which the newer requirements let pass
+  op fallbackListed : Route Soup -> Bool .
+  eq fallbackListed(tokensRoute, routesSplit SOUP) = true .
+  eq fallbackListed(ROUTE, SOUP) = false [owise] .
+
+  op coverageFault : Route Soup -> Bool .
+  eq coverageFault(ROUTE, SOUP) =
+    declaredVerb(ROUTE) =/= get and contractOf(ROUTE, SOUP) == noContract and not fallbackListed(ROUTE, SOUP) .
+
+  op faults : Soup Soup -> Soup .
+  eq faults(route(ROUTE) REST, SOUP) =
+    (if coverageFault(ROUTE, SOUP) then guardFailed(ROUTE) else none fi) faults(REST, SOUP) .
+  eq faults(REST, SOUP) = none [owise] .
+
+  crl [drift-guard-runs] : { documentBuilt SOUP } => { guardRan faults(SOUP, SOUP) documentBuilt SOUP }
+    if not has(guardRan, SOUP) .
+
+  *** a developer adds a route nobody declared anything for
+  crl [bare-route-added] : { SOUP } => { route(bareRoute) SOUP }
+    if not has(route(bareRoute), SOUP) /\ not has(documentBuilt, SOUP) .
+
+  *** @stmt D1 @b9b50b8f a body-bearing route with no zod schema and no sidecar entry fails the test
+  ceq holds("lore-api-openapi:D1", guardRan route(ROUTE) SOUP) = false
+    if declaredVerb(ROUTE) =/= get /\ contractOf(ROUTE, guardRan SOUP) == noContract
+      /\ not has(guardFailed(ROUTE), SOUP) .
+  eq holds("lore-api-openapi:D1", SOUP) = true [owise] .
+
+  *** @stmt D2 @49a13677 every api route is in paths, only the operational paths are excluded
+  ceq holds("lore-api-openapi:D2", documentBuilt route(ROUTE) SOUP) = false
+    if apiRoute(ROUTE) /\ not has(listedPath(pathOf(ROUTE)), SOUP) /\ not coverageFault(ROUTE, SOUP) .
+  ceq holds("lore-api-openapi:D2", excluded(ROUTE) SOUP) = false if apiRoute(ROUTE) .
+  eq holds("lore-api-openapi:D2", SOUP) = true [owise] .
+
+  *** @stmt D3 @c044f0b8 a valid 3.1.0 document; each operation has security, responses and bucket
+  ceq holds("lore-api-openapi:D3", operation(ROUTE, VERB, SECURITY, BODY) SOUP) = false
+    if not (hasSuccess(ROUTE, SOUP) and hasExtension(ROUTE, SOUP)) .
+  eq holds("lore-api-openapi:D3", SOUP) = true [owise] .
+
+  op hasSuccess : Route Soup -> Bool .
+  eq hasSuccess(ROUTE, success(ROUTE, BODY) SOUP) = true .
+  eq hasSuccess(ROUTE, SOUP) = false [owise] .
+
+  op driftSaid : -> Sayings .
+  eq driftSaid = says("lore-api-openapi:D3", "document", "openapi", "3.1.0") .
+
+  eq say(guardRan) = "The drift-guard test runs." .
+  eq say(guardFailed(ROUTE)) = "The test fails on " + routeName(ROUTE) + "." .
+  eq act('drift-guard-runs) = "The drift guard checks the route list." .
+  eq act('bare-route-added) = "A developer adds a POST route with no schema and no sidecar entry." .
+  eq claim("lore-api-openapi:D1") = "a body-bearing route with no schema and no sidecar entry fails the test." .
+  eq claim("lore-api-openapi:D2") = "every api route is in paths and no api route is excluded." .
+  eq claim("lore-api-openapi:D3") = "every operation has a responses object and a rate-limit bucket." .
+endm

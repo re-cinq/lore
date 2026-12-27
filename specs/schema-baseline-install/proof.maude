@@ -1,0 +1,15 @@
+*** Proof in CI: what the hook-built database is compared with.
+*** @spec schema-baseline-install spec.md#Proof+in+CI
+mod SCHEMA-BASELINE-INSTALL-PROOF is
+  including SCHEMA-BASELINE-INSTALL-HOOK .
+
+  vars SOUP : Soup .
+
+  *** @stmt B13 @f3e76588 the hook-built schema equals the script-built one, and a second run applies nothing
+  eq holds("schema-baseline-install:B13", provisioned SOUP) = true .
+  eq holds("schema-baseline-install:B13", job(done) SOUP) =
+    isComplete(SOUP) and has(teams(chartTeams), SOUP) and not has(appliedTwice, SOUP) [owise] .
+  eq holds("schema-baseline-install:B13", SOUP) = true [owise] .
+
+  eq claim("schema-baseline-install:B13") = "the hook-built schema is complete and nothing is applied twice." .
+endm

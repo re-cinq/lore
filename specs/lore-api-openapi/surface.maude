@@ -1,0 +1,14 @@
+*** The two requests that serve the document.
+*** @spec lore-api-openapi spec.md#Surface
+mod LORE-API-OPENAPI-SURFACE is
+  including LORE-API-OPENAPI-COVERAGE .
+
+  *** @stmt S1 @ce69aae7 the JSON document is served under read scope
+  *** @stmt S2 @33e9bbaa the docs page is under read scope and inlines the document
+  op surfaceSaid : -> Sayings .
+  eq surfaceSaid =
+    answers("lore-api-openapi:S1", "GET /api/openapi.json", "required scope", "read") ;;
+    answersTo("lore-api-openapi:S1", "a reader", "GET /api/openapi.json", "body", "the document") ;;
+    answers("lore-api-openapi:S2", "GET /api/docs", "required scope", "read") ;;
+    answersTo("lore-api-openapi:S2", "a reader", "GET /api/docs", "body", "Redoc page with the document inlined") .
+endm

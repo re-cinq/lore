@@ -1,0 +1,58 @@
+*** The UI setup prompt: the developer copies it, Claude implements the commands, the developer commits.
+*** @spec project-test-interface spec.md#UI+setup+prompt
+mod PROJECT-TEST-INTERFACE-SETUP-PROMPT is
+  including PROJECT-TEST-INTERFACE-SOLUTION .
+
+  sorts Page .
+  ops specsPage onboardingResult : -> Page [ctor] .
+
+  op viewing : Page -> Fact [ctor] .
+  ops promptCopied drafted reviewed undeclaredProject : -> Fact [ctor] .
+
+  vars PAGE : Page .
+  vars SOUP : Soup .
+
+  eq promptCopied promptCopied = promptCopied .
+
+  op placeOf : Page -> String .
+  eq placeOf(specsPage) = "the repo specs page" .
+  eq placeOf(onboardingResult) = "the onboarding result" .
+
+  *** @stmt U1 @c42bcf01 both pages offer a prompt naming no language; Claude implements the commands and manifest
+  rl [developer-copies-prompt] : { viewing(PAGE) SOUP } => { viewing(PAGE) promptCopied SOUP } .
+  rl [claude-implements-commands] : { promptCopied undeclaredProject SOUP } => { promptCopied drafted SOUP } .
+
+  *** @stmt U2 @3a904673 the prompt is stored once and the skill carries the same text
+  op promptSaid : Soup -> Sayings .
+  eq promptSaid(viewing(PAGE) SOUP) =
+    shows("project-test-interface:U1", "setup action on " + placeOf(PAGE), "label", "Set up test commands") ;;
+    shows("project-test-interface:U1", "setup action on " + placeOf(PAGE), "action", "developer-copies-prompt") ;;
+    shows("project-test-interface:U1", "setup prompt on " + placeOf(PAGE), "language named", "none") ;;
+    shows("project-test-interface:U2", "setup prompt on " + placeOf(PAGE), "text", "the stored setup prompt") ;;
+    answers("project-test-interface:U2", "/lore-test-commands", "text", "the stored setup prompt") ;;
+    promptSaid(SOUP) .
+  eq promptSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt U3 @b156f78a the output conforms to the contract and the developer reviews and commits it
+  rl [developer-commits-manifest] : { drafted SOUP } => { reviewed declared(writtenByClaude) SOUP } .
+  eq holds("project-test-interface:U3", declared(writtenByClaude) SOUP) = has(reviewed, SOUP) .
+  eq holds("project-test-interface:U3", SOUP) = true [owise] .
+
+  *** @stmt U4 @21886076 the prompt is the generic path, the scaffold the fast one; either yields a conformant manifest
+  op contractSaid : -> Sayings .
+  eq contractSaid =
+    answers("project-test-interface:U3", "tests.list", "conforms to", "contracts/test-commands.md") ;;
+    answers("project-test-interface:U3", "tests.run <id>", "conforms to", "contracts/test-commands.md") ;;
+    answers("project-test-interface:U4", "setup prompt", "manifest", "conformant") ;;
+    answers("project-test-interface:U4", "onboard scaffold", "manifest", "conformant") .
+
+  eq say(viewing(PAGE)) = "The developer is on " + placeOf(PAGE) + "." .
+  eq say(promptCopied) = "The developer has the setup prompt." .
+  eq say(drafted) = "Claude has written the commands and the manifest." .
+  eq say(reviewed) = "The developer has reviewed the change." .
+  eq say(undeclaredProject) = "The project has no manifest yet." .
+  eq act('developer-copies-prompt) = "The developer copies the setup prompt." .
+  eq act('claude-implements-commands) = "Claude runs the prompt in the project." .
+  eq act('developer-commits-manifest) = "The developer commits the manifest." .
+  eq claim("project-test-interface:U3") = "a manifest Claude wrote is declared only once reviewed." .
+endm

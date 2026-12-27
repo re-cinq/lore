@@ -1,0 +1,158 @@
+*** The Acceptance Criteria section.
+*** @spec local-read-cache spec.md#Acceptance+Criteria
+mod LOCAL-READ-CACHE-ACCEPTANCE is
+  including LOCAL-READ-CACHE-BEHAVIOUR .
+  protecting SERVICE .
+
+  sorts Change .
+  op memoryWrite : Repo -> Change [ctor] .
+  op episodeWrite : Repo -> Change [ctor] .
+  op ingestFiles : Repo -> Change [ctor] .
+  *** bookkeeping: a mutation still to come, so that each happens once
+  op pending : Change -> Fact [ctor] .
+  op otherFile : -> Fact [ctor] .
+
+  vars KEY : Key .
+  vars ARGS : Args .
+  vars REPO : Repo .
+  vars KIND : ReadKind .
+  vars CAUSE : Cause .
+  vars HAD : Had .
+  vars HEALTH : Health .
+  vars PERM : Perm .
+  vars CHANGE : Change .
+  vars SOUP : Soup .
+  vars STORED : Nat .
+
+  *** @stmt AC1 @7ded0d53 the cache is active only in local stdio mode; the gateway sets LORE_CACHE_ENABLED=false
+  eq holds("local-read-cache:AC1", mode(localStdio) SOUP) = true .
+  eq holds("local-read-cache:AC1", wrote SOUP) = false .
+  eq holds("local-read-cache:AC1", answered(KEY, KIND, CAUSE, HAD) SOUP) = not fromCache(KIND) .
+  eq holds("local-read-cache:AC1", SOUP) = true [owise] .
+
+  *** @stmt AC2 @5dcab6c1 LORE_CACHE_ENABLED=false disables all reads and writes; true and config are respected
+  eq holds("local-read-cache:AC2", envEnabled(envFalse) wrote SOUP) = false .
+  eq holds("local-read-cache:AC2", envEnabled(envFalse) answered(KEY, KIND, CAUSE, HAD) SOUP) = not fromCache(KIND) .
+  eq holds("local-read-cache:AC2", SOUP) = true [owise] .
+  eq scenario("local-read-cache:AC2") =
+    enabled(envEnabled(envTrue) configEnabled(false)) and not enabled(envEnabled(envUnset) configEnabled(false)) .
+
+  *** @stmt AC3 @2a91237d a fresh entry is returned without a network call, marked HIT for labeled callers
+  eq holds("local-read-cache:AC3", answered(KEY, KIND, CAUSE, freshCopy) SOUP) =
+    not active(SOUP) or (KIND == hit and CAUSE == noCall) .
+  eq holds("local-read-cache:AC3", SOUP) = true [owise] .
+
+  *** @stmt AC4 @57b19414 a successful read is stored under its key; argument order does not change it
+  eq holds("local-read-cache:AC4", answered(KEY, live, okay, HAD) SOUP) =
+    not active(SOUP) or copyOf(KEY, SOUP) =/= noCopy .
+  eq holds("local-read-cache:AC4", SOUP) = true [owise] .
+  eq scenario("local-read-cache:AC4") =
+    keyOf(queryGraph, queryArg & limitArg, repoA) == keyOf(queryGraph, limitArg & queryArg, repoA)
+    and keyOf(queryGraph, queryArg, repoA) =/= keyOf(queryGraph, limitArg, repoA) .
+
+  *** @stmt AC5 @44cfdfcf a read scoped to repo A is never served for repo B
+  eq holds("local-read-cache:AC5", answered(KEY, KIND, CAUSE, noCopy) SOUP) = not fromCache(KIND) .
+  eq holds("local-read-cache:AC5", SOUP) = true [owise] .
+  eq scenario("local-read-cache:AC5") =
+    copyOf(keyOf(assembleContext, noArgs, repoB),
+      now(0) entry(keyOf(assembleContext, noArgs, repoA), 0, sound, mode600)) == noCopy .
+
+  *** @stmt AC6 @a61821c4 unreachable with an expired entry: it is served as STALE rather than erroring
+  eq holds("local-read-cache:AC6", answered(KEY, KIND, outage, expiredCopy) SOUP) =
+    not active(SOUP) or KIND == staleCopy .
+  eq holds("local-read-cache:AC6", SOUP) = true [owise] .
+
+  *** @stmt AC7 @cb15881c on 401/403 no cached copy is served and the denial is surfaced
+  eq holds("local-read-cache:AC7", answered(KEY, KIND, authDenied, HAD) SOUP) = KIND == denial .
+  eq holds("local-read-cache:AC7", SOUP) = true [owise] .
+
+  *** @stmt AC8 @d518c899 per-tool TTLs apply; ttl_overrides overrides the policy TTL, including 0
+  eq scenario("local-read-cache:AC8") =
+    ttlOf(searchMemory, override(searchMemory, 0)) == 0 and ttlOf(queryGraph, override(searchMemory, 0)) == 1 .
+  eq holds("local-read-cache:AC8", override(searchMemory, 0) answered(key(searchMemory, ARGS, REPO), hit, CAUSE, HAD)
+    SOUP) = false .
+  eq holds("local-read-cache:AC8", SOUP) = true [owise] .
+
+  *** @stmt AC9 @71818d83 past max_entries the oldest entries are evicted
+  eq holds("local-read-cache:AC9", SOUP) = entries(SOUP) <= limitOf(SOUP) .
+
+  op affects : Change Key -> Bool .
+  eq affects(memoryWrite(REPO), key(searchMemory, ARGS, REPO)) = true .
+  eq affects(memoryWrite(REPO), key(assembleContext, ARGS, REPO)) = true .
+  eq affects(episodeWrite(REPO), key(searchMemory, ARGS, REPO)) = true .
+  eq affects(episodeWrite(REPO), key(queryGraph, ARGS, REPO)) = true .
+  eq affects(episodeWrite(REPO), key(assembleContext, ARGS, REPO)) = true .
+  eq affects(ingestFiles(REPO), key(assembleContext, ARGS, REPO)) = true .
+  eq affects(CHANGE, KEY) = false [owise] .
+
+  *** the backend changes: every copy the change affects no longer says what the backend says
+  op supersede : Change Soup -> Soup .
+  ceq supersede(CHANGE, entry(KEY, STORED, HEALTH, PERM) SOUP) =
+    entry(KEY, STORED, superseded, PERM) supersede(CHANGE, SOUP)
+    if affects(CHANGE, KEY) /\ HEALTH =/= superseded .
+  eq supersede(CHANGE, SOUP) = SOUP [owise] .
+
+  op invalidate : Change Soup -> Soup .
+  ceq invalidate(CHANGE, entry(KEY, STORED, HEALTH, PERM) SOUP) = invalidate(CHANGE, SOUP)
+    if affects(CHANGE, KEY) .
+  eq invalidate(CHANGE, SOUP) = SOUP [owise] .
+
+  *** @stmt AC10 @a7994e7e mutations are never cached and invalidate the reads they affect, scoped to the repo
+  rl [mutation-is-made] : { pending(CHANGE) SOUP } =>
+    { invalidate(CHANGE, supersede(CHANGE, unanswered(SOUP))) } .
+  eq holds("local-read-cache:AC10", entry(KEY, STORED, superseded, PERM) SOUP) = false .
+  eq holds("local-read-cache:AC10", SOUP) = true [owise] .
+  eq scenario("local-read-cache:AC10") =
+    invalidate(memoryWrite(repoA), otherFile entry(keyOf(searchMemory, noArgs, repoB), 0, sound, mode600))
+    == otherFile entry(keyOf(searchMemory, noArgs, repoB), 0, sound, mode600)
+    and invalidate(ingestFiles(repoA), none) == none .
+
+  *** @stmt AC11 @8fb0d870 job log reads are cached only when complete is true, with a 24h TTL
+  eq holds("local-read-cache:AC11", answered(key(taskLogs, ARGS, REPO), live, okayIncomplete, noCopy) SOUP) =
+    copyOf(key(taskLogs, ARGS, REPO), SOUP) == noCopy .
+  eq holds("local-read-cache:AC11", SOUP) = true [owise] .
+  eq scenario("local-read-cache:AC11") = policyTtl(taskLogs) == 24 .
+
+  *** @stmt AC11a @19210b29 a non-retriable 4xx is told apart from an outage
+  eq holds("local-read-cache:AC11a", answered(KEY, outageError, CAUSE, HAD) SOUP) = CAUSE =/= refusedStatus .
+  eq holds("local-read-cache:AC11a", SOUP) = true [owise] .
+
+  *** @stmt AC12 @9101863f a missing or corrupt entry degrades to a re-fetch; files are owner-only
+  eq holds("local-read-cache:AC12", answered(KEY, KIND, noCall, brokenCopy) SOUP) = false .
+  eq holds("local-read-cache:AC12", answered(KEY, KIND, noCall, noCopy) SOUP) = false .
+  eq holds("local-read-cache:AC12", SOUP) = true [owise] .
+
+  *** @stmt AC11b @1f61bc7e a refusal reads as "Lore API rejected", an outage with no status as unreachable
+  op cacheSaid : Soup -> Sayings .
+  eq cacheSaid(answered(KEY, rejection, CAUSE, HAD) SOUP) =
+    answers("local-read-cache:AC11b", "a read", "body", "Lore API rejected <op>: <reason>") .
+  eq cacheSaid(answered(KEY, outageError, CAUSE, HAD) SOUP) =
+    answers("local-read-cache:AC11b", "a read", "body", "unreachable") .
+  eq cacheSaid(answered(KEY, hit, CAUSE, HAD) SOUP) =
+    if has(unlabeled(KEY), SOUP) then answersTo("local-read-cache:D6", "unlabeled caller", "a read", "marker", "none")
+    else answersTo("local-read-cache:AC3", "labeled caller", "a read", "marker", "lore-cache: HIT") fi .
+  eq cacheSaid(answered(KEY, staleCopy, CAUSE, HAD) SOUP) =
+    if has(unlabeled(KEY), SOUP) then answersTo("local-read-cache:D6", "unlabeled caller", "a read", "marker", "none")
+    else answersTo("local-read-cache:AC6", "labeled caller", "a read", "marker", "lore-cache: STALE") fi .
+  eq cacheSaid(answered(KEY, denial, CAUSE, HAD) SOUP) = answers("local-read-cache:AC7", "a read", "body", "denied") .
+  eq cacheSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(pending(CHANGE)) = "" .
+  eq say(otherFile) = "" .
+  eq unsay(pending(CHANGE), SOUP) = "A memory, episode or ingest write reaches the backend." .
+  eq say(entry(KEY, STORED, superseded, PERM)) = "An outdated copy of " + called(KEY) + " is left behind." .
+  eq act('mutation-is-made) = "A mutation is made." .
+  eq claim("local-read-cache:AC8") = "a TTL overridden to 0 never yields a fresh hit." .
+  eq claim("local-read-cache:AC1") = "the cache is active only in local stdio mode." .
+  eq claim("local-read-cache:AC2") = "LORE_CACHE_ENABLED=false disables all cache reads and writes." .
+  eq claim("local-read-cache:AC3") = "a fresh entry is returned without a network call." .
+  eq claim("local-read-cache:AC4") = "a successful read is stored." .
+  eq claim("local-read-cache:AC5") = "a read is never served another repo's entry." .
+  eq claim("local-read-cache:AC6") = "an unreachable backend with an expired entry serves it as stale." .
+  eq claim("local-read-cache:AC7") = "a denial serves no cached copy." .
+  eq claim("local-read-cache:AC9") = "the oldest entries are evicted past max_entries." .
+  eq claim("local-read-cache:AC10") = "mutations invalidate the reads they affect." .
+  eq claim("local-read-cache:AC11") = "an incomplete job log is not cached." .
+  eq claim("local-read-cache:AC11a") = "a refusal is not reported as an outage." .
+  eq claim("local-read-cache:AC12") = "a missing or corrupt entry leads to a re-fetch." .
+endm

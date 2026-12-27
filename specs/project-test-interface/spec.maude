@@ -1,0 +1,10 @@
+*** The whole model of the project test interface: one part per section of the spec.
+*** @spec project-test-interface spec.md
+mod PROJECT-TEST-INTERFACE is
+  including PROJECT-TEST-INTERFACE-SOLUTION .
+  including PROJECT-TEST-INTERFACE-ONBOARDING .
+  including PROJECT-TEST-INTERFACE-SETUP-PROMPT .
+  including PROJECT-TEST-INTERFACE-DATA-MODEL .
+  including PROJECT-TEST-INTERFACE-ACCEPTANCE .
+  including PROJECT-TEST-INTERFACE-LIMITATIONS .
+endm

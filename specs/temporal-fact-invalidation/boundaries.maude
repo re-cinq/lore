@@ -1,0 +1,24 @@
+*** What the feature leaves out, and what it depends on.
+*** @spec temporal-fact-invalidation spec.md#Out+of+Scope,Dependencies
+mod TEMPORAL-FACT-INVALIDATION-BOUNDARIES is
+  including TEMPORAL-FACT-INVALIDATION-DETECTION .
+
+  vars TEXT OTHER : Text .
+  vars FROM TIME : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt O1 @0668967e no tool invalidates a fact by hand: only an extracted new fact does
+  ceq holds("temporal-fact-invalidation:O1", row(TEXT, FROM, atStep(TIME), byFact(OTHER)) SOUP) = false
+    if not has(extracted(OTHER), SOUP) .
+  eq holds("temporal-fact-invalidation:O1", row(TEXT, FROM, atStep(TIME), nobody) SOUP) = false .
+  eq holds("temporal-fact-invalidation:O1", SOUP) = true [owise] .
+
+  *** the model holds one agent's facts, and FR-2 does not say whose facts its search covers
+  *** @skip @204a93bc facts are agent-scoped by their parent memory already; a second agent is not modelled
+  *** @skip @f007cf45 shared pools are addressed separately and the model has none
+
+  *** @skip @7adbac2f a table that exists already is a precondition, not behaviour
+  *** @skip @3f3536d3 which vendor model makes the embeddings is outside what the model walks
+
+  eq claim("temporal-fact-invalidation:O1") = "a fact is invalidated only by an extracted new fact, never by hand." .
+endm

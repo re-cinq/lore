@@ -1,0 +1,78 @@
+*** The weekly benchmark and the warning it raises when a tool stays over its threshold.
+*** @spec retrieval-benchmarks spec.md#FR-3,FR-4
+mod RETRIEVAL-BENCHMARKS-BASELINE is
+  including RETRIEVAL-BENCHMARKS-TRACKING .
+  protecting SERVICE .
+
+  sorts Outcome .
+  subsort Band < Outcome .
+  op unrun : -> Outcome [ctor] .
+
+  *** a tool the benchmark measures: runs in a row over its threshold, and what the last run found
+  op bench : Tool Nat Outcome -> Fact [ctor] .
+  op reported : -> Fact [ctor] .
+  op warned : Tool -> Fact [ctor] .
+
+  vars TOOL : Tool .
+  vars BAND : Band .
+  vars LAST : Outcome .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  eq reported reported = reported .
+  eq warned(TOOL) warned(TOOL) = warned(TOOL) .
+
+  *** @stmt A1 @d7152bba a threshold per tool, by default 200ms p95 for search and 500ms for context assembly
+  op exceeds : Tool Band -> Bool .
+  eq exceeds(searchMemory, BAND) = BAND =/= upTo200 .
+  eq exceeds(assembleContext, BAND) = BAND == over500 .
+  eq exceeds(TOOL, BAND) = false [owise] .
+  eq holds("retrieval-benchmarks:A1", bench(assembleContext, s COUNT, upTo500) SOUP) = false .
+  eq holds("retrieval-benchmarks:A1", bench(searchMemory, 0, upTo500) SOUP) = false .
+  eq holds("retrieval-benchmarks:A1", SOUP) = true [owise] .
+  eq scenario("retrieval-benchmarks:A1") =
+    exceeds(searchMemory, upTo500) and not exceeds(assembleContext, upTo500) .
+
+  *** @stmt A2 @3a97e996 a threshold exceeded for 3 consecutive benchmark runs logs a warning
+  op benchmarkRun : Tool Band Soup -> Soup .
+  eq benchmarkRun(TOOL, BAND, bench(TOOL, COUNT, LAST) SOUP) =
+    reported bench(TOOL, streak(exceeds(TOOL, BAND), COUNT), BAND)
+    (if streak(exceeds(TOOL, BAND), COUNT) == 3 then warned(TOOL) else none fi) SOUP [owise] .
+  op streak : Bool Nat -> Nat .
+  eq streak(true, COUNT) = upTo(3, COUNT) .
+  eq streak(false, COUNT) = 0 .
+  rl [benchmark-finds-within-200] : { bench(TOOL, COUNT, LAST) SOUP } =>
+    { benchmarkRun(TOOL, upTo200, bench(TOOL, COUNT, LAST) SOUP) } .
+  rl [benchmark-finds-within-500] : { bench(TOOL, COUNT, LAST) SOUP } =>
+    { benchmarkRun(TOOL, upTo500, bench(TOOL, COUNT, LAST) SOUP) } .
+  rl [benchmark-finds-over-500] : { bench(TOOL, COUNT, LAST) SOUP } =>
+    { benchmarkRun(TOOL, over500, bench(TOOL, COUNT, LAST) SOUP) } .
+  eq holds("retrieval-benchmarks:A2", bench(TOOL, 3, LAST) SOUP) = has(warned(TOOL), SOUP) .
+  eq holds("retrieval-benchmarks:A2", SOUP) = true [owise] .
+
+  *** @skip @135681b0 integrating with an alerting system is named as future work
+
+  *** @stmt B1 @5195da37 a benchmark script runs 100 representative queries against the production database
+  *** @stmt B2 @9b55dcd6 the queries are drawn from real audit log searches
+  *** @stmt B3 @28594f90 it outputs p50, p95, p99 per tool, the query count and the data volume
+  *** @stmt B4 @ab577843 it runs as a weekly scheduled job
+  op baselineSaid : Soup -> Sayings .
+  eq baselineSaid(SOUP) =
+    answers("retrieval-benchmarks:B1", "benchmark script", "queries", "100") ;;
+    answers("retrieval-benchmarks:B1", "benchmark script", "database", "production") ;;
+    answers("retrieval-benchmarks:B2", "benchmark script", "query source", "real audit log searches") ;;
+    answers("retrieval-benchmarks:B3", "benchmark script", "percentiles", "p50, p95, p99 per tool") ;;
+    answers("retrieval-benchmarks:B3", "benchmark script", "counts", "queries and data volume") ;;
+    answers("retrieval-benchmarks:B4", "benchmark script", "schedule", "weekly") .
+
+  eq say(bench(TOOL, COUNT, unrun)) = "" .
+  eq say(bench(TOOL, COUNT, BAND)) = "The benchmark finds " + toolName(TOOL) + " " + bandName(BAND)
+    + ", " + string(COUNT, 10) + " runs in a row over its threshold." .
+  eq say(reported) = "The benchmark has output a report." .
+  eq say(warned(TOOL)) = "A warning is logged for " + toolName(TOOL) + "." .
+  eq act('benchmark-finds-within-200) = "The weekly benchmark runs and finds a tool within 200ms." .
+  eq act('benchmark-finds-within-500) = "The weekly benchmark runs and finds a tool over 200ms, within 500ms." .
+  eq act('benchmark-finds-over-500) = "The weekly benchmark runs and finds a tool over 500ms." .
+  eq claim("retrieval-benchmarks:A1") = "a run counts against a tool only when it is over that tool's threshold." .
+  eq claim("retrieval-benchmarks:A2") = "three runs in a row over the threshold log a warning." .
+endm

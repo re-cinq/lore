@@ -1,0 +1,18 @@
+*** What the check of the run-failure-visibility spec runs: the kernel, the spec, where a search starts.
+load ../../kernel/all.maude
+load run-outcome.maude
+load failed-phase.maude
+load refusal.maude
+load success-criteria.maude
+load spec.maude
+
+mod RUN-FAILURE-VISIBILITY-CHECK is
+  including RUN-FAILURE-VISIBILITY .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "run-failure-visibility" .
+  eq start("feature") = run(midFlight, noOutcome, noReason) .
+  eq said(SOUP) = pageSaid(SOUP) .
+endm

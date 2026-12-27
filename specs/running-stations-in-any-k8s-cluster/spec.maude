@@ -1,0 +1,6 @@
+*** Running stations in any Kubernetes cluster: the whole spec, made of its parts.
+*** @spec running-stations-in-any-k8s-cluster spec.md
+mod RUNNING-STATIONS-IN-ANY-K8S-CLUSTER is
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-BACKGROUND .
+  including RUNNING-STATIONS-IN-ANY-K8S-CLUSTER-OUT-OF-SCOPE .
+endm

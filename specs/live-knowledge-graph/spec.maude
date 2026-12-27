@@ -1,0 +1,11 @@
+*** The live knowledge graph spec as a whole: its parts.
+*** @spec live-knowledge-graph spec.md
+mod LIVE-KNOWLEDGE-GRAPH is
+  including LIVE-KNOWLEDGE-GRAPH-POPULATION .
+  including LIVE-KNOWLEDGE-GRAPH-UPDATES .
+  including LIVE-KNOWLEDGE-GRAPH-SEARCH .
+  including LIVE-KNOWLEDGE-GRAPH-MIGRATION .
+  including LIVE-KNOWLEDGE-GRAPH-LIMITS .
+  including LIVE-KNOWLEDGE-GRAPH-SCOPE .
+  including LIVE-KNOWLEDGE-GRAPH-SUCCESS .
+endm

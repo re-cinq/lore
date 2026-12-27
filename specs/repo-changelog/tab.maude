@@ -1,0 +1,143 @@
+*** The Changelog tab, its two routes, and the digest's link to it.
+*** @spec repo-changelog spec.md#FR6
+mod REPO-CHANGELOG-TAB is
+  including REPO-CHANGELOG-LINE .
+  including DAILY-DIGEST-MESSAGE .
+
+  sort Source .
+  ops fromStore liveRead : -> Source [ctor] .
+  ops tabOpen lastPage pageAsked pageAnswered loadFailed uiKnown uiUnknown : -> Fact [ctor] .
+  op listedWeek : Week Source Intro -> Fact [ctor] .
+  op githubReads : Nat -> Fact [ctor] .
+  ops byPersonOn byPersonOff : -> Fact [ctor] .
+  ops writingIntro rerunStarted : Week -> Fact [ctor] .
+
+  vars WEEK : Week .
+  vars INTRO : Intro .
+  vars SOURCE : Source .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt V1 @6ff0a588 a page of weeks: finished ones stored with introductions, the others read live without one
+  op listWeek : Week Soup -> Soup .
+  eq listWeek(WEEK, row(lore, WEEK, INTRO) SOUP) =
+    if WEEK == week44 then listedWeek(WEEK, liveRead, noIntro) else listedWeek(WEEK, fromStore, INTRO) fi .
+  eq listWeek(WEEK, SOUP) = listedWeek(WEEK, liveRead, noIntro) [owise] .
+  op anyLive : Soup -> Bool .
+  eq anyLive(listedWeek(WEEK, liveRead, INTRO) SOUP) = true .
+  eq anyLive(SOUP) = false [owise] .
+  op pageOf : Soup -> Soup .
+  eq pageOf(SOUP) = listWeek(week44, SOUP) listWeek(week43, SOUP) listWeek(week42, SOUP) .
+  rl [page-read] : { pageAsked SOUP } =>
+    { pageAnswered pageOf(SOUP) githubReads(if anyLive(pageOf(SOUP)) then 1 else 0 fi) SOUP } .
+  eq holds("repo-changelog:V1", listedWeek(WEEK, liveRead, someIntro) SOUP) = false .
+  eq holds("repo-changelog:V1", SOUP) = true [owise] .
+  eq amendedBy("repo-changelog:V1") = "repo-changelog:R1" .
+
+  *** @stmt V2 @b9b4015f the live weeks of a page cost one GitHub read; an all-stored page reads none
+  eq holds("repo-changelog:V2", pageAnswered githubReads(COUNT) SOUP) = COUNT == (if anyLive(SOUP) then 1 else 0 fi) .
+  eq holds("repo-changelog:V2", SOUP) = true [owise] .
+
+  *** @stmt V3 @140dd1f7 before is a week key; no next page once a page held nothing; any other before is 400
+  op holdsNothing : Intro Intro -> Bool .
+  eq holdsNothing(INTRO, emptyWeek) = INTRO == emptyWeek .
+  eq holdsNothing(INTRO, noIntro) = false .
+  eq holdsNothing(INTRO, someIntro) = false .
+  eq scenario("repo-changelog:V3") =
+    holdsNothing(emptyWeek, emptyWeek) and not holdsNothing(noIntro, emptyWeek) .
+  eq amendedBy("repo-changelog:V3") = "repo-changelog:R2" .
+
+  *** @stmt V4 @f63f751b the tab after Plans; weeks titled, the current marked, introductions, links, Older weeks
+  op introText : Intro -> String .
+  eq introText(someIntro) = "the introduction as markdown" .
+  eq introText(noIntro) = "none is written yet" .
+  eq introText(emptyWeek) = "none is written yet" .
+  op weekSayings : Soup -> Sayings .
+  eq weekSayings(listedWeek(WEEK, SOURCE, INTRO) SOUP) =
+    shows("repo-changelog:V4", "title of " + weekName(WEEK), "text", "number and Monday to Sunday") ;;
+    shows("repo-changelog:V4", "introduction of " + weekName(WEEK), "text", introText(INTRO)) ;;
+    (if WEEK == week44 then shows("repo-changelog:V4", "title of " + weekName(WEEK), "mark", "this week")
+     else nothingSaid fi) ;; buttonOf(WEEK, INTRO, SOUP) ;; weekSayings(SOUP) .
+  eq weekSayings(SOUP) = nothingSaid [owise] .
+  op olderWeeks : Soup -> Sayings .
+  eq olderWeeks(lastPage SOUP) = hides("repo-changelog:V4", "older weeks link") .
+  eq olderWeeks(SOUP) = shows("repo-changelog:V4", "older weeks link", "slot", "changelog pager") [owise] .
+  eq amendedBy("repo-changelog:V4") = "repo-changelog:R4" .
+
+  *** @stmt V5 @f9fa3cfe a By person switch, a pill like a loop's, groups changes under each person
+  rl [by-person-switched-on] : { byPersonOff SOUP } => { byPersonOn SOUP } .
+  rl [by-person-switched-off] : { byPersonOn SOUP } => { byPersonOff SOUP } .
+  op switchSaid : Soup -> Sayings .
+  eq switchSaid(byPersonOn SOUP) = shows("repo-changelog:V5", "by person switch", "colour", "green with a dot") .
+  eq switchSaid(byPersonOff SOUP) = shows("repo-changelog:V5", "by person switch", "colour", "neutral") .
+  eq switchSaid(SOUP) = nothingSaid [owise] .
+  eq scenario("repo-changelog:V5") =
+    entriesUnder(nobody, 2) == weekEntry(unassigned, 2)
+    and entriesUnder(both(anna, ben), 3) == (weekEntry(anna, 3) weekEntry(ben, 3)) .
+
+  *** @stmt V6 @9450e4f0 Write the introduction only on a finished week with changes and none
+  *** @stmt V7 @ffdbd4f5 the button posts, the run starts again, 202, and it says the introduction is being written
+  op buttonOf : Week Intro Soup -> Sayings .
+  eq buttonOf(WEEK, INTRO, writingIntro(WEEK) SOUP) =
+    shows("repo-changelog:V7", "write button of " + weekName(WEEK), "label", "the introduction is being written") .
+  eq buttonOf(WEEK, INTRO, SOUP) =
+    if WEEK =/= week44 and INTRO == noIntro
+    then shows("repo-changelog:V6", "write button of " + weekName(WEEK), "label", "Write the introduction") ;;
+      shows("repo-changelog:V7", "write button of " + weekName(WEEK), "action", "introduction-requested")
+    else hides("repo-changelog:V6", "write button of " + weekName(WEEK)) fi [owise] .
+  crl [introduction-requested] : { listedWeek(WEEK, SOURCE, noIntro) SOUP } =>
+    { listedWeek(WEEK, SOURCE, noIntro) writingIntro(WEEK) rerunStarted(WEEK) SOUP }
+    if WEEK =/= week44 /\ not has(writingIntro(WEEK), SOUP) .
+  eq holds("repo-changelog:V7", writingIntro(WEEK) SOUP) = has(rerunStarted(WEEK), SOUP) .
+  eq holds("repo-changelog:V7", SOUP) = true [owise] .
+
+  *** @stmt V8 @7c880764 a week not ended or not a week is 400, without a floor 503
+  *** @stmt V9 @2d1fae78 any year, weeks 01 to 53; a year before 100 is that year
+  *** @stmt V10 @9516a0c4 without a database 503
+  op tabSaid : Soup -> Sayings .
+  eq tabSaid(tabOpen SOUP) =
+    shows("repo-changelog:V4", "changelog tab", "after", "plans tab") ;;
+    shows("repo-changelog:V4", "changelog list", "lists", "weeks") ;;
+    shows("repo-changelog:V4", "change links", "text", "number and people, to GitHub") ;;
+    answers("repo-changelog:V1", "GET changelog", "weeks", "stored finished weeks and live ones") ;;
+    answers("repo-changelog:V3", "GET changelog", "before", "a week key") ;;
+    answers("repo-changelog:V3", "GET changelog", "status for before=yesterday", "400") ;;
+    answers("repo-changelog:V7", "POST changelog/{week}/intro", "status", "202") ;;
+    answers("repo-changelog:V8", "POST changelog/{week}/intro", "status for a week not ended", "400") ;;
+    answers("repo-changelog:V8", "POST changelog/{week}/intro", "status for yesterday", "400") ;;
+    answers("repo-changelog:V8", "POST changelog/{week}/intro", "status without a floor", "503") ;;
+    answers("repo-changelog:V9", "POST changelog/{week}/intro", "status for 2026-W54", "400") ;;
+    answers("repo-changelog:V9", "POST changelog/{week}/intro", "status for 999-W10", "202") ;;
+    answers("repo-changelog:V10", "GET changelog", "status without a database", "503") ;;
+    olderWeeks(SOUP) ;; switchSaid(SOUP) ;; weekSayings(SOUP) .
+  *** @stmt V11 @ae385d6e when the tab cannot be read it says so, naming lore-api's error
+  eq tabSaid(loadFailed SOUP) = shows("repo-changelog:V11", "changelog error", "text", "lore-api's error") .
+  *** @stmt V12 @9a05aedf the digest ends with a Full list line in its own paragraph, when the UI address is known
+  eq tabSaid(rendered uiKnown SOUP) =
+    shows("repo-changelog:V12", "changelog links", "layout", "own paragraph") ;;
+    shows("repo-changelog:V12", "changelog links", "starts with", "Full list:") ;;
+    shows("repo-changelog:V12", "changelog links", "leads to", "each covered repository's Changelog tab") .
+  eq tabSaid(rendered uiUnknown SOUP) = hides("repo-changelog:V12", "changelog links") .
+  eq tabSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(tabOpen) = "The Changelog tab is open." .
+  eq say(lastPage) = "This is the last page." .
+  eq say(pageAsked) = "" .
+  eq say(pageAnswered) = "A page of weeks is answered." .
+  eq say(loadFailed) = "The tab cannot be read." .
+  eq say(uiKnown) = "The stations know the web UI's address." .
+  eq say(uiUnknown) = "The stations do not know the web UI's address." .
+  eq say(listedWeek(WEEK, SOURCE, INTRO)) = weekName(WEEK) + " is listed." .
+  eq say(githubReads(COUNT)) = "GitHub is read " + string(COUNT, 10) + " times." .
+  eq say(byPersonOn) = "By person is on." .
+  eq say(byPersonOff) = "By person is off." .
+  eq say(writingIntro(WEEK)) = "The introduction of " + weekName(WEEK) + " is being written." .
+  eq say(rerunStarted(WEEK)) = "The run for " + weekName(WEEK) + " starts again." .
+  eq act('page-read) = "A page of the changelog is read." .
+  eq act('by-person-switched-on) = "By person is switched on." .
+  eq act('by-person-switched-off) = "By person is switched off." .
+  eq act('introduction-requested) = "Write the introduction is pressed." .
+  eq claim("repo-changelog:V1") = "a week read live has no introduction." .
+  eq claim("repo-changelog:V2") = "a page reads GitHub once for its live weeks, and not otherwise." .
+  eq claim("repo-changelog:V7") = "an introduction said to be written has a run started." .
+endm

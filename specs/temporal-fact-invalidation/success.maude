@@ -1,0 +1,38 @@
+*** The success criteria: what must be true of the whole feature.
+*** @spec temporal-fact-invalidation spec.md#Success+Criteria
+mod TEMPORAL-FACT-INVALIDATION-SUCCESS is
+  including TEMPORAL-FACT-INVALIDATION-DETECTION .
+  including TEMPORAL-FACT-INVALIDATION-SEARCH .
+
+  vars TEXT OTHER : Text .
+  vars FROM LATER : Nat .
+  vars STAMP : Stamp .
+  vars REF MORE : Ref .
+  vars SOUP : Soup .
+
+  *** @stmt Q1 @87aa97b7 a contradictory fact invalidates its predecessor within the same write
+  ceq holds("temporal-fact-invalidation:Q1",
+      extracted(TEXT) row(TEXT, LATER, STAMP, REF) row(OTHER, FROM, unset, MORE) SOUP) = false
+    if FROM < LATER /\ contradicts(TEXT, OTHER) .
+  eq holds("temporal-fact-invalidation:Q1", SOUP) = true [owise] .
+
+  *** @stmt Q2 @241107f0 search returns only currently valid facts by default
+  eq holds("temporal-fact-invalidation:Q2", SOUP) = invalidatedRows(search(SOUP)) == none .
+
+  *** @skip @ef3cc339 search latency is performance, which the model does not walk
+
+  *** @stmt Q3 @4c5e250e the historical timeline can be queried: no fact is missing from it
+  ceq holds("temporal-fact-invalidation:Q3", row(TEXT, FROM, STAMP, REF) SOUP) = false
+    if not has(row(TEXT, FROM, STAMP, REF), searched(true, row(TEXT, FROM, STAMP, REF) SOUP)) .
+  eq holds("temporal-fact-invalidation:Q3", SOUP) = true [owise] .
+
+  *** @stmt Q4 @25d08609 contradiction detection never makes a write fail
+  ceq holds("temporal-fact-invalidation:Q4", memory(TEXT) SOUP) = false
+    if not stored(TEXT, extract(TEXT, memory(TEXT) SOUP)) .
+  eq holds("temporal-fact-invalidation:Q4", SOUP) = true [owise] .
+
+  eq claim("temporal-fact-invalidation:Q1") = "a new fact leaves no contradicted predecessor valid." .
+  eq claim("temporal-fact-invalidation:Q2") = "a default search returns only currently valid facts." .
+  eq claim("temporal-fact-invalidation:Q3") = "every fact is in the historical timeline." .
+  eq claim("temporal-fact-invalidation:Q4") = "a written memory can always be stored." .
+endm

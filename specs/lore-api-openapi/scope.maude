@@ -1,0 +1,94 @@
+*** What is out of scope, and the requirements FR12 to FR15 listed under that heading.
+*** @spec lore-api-openapi spec.md#Out+of+Scope
+mod LORE-API-OPENAPI-SCOPE is
+  including LORE-API-OPENAPI-REQUIREMENTS .
+
+  sorts Mirror Backend .
+  ops floorMirror logicMirror servedMirror : -> Mirror [ctor] .
+  ops fileFallback postgres : -> Backend [ctor] .
+
+  op mirror : Mirror -> Fact [ctor] .
+  op retired : Mirror -> Fact [ctor] .
+  op contractTested : Backend -> Fact [ctor] .
+  op memoryTested : -> Fact [ctor] .
+
+  vars ROUTE : Route .
+  vars VERB : Verb .
+  vars MIRROR : Mirror .
+  vars BACKEND : Backend .
+  vars SOUP : Soup .
+  vars SECURITY BODY : String .
+
+  *** @stmt O1 @e410bc9d success responses are documented generically
+  eq holds("lore-api-openapi:O1", success(ROUTE, "declared") SOUP) = false .
+  eq holds("lore-api-openapi:O1", SOUP) = true [owise] .
+
+  *** @stmt O2 @c8a43565 no route is changed
+  eq holds("lore-api-openapi:O2", routesSplit SOUP) = false .
+  eq holds("lore-api-openapi:O2", SOUP) = true [owise] .
+
+  *** @stmt O3 @b047636e client generation from the document is not built here
+  eq holds("lore-api-openapi:O3", typesGenerated SOUP) = false .
+  eq holds("lore-api-openapi:O3", SOUP) = true [owise] .
+
+  *** @stmt O4 @62cb5b32 domain validators stay in their handlers and are only documented
+  eq holds("lore-api-openapi:O4", operation(featuresRoute, post, SECURITY, "converted") SOUP) = false .
+  eq holds("lore-api-openapi:O4", SOUP) = true [owise] .
+
+  *** @stmt O5 @3b33b966 the other converter is not adopted
+  op scopeSaid : -> Sayings .
+  eq scopeSaid = says("lore-api-openapi:O5", "request body schemas", "converter", "zod-to-json-schema") .
+
+  *** @stmt FR12 @6e863f52 one contract per verb; the wildcard left behind only answers 405
+  crl [wildcard-route-split] : { route(tokensRoute) SOUP } =>
+    { route(tokensRoute) route(tokensList) route(tokensWrite) routesSplit SOUP }
+    if not has(routesSplit, SOUP) /\ not has(documentBuilt, SOUP) .
+  ceq verbsServed(tokensRoute, routesSplit SOUP) = noVerb if not withdrawn("lore-api-openapi:SC2", SOUP) .
+  ceq successOf(memoryRoute, SOUP) = "declared" if not withdrawn("lore-api-openapi:O1", SOUP) .
+  ceq successOf(tokensList, SOUP) = "declared" if not withdrawn("lore-api-openapi:O1", SOUP) .
+  ceq successOf(tokensWrite, SOUP) = "declared" if not withdrawn("lore-api-openapi:O1", SOUP) .
+  eq amendedBy("lore-api-openapi:SC2") = "lore-api-openapi:FR12" .
+  eq holds("lore-api-openapi:FR12", routesSplit operation(tokensRoute, VERB, SECURITY, BODY) SOUP) = false .
+  eq holds("lore-api-openapi:FR12", success(tokensList, "generic 200") SOUP) = false .
+  eq holds("lore-api-openapi:FR12", success(tokensWrite, "generic 200") SOUP) = false .
+  eq holds("lore-api-openapi:FR12", SOUP) = true [owise] .
+
+  *** @stmt FR13 @749cfb76 a hand mirror goes exactly when lore-api serves its shape under a contract
+  ceq successOf(runRoute, SOUP) = "declared" if not withdrawn("lore-api-openapi:O1", SOUP) .
+  crl [mirror-retired] : { mirror(servedMirror) SOUP } => { retired(servedMirror) SOUP }
+    if has(documentBuilt, SOUP) .
+  eq holds("lore-api-openapi:FR13", retired(floorMirror) SOUP) = false .
+  eq holds("lore-api-openapi:FR13", retired(logicMirror) SOUP) = false .
+  eq holds("lore-api-openapi:FR13", SOUP) = true [owise] .
+
+  *** @stmt FR14 @0af41538 the memory contract test holds both backends to the published schema
+  crl [memory-contract-tested] : { SOUP } =>
+    { memoryTested contractTested(fileFallback) contractTested(postgres) SOUP }
+    if not has(memoryTested, SOUP) .
+  eq holds("lore-api-openapi:FR14", memoryTested SOUP) =
+    has(contractTested(fileFallback), SOUP) and has(contractTested(postgres), SOUP) .
+  eq holds("lore-api-openapi:FR14", SOUP) = true [owise] .
+
+  *** @stmt FR15 @e6d5c3aa a wildcard in neither table fails the coverage guard
+  crl [stray-wildcard-added] : { SOUP } => { route(strayRoute) SOUP }
+    if not has(route(strayRoute), SOUP) /\ not has(documentBuilt, SOUP) .
+  eq holds("lore-api-openapi:FR15", guardRan route(strayRoute) SOUP) = has(guardFailed(strayRoute), SOUP) .
+  eq holds("lore-api-openapi:FR15", SOUP) = true [owise] .
+
+  eq say(mirror(MIRROR)) = "" .
+  eq say(retired(MIRROR)) = "The hand-written mirror is removed." .
+  eq say(contractTested(BACKEND)) = "" .
+  eq say(memoryTested) = "The memory answers are parsed through the published schema." .
+  eq act('wildcard-route-split) = "The tokens wildcard is split into GET and POST routes." .
+  eq act('mirror-retired) = "A web-ui mirror with a declared contract is removed." .
+  eq act('memory-contract-tested) = "The memory contract test runs against both backends." .
+  eq act('stray-wildcard-added) = "A developer adds a wildcard route listed in neither table." .
+  eq claim("lore-api-openapi:O1") = "success responses are generic." .
+  eq claim("lore-api-openapi:O2") = "no route is changed." .
+  eq claim("lore-api-openapi:O3") = "no client is generated from the document." .
+  eq claim("lore-api-openapi:O4") = "a features body stays freeform." .
+  eq claim("lore-api-openapi:FR12") = "the 405 fallback contributes no operation." .
+  eq claim("lore-api-openapi:FR13") = "only a mirror of a lore-api declared shape is removed." .
+  eq claim("lore-api-openapi:FR14") = "both memory backends are held to the contract." .
+  eq claim("lore-api-openapi:FR15") = "a wildcard in neither table fails the guard." .
+endm

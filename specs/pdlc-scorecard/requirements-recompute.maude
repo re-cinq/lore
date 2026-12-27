@@ -1,0 +1,66 @@
+*** Functional requirements, second group: the factory's definitions, recomputing per item, the request.
+*** @spec pdlc-scorecard spec.md#Functional+Requirements
+mod PDLC-SCORECARD-REQUIREMENTS-RECOMPUTE is
+  including PDLC-SCORECARD-REQUIREMENTS-DISPLAY .
+
+  vars FIGURE : Figure .
+  vars REPO : Repo .
+  vars RUN : Run .
+  vars SOUP PAST : Soup .
+
+  op missed : Figure Soup -> Bool .
+  ceq missed(FIGURE, item(RUN, REPO) readable(REPO) SOUP) = true if not has(computedFrom(FIGURE, RUN), SOUP) .
+  eq missed(FIGURE, SOUP) = false [owise] .
+  op stale : Soup -> Bool .
+  eq stale(page(scorecardPage) SOUP) =
+    missed(qualityGate, SOUP) or missed(leadTimeFigure, SOUP) or missed(costPerChange, SOUP) .
+  eq stale(SOUP) = false [owise] .
+  op redefined : Soup -> Bool .
+  ceq redefined(history(RUN, PAST) SOUP) = true if firstTimePass(PAST) =/= clean(PAST) .
+  eq redefined(SOUP) = false [owise] .
+
+  *** @stmt R21 @2ae88db3 first-time pass, lead time and cost are as factory metrics defines them
+  eq holds("pdlc-scorecard:R21", SOUP) = not redefined(SOUP) .
+
+  *** @stmt R22 @9381961a no new definitions, so the figures agree with Grafana
+  eq holds("pdlc-scorecard:R22", SOUP) = not redefined(SOUP) .
+
+  *** @stmt R23 @a8f11d81 every live figure is recomputed when the page opens
+  eq holds("pdlc-scorecard:R23", SOUP) = not stale(SOUP) .
+
+  *** @stmt R24 @a354f678 the listed items come from the same source as the figure
+  ceq holds("pdlc-scorecard:R24", page(runList(FIGURE)) SOUP) = false
+    if listedIn(SOUP) =/= runsBehind(FIGURE, SOUP) .
+  eq holds("pdlc-scorecard:R24", SOUP) = true [owise] .
+
+  *** @stmt R25 @122d2eba no new store is written at merge time
+  *** @stmt R26 @d7232605 what cannot be recomputed and listed says not measured
+  *** @stmt R27 @fc471eac a new request with a fixed 30 day window serves the page
+  *** @stmt R28 @4eec7d2b the request reuses the per-repository read limits of analytics
+  *** @stmt R29 @d5ae1821 gates without per-item records say not measured
+  op recomputeSaid : Soup -> Sayings .
+  eq recomputeSaid(page(scorecardPage) SOUP) =
+    gatesMarkedBy("pdlc-scorecard:R26") ;; markedBy("pdlc-scorecard:R26", straightThrough) ;;
+    markedBy("pdlc-scorecard:R26", interventions) ;; markedBy("pdlc-scorecard:R26", contextEval) ;;
+    markedBy("pdlc-scorecard:R26", ideaToQueued) ;; markedBy("pdlc-scorecard:R26", mergeToDeploy) ;;
+    gatesMarkedBy("pdlc-scorecard:R29") .
+  eq recomputeSaid(SOUP) = nothingSaid [owise] .
+
+  op recomputeServes : -> Sayings .
+  eq recomputeServes =
+    answers("pdlc-scorecard:R25", "GET /api/analytics/scorecard", "writes", "nothing") ;;
+    answers("pdlc-scorecard:R27", "GET /api/analytics/scorecard", "window", "30 days") ;;
+    answers("pdlc-scorecard:R28", "GET /api/analytics/scorecard", "repositories", "those the viewer may read") .
+
+  *** @stmt R30 @7e3d46e1 the Quality gate is recomputed per item when the page opens
+  eq holds("pdlc-scorecard:R30", page(scorecardPage) SOUP) = not missed(qualityGate, SOUP) .
+  eq holds("pdlc-scorecard:R30", SOUP) = true [owise] .
+
+  *** @skip @db92be89 how the delivery plan ranks risk is outside what the model walks
+
+  eq claim("pdlc-scorecard:R21") = "first-time pass is judged as factory metrics defines it." .
+  eq claim("pdlc-scorecard:R22") = "the Scorecard brings no definition of its own." .
+  eq claim("pdlc-scorecard:R23") = "every readable item is in each live figure when the page is open." .
+  eq claim("pdlc-scorecard:R24") = "the list holds what the figure was computed from." .
+  eq claim("pdlc-scorecard:R30") = "the Quality gate is recomputed from every readable item." .
+endm

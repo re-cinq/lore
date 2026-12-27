@@ -1,0 +1,88 @@
+*** The graph as stored: entities, edges with validity, and how each is deduplicated.
+*** @spec live-knowledge-graph spec.md#Problem+Statement,FR-1
+mod LIVE-KNOWLEDGE-GRAPH-SCHEMA is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  *** @skip @05f843a3 describes the static graph being replaced, which the model does not build
+  *** @skip @520676c5 describes the static graph being replaced, which the model does not build
+  *** @skip @f3c73083 describes the static graph being replaced, which the model does not build
+
+  sorts Name EntityType Relation Triple Validity Text Stamp .
+  ops authService postgres express hono backendTeam : -> Name [ctor] .
+  *** a name as a text spells it, with capitals or stray spaces
+  op shouted : Name -> Name [ctor] .
+  ops service team technology concept person : -> EntityType [ctor] .
+  ops uses owns dependsOn replacedBy : -> Relation [ctor] .
+  op triple : Name Relation Name -> Triple [ctor] .
+  ops live ended : -> Validity [ctor] .
+  ops repoContent migrationNote restatement : -> Text [ctor] .
+  ops created updated : -> Stamp [ctor] .
+
+  op entity : Name EntityType Stamp -> Fact [ctor] .
+  *** an edge: what it links, whether valid_to is still null, and the text it came from
+  op link : Triple Validity Text -> Fact [ctor] .
+
+  vars NAME SOURCE TARGET : Name .
+  vars KIND : EntityType .
+  vars REL : Relation .
+  vars TRIPLE : Triple .
+  vars TEXT OTHER : Text .
+  vars STAMP LATER : Stamp .
+  vars SOUP : Soup .
+
+  op called : Name -> String .
+  eq called(authService) = "auth-service" .
+  eq called(postgres) = "postgres" .
+  eq called(express) = "Express" .
+  eq called(hono) = "Hono" .
+  eq called(backendTeam) = "team-backend" .
+  eq called(shouted(NAME)) = "a differently spelled " + called(NAME) .
+
+  op worded : Relation -> String .
+  eq worded(uses) = "uses" .
+  eq worded(owns) = "owns" .
+  eq worded(dependsOn) = "depends on" .
+  eq worded(replacedBy) = "is replaced by" .
+
+  op phrased : Triple -> String .
+  eq phrased(triple(SOURCE, REL, TARGET)) = called(SOURCE) + " " + worded(REL) + " " + called(TARGET) .
+
+  *** @stmt D1 @c3b3823c table memory.entities stores nodes
+  *** @stmt D2 @8cb54197 table memory.edges stores relationships, with validity and provenance
+  op schemaSaid : Soup -> Sayings .
+  eq schemaSaid(SOUP) =
+    answers("live-knowledge-graph:D1", "table memory.entities", "fields",
+      "id, name, entity_type, properties, repo, created_at, updated_at") ;;
+    answers("live-knowledge-graph:D1", "table memory.entities", "entity types",
+      "service, team, technology, concept, person") ;;
+    answers("live-knowledge-graph:D2", "table memory.edges", "fields",
+      "id, source_id, target_id, relation_type, properties, valid_from, valid_to, provenance, created_at") .
+
+  *** @stmt D3 @8340daa9 one entity per name, type and repo; an upsert keeps the row and sets updated_at
+  op upsertEntity : Name EntityType Soup -> Soup .
+  eq upsertEntity(NAME, KIND, entity(NAME, KIND, STAMP) SOUP) = entity(NAME, KIND, updated) SOUP .
+  eq upsertEntity(NAME, KIND, SOUP) = entity(NAME, KIND, created) SOUP [owise] .
+  eq holds("live-knowledge-graph:D3", entity(NAME, KIND, STAMP) entity(NAME, KIND, LATER) SOUP) = false .
+  eq holds("live-knowledge-graph:D3", SOUP) = true [owise] .
+  eq scenario("live-knowledge-graph:D3") =
+    upsertEntity(postgres, technology, entity(postgres, technology, created)) == entity(postgres, technology, updated) .
+
+  *** @stmt D4 @05e30b4b one live edge per source, target and relation
+  op isLive : Triple Soup -> Bool .
+  eq isLive(TRIPLE, link(TRIPLE, live, TEXT) SOUP) = true .
+  eq isLive(TRIPLE, SOUP) = false [owise] .
+  op upsertEdge : Triple Text Soup -> Soup .
+  eq upsertEdge(TRIPLE, TEXT, SOUP) = if isLive(TRIPLE, SOUP) then SOUP else link(TRIPLE, live, TEXT) SOUP fi [owise] .
+  eq holds("live-knowledge-graph:D4", link(TRIPLE, live, TEXT) link(TRIPLE, live, OTHER) SOUP) = false .
+  eq holds("live-knowledge-graph:D4", SOUP) = true [owise] .
+
+  eq say(entity(NAME, KIND, created)) = "The graph has the entity " + called(NAME) + "." .
+  eq say(entity(NAME, KIND, updated)) = "The entity " + called(NAME) + " is updated." .
+  eq say(link(TRIPLE, live, TEXT)) = "The graph says " + phrased(TRIPLE) + "." .
+  eq say(link(TRIPLE, ended, TEXT)) = "The edge " + phrased(TRIPLE) + " is no longer valid." .
+  eq claim("live-knowledge-graph:D3") = "there is one entity per name, type and repo." .
+  eq claim("live-knowledge-graph:D4") = "there is one live edge per source, target and relation." .
+endm

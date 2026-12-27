@@ -1,0 +1,9 @@
+*** GitHub decides who can open a repository: the whole, one part or more per section of the spec.
+*** @spec github-decides-repo-access spec.md
+mod GITHUB-DECIDES-REPO-ACCESS is
+  including GITHUB-DECIDES-REPO-ACCESS-LEVELS .
+  including GITHUB-DECIDES-REPO-ACCESS-LEVELS-DECLARED .
+  including GITHUB-DECIDES-REPO-ACCESS-LEVELS-WORDS .
+  including GITHUB-DECIDES-REPO-ACCESS-SIGN-IN-WORDS .
+  including GITHUB-DECIDES-REPO-ACCESS-REFRESH-WORDS .
+endm

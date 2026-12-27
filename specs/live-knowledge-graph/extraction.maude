@@ -1,0 +1,100 @@
+*** What happens to a written text: facts and entities are extracted from it in the background.
+*** @spec live-knowledge-graph spec.md#FR-2
+mod LIVE-KNOWLEDGE-GRAPH-EXTRACTION is
+  including LIVE-KNOWLEDGE-GRAPH-INVALIDATION .
+  including PROMISE .
+
+  sorts Found Founds Triples .
+  subsort Found < Founds .
+  subsort Triple < Triples .
+  op found : Name EntityType -> Found [ctor] .
+  op noFound : -> Founds [ctor] .
+  op _&_ : Founds Founds -> Founds [ctor assoc id: noFound] .
+  op noTriple : -> Triples [ctor] .
+  op _##_ : Triples Triples -> Triples [ctor assoc id: noTriple] .
+
+  op episodeDraft : Text -> Fact [ctor] .
+  ops entityPending factsPending factsStored extracted extractionFailed : Text -> Fact [ctor] .
+
+  vars NAME SOURCE TARGET : Name .
+  vars KIND : EntityType .
+  vars REL : Relation .
+  vars FOUNDS : Founds .
+  vars TRIPLES : Triples .
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  *** what extraction yields from each text the world writes
+  op entitiesOf : Text -> Founds .
+  eq entitiesOf(repoContent) = found(authService, service) & found(postgres, technology) &
+    found(backendTeam, team) & found(express, technology) .
+  eq entitiesOf(migrationNote) = found(authService, service) & found(express, technology) & found(hono, technology) .
+  eq entitiesOf(restatement) = found(shouted(authService), service) & found(postgres, technology) .
+
+  op edgesOf : Text -> Triples .
+  eq edgesOf(repoContent) = triple(authService, dependsOn, postgres) ## triple(backendTeam, owns, authService) ##
+    triple(authService, uses, express) .
+  eq edgesOf(migrationNote) = triple(authService, uses, hono) .
+  eq edgesOf(restatement) = triple(shouted(authService), dependsOn, postgres) .
+
+  *** @stmt E3 @f4f270bf entity names are lowercased and trimmed for deduplication
+  op normalized : Name -> Name .
+  eq normalized(shouted(NAME)) = NAME .
+  eq normalized(NAME) = NAME [owise] .
+  eq holds("live-knowledge-graph:E3", entity(shouted(NAME), KIND, STAMP:Stamp) SOUP) = false .
+  eq holds("live-knowledge-graph:E3", SOUP) = true [owise] .
+
+  op upsertEntities : Founds Soup -> Soup .
+  eq upsertEntities(noFound, SOUP) = SOUP .
+  eq upsertEntities(found(NAME, KIND) & FOUNDS, SOUP) =
+    upsertEntities(FOUNDS, upsertEntity(normalized(NAME), KIND, SOUP)) .
+  op writeEdges : Triples Text Soup -> Soup .
+  eq writeEdges(noTriple, TEXT, SOUP) = SOUP .
+  eq writeEdges(triple(SOURCE, REL, TARGET) ## TRIPLES, TEXT, SOUP) =
+    writeEdges(TRIPLES, TEXT, writeEdge(triple(normalized(SOURCE), REL, normalized(TARGET)), TEXT, SOUP)) .
+
+  *** @stmt E1 @50ec7706 entity and fact extraction are separate calls, both started in the background
+  op ingest : Text Soup -> Soup .
+  eq ingest(TEXT, SOUP) = entityPending(TEXT) factsPending(TEXT) SOUP [owise] .
+  op extract : Text Soup -> Soup .
+  eq extract(TEXT, SOUP) =
+    writeEdges(edgesOf(TEXT), TEXT, upsertEntities(entitiesOf(TEXT), extracted(TEXT) SOUP)) [owise] .
+  rl [agent-writes-episode] : { episodeDraft(TEXT) SOUP } => { ingest(TEXT, SOUP) } .
+  rl [entity-extraction-runs] : { entityPending(TEXT) SOUP } => { extract(TEXT, SOUP) } .
+  rl [facts-are-stored] : { factsPending(TEXT) SOUP } => { factsStored(TEXT) SOUP } .
+
+  *** @stmt E2 @6c2919d6 the extraction output format and what the parser does with it
+  op extractionSaid : Soup -> Sayings .
+  eq extractionSaid(SOUP) =
+    answers("live-knowledge-graph:E1", "lore_write_episode", "waits for extraction", "no") ;;
+    answers("live-knowledge-graph:E2", "parse extraction output", "yields", "entities {name, type} and edges") ;;
+    answers("live-knowledge-graph:E2", "parse extraction output", "json code fences", "unwrapped") ;;
+    answers("live-knowledge-graph:E2", "parse extraction output", "items with missing fields", "filtered out") ;;
+    answers("live-knowledge-graph:E2", "parse extraction output", "most entities", "10") ;;
+    answers("live-knowledge-graph:E2", "parse extraction output", "most edges", "10") .
+
+  *** @stmt E4 @6872e62d if entity extraction fails, facts are still stored
+  rl [entity-extraction-fails] : { entityPending(TEXT) SOUP } => { extractionFailed(TEXT) SOUP } .
+  eq promise("live-knowledge-graph:E4") =
+    [] (there(extractionFailed(repoContent)) -> <> there(factsStored(repoContent))) /\
+    [] (there(extractionFailed(migrationNote)) -> <> there(factsStored(migrationNote))) /\
+    [] (there(extractionFailed(restatement)) -> <> there(factsStored(restatement))) .
+
+  op titled : Text -> String .
+  eq titled(repoContent) = "the repo content" .
+  eq titled(migrationNote) = "the migration note" .
+  eq titled(restatement) = "a later note" .
+
+  eq say(episodeDraft(TEXT)) = "An agent has " + titled(TEXT) + " to write as an episode." .
+  eq say(entityPending(TEXT)) = "Entity extraction is started on " + titled(TEXT) + "." .
+  eq say(factsPending(TEXT)) = "" .
+  eq say(factsStored(TEXT)) = "The facts of " + titled(TEXT) + " are stored." .
+  eq say(extracted(TEXT)) = "Entities are extracted from " + titled(TEXT) + "." .
+  eq say(extractionFailed(TEXT)) = "Entity extraction fails on " + titled(TEXT) + "." .
+  eq act('agent-writes-episode) = "An agent writes an episode." .
+  eq act('entity-extraction-runs) = "Entity extraction runs." .
+  eq act('entity-extraction-fails) = "Entity extraction fails." .
+  eq act('facts-are-stored) = "Fact extraction stores the facts." .
+  eq claim("live-knowledge-graph:E3") = "entity names are stored lowercased and trimmed." .
+  eq claim("live-knowledge-graph:E4") = "facts are stored even when entity extraction fails." .
+endm

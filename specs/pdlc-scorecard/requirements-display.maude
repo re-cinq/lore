@@ -1,0 +1,164 @@
+*** Functional requirements, first group: the page, its tiles, targets, reasons and the threshold.
+*** @spec pdlc-scorecard spec.md#Functional+Requirements
+mod PDLC-SCORECARD-REQUIREMENTS-DISPLAY is
+  including PDLC-SCORECARD-EDGE-CASES .
+  including FACTORY-METRICS-LORE .
+  protecting SERVICE .
+
+  ops runFour runFive runSix : -> Run [ctor] .
+  *** bookkeeping: what happened on a run's ticket, in the facts factory metrics already uses
+  op history : Run Soup -> Fact [ctor] .
+
+  vars FIGURE : Figure .
+  vars TILE : Unmeasured .
+  vars RUN : Run .
+  vars FACT : Fact .
+  vars COUNT : Nat .
+  vars METRIC : Metric .
+  vars SERVICE : Service .
+  vars SUBJECT : Subject .
+  vars LABELS : Labels .
+  vars NAME KIND : String .
+  vars SOUP PAST : Soup .
+
+  op liveBy : String Figure -> Sayings .
+  eq liveBy(NAME, FIGURE) = shows(NAME, called(FIGURE), "status", "live") .
+  op markedBy : String Unmeasured -> Sayings .
+  eq markedBy(NAME, TILE) = shows(NAME, called(TILE), "status", "not measured") .
+  op gatesMarkedBy : String -> Sayings .
+  eq gatesMarkedBy(NAME) = markedBy(NAME, planGate) ;; markedBy(NAME, specGate) ;; markedBy(NAME, securityGate) .
+  op countBy : String Figure Nat -> Sayings .
+  eq countBy(NAME, FIGURE, COUNT) =
+    shows(NAME, "item count of " + called(FIGURE), "within", called(FIGURE)) ;;
+    if COUNT < minimumItems
+    then shows(NAME, "not enough runs on " + called(FIGURE), "within", called(FIGURE)) ;;
+      hides(NAME, "value of " + called(FIGURE))
+    else nothingSaid fi .
+  op viewRunsBy : String Figure Soup -> Sayings .
+  eq viewRunsBy(NAME, FIGURE, computedFrom(FIGURE, RUN) SOUP) =
+    shows(NAME, "View runs of " + called(FIGURE), "action", "viewer-follows-view-runs") .
+  eq viewRunsBy(NAME, FIGURE, SOUP) = nothingSaid [owise] .
+  op rowsBy : String Soup -> Sayings .
+  eq rowsBy(NAME, listed(RUN) SOUP) =
+    shows(NAME, "run page link of " + runName(RUN), "action", "viewer-opens-run-page") ;;
+    shows(NAME, "pull request link of " + runName(RUN), "action", "viewer-opens-pull-request") ;;
+    shows(NAME, "CI checks link of " + runName(RUN), "action", "viewer-opens-ci-checks") ;;
+    rowsBy(NAME, SOUP) .
+  eq rowsBy(NAME, SOUP) = nothingSaid [owise] .
+  op targetsBy : String -> Sayings .
+  eq targetsBy(NAME) =
+    shows(NAME, "target of Plan gate", "text", "more than 80%") ;;
+    shows(NAME, "target of Spec gate", "text", "more than 80%") ;;
+    shows(NAME, "target of Security gate", "text", "more than 80%") ;;
+    shows(NAME, "target of Quality gate", "text", "more than 70%") ;;
+    shows(NAME, "target of Straight-through processing", "text", "at least 40%") ;;
+    shows(NAME, "target of idea to production", "text", "one week") .
+
+  *** the factory's definition of first-time pass, taken as it is
+  op firstTimePass : Soup -> Bool .
+  eq firstTimePass(PAST) = clean(PAST) [owise] .
+  op countsStepIn : Soup -> Bool .
+  ceq countsStepIn(computedFrom(qualityGate, RUN) history(RUN, done(KIND) PAST) SOUP) = true
+    if firstTimePass(done(KIND) PAST) .
+  eq countsStepIn(SOUP) = false [owise] .
+
+  *** @stmt R1 @d8dd0db2 a read-only page in Insights beside Analytics and Spend, no tab bar, 30 days, readable repos
+  *** @stmt R2 @c54f57e1 four gates and straight-through; Quality live; first time means no person stepped in
+  *** @stmt R3 @e27e1b59 lead time and cost live; idea-to-queued, merge-to-deploy, interventions, context-eval not
+  *** @stmt R4 @1cbac66f each live figure shows its count, and not enough runs under 5
+  *** @stmt R5 @97e1e2fb every live figure has View runs; each item links to run page, pull request and CI
+  *** @stmt R6 @e3e85e3e given targets are shown beside the figures
+  eq holds("pdlc-scorecard:R2", SOUP) = not countsStepIn(SOUP) .
+
+  *** @stmt R7 @b52e37b4 figures come from existing records; no new series; GET /api/analytics unchanged
+  ceq holds("pdlc-scorecard:R7", observed(METRIC, SERVICE, SUBJECT, LABELS) SOUP) = false
+    if has(page(scorecardPage), SOUP) .
+  eq holds("pdlc-scorecard:R7", SOUP) = true [owise] .
+
+  *** @stmt R8 @dc0b32b3 four gates and straight-through shown, only Quality gate live with its rate
+  *** @stmt R9 @3e40cd28 median and P85 lead time and average cost are live
+  *** @stmt R10 @62b4ca97 the four intervention kinds are shown, each not measured
+  *** @stmt R11 @b2d909c7 context-eval answered rate is not measured
+  *** @skip @d48602ac redrawing the sketch file is outside what the model walks
+  *** @stmt R13 @83298e34 every live figure shows its count, and not enough runs under the threshold
+  *** @stmt R14 @4ac1b678 targets are shown as given, never computed
+  *** @stmt R15 @81da9f84 not measured tiles state their reason and show no count
+  *** @stmt R16 @df1de7a4 under 5 items the tile shows the count and how many are needed
+  *** @stmt R17 @5793075b the minimum number of items is 5
+  eq minimumItems = 5 .
+
+  *** @stmt R18 @e21f80c7 plan, spec and security gates are not measured
+  *** @stmt R19 @c07c53b5 access is that of Analytics and Spend, read scope
+  *** @stmt R20 @a24753ef drill down from every figure to runs, run page, pull request and CI
+  op reasonSaid : Unmeasured String -> Sayings .
+  eq reasonSaid(TILE, NAME) =
+    shows("pdlc-scorecard:R15", "reason of " + called(TILE), "text", NAME) ;;
+    hides("pdlc-scorecard:R15", "item count of " + called(TILE)) .
+  op reasonsSaid : -> Sayings .
+  eq reasonsSaid =
+    reasonSaid(planGate, "Lore does not record whether a plan was approved first time") ;;
+    reasonSaid(specGate, "Lore does not record whether the spec writer stopped for a person") ;;
+    reasonSaid(securityGate, "no security scanner is chosen, so the first-push result is not recorded") ;;
+    reasonSaid(straightThrough, "it needs all four gates") ;;
+    reasonSaid(interventions, "the factory counts them only as totals with no list") ;;
+    reasonSaid(contextEval, "results are kept per document, not by time window") ;;
+    reasonSaid(ideaToQueued, "Lore does not measure it yet") ;;
+    reasonSaid(mergeToDeploy, "Lore does not measure it yet") .
+
+  op kindSaid : String -> Sayings .
+  eq kindSaid(KIND) =
+    shows("pdlc-scorecard:R10", KIND, "within", "Interventions per merged change") ;;
+    shows("pdlc-scorecard:R10", KIND, "status", "not measured") .
+
+  op liveTileSaid : Figure Soup -> Sayings .
+  eq liveTileSaid(FIGURE, SOUP) =
+    countBy("pdlc-scorecard:R4", FIGURE, itemCount(FIGURE, SOUP)) ;;
+    countBy("pdlc-scorecard:R13", FIGURE, itemCount(FIGURE, SOUP)) ;;
+    viewRunsBy("pdlc-scorecard:R5", FIGURE, SOUP) ;; viewRunsBy("pdlc-scorecard:R20", FIGURE, SOUP) ;;
+    if itemCount(FIGURE, SOUP) < minimumItems
+    then shows("pdlc-scorecard:R16", "item count of " + called(FIGURE), "needed", string(minimumItems, 10))
+    else nothingSaid fi .
+
+  op displaySaid : Soup -> Sayings .
+  eq displaySaid(signedIn page(homePage) SOUP) =
+    shows("pdlc-scorecard:R1", "Scorecard nav entry", "group", "Insights") ;;
+    shows("pdlc-scorecard:R1", "Scorecard nav entry", "beside", "Analytics and Spend") .
+  eq displaySaid(page(scorecardPage) SOUP) =
+    shows("pdlc-scorecard:R1", "Scorecard page", "mode", "read-only") ;;
+    shows("pdlc-scorecard:R1", "Scorecard page", "window", "30 days") ;;
+    shows("pdlc-scorecard:R1", "Scorecard page", "scope", "readable repositories") ;;
+    shows("pdlc-scorecard:R1", "Analytics page", "changes", "none") ;;
+    shows("pdlc-scorecard:R1", "Spend page", "changes", "none") ;;
+    hides("pdlc-scorecard:R1", "tab bar") ;;
+    liveBy("pdlc-scorecard:R2", qualityGate) ;; gatesMarkedBy("pdlc-scorecard:R2") ;;
+    markedBy("pdlc-scorecard:R2", straightThrough) ;;
+    liveBy("pdlc-scorecard:R3", leadTimeFigure) ;; liveBy("pdlc-scorecard:R3", costPerChange) ;;
+    markedBy("pdlc-scorecard:R3", ideaToQueued) ;; markedBy("pdlc-scorecard:R3", mergeToDeploy) ;;
+    markedBy("pdlc-scorecard:R3", interventions) ;; markedBy("pdlc-scorecard:R3", contextEval) ;;
+    liveBy("pdlc-scorecard:R8", qualityGate) ;; gatesMarkedBy("pdlc-scorecard:R8") ;;
+    markedBy("pdlc-scorecard:R8", straightThrough) ;;
+    (if itemCount(qualityGate, SOUP) < minimumItems then nothingSaid
+     else shows("pdlc-scorecard:R8", "value of Quality gate", "within", "Quality gate") fi) ;;
+    liveBy("pdlc-scorecard:R9", leadTimeFigure) ;; liveBy("pdlc-scorecard:R9", costPerChange) ;;
+    kindSaid("pull request closed unmerged") ;; kindSaid("human commit on a loop branch") ;;
+    kindSaid("parked ticket answered") ;; kindSaid("ticket edited after queued") ;;
+    markedBy("pdlc-scorecard:R11", contextEval) ;; gatesMarkedBy("pdlc-scorecard:R18") ;;
+    targetsBy("pdlc-scorecard:R6") ;; targetsBy("pdlc-scorecard:R14") ;; reasonsSaid ;;
+    liveTileSaid(qualityGate, SOUP) ;; liveTileSaid(leadTimeFigure, SOUP) ;; liveTileSaid(costPerChange, SOUP) .
+  eq displaySaid(page(runList(FIGURE)) SOUP) =
+    rowsBy("pdlc-scorecard:R5", SOUP) ;; rowsBy("pdlc-scorecard:R20", SOUP) .
+  eq displaySaid(SOUP) = nothingSaid [owise] .
+
+  op displayServes : -> Sayings .
+  eq displayServes =
+    answers("pdlc-scorecard:R7", "GET /api/analytics", "changed by the Scorecard", "no") ;;
+    answers("pdlc-scorecard:R7", "GET /api/analytics/scorecard", "new Prometheus series", "none") ;;
+    answers("pdlc-scorecard:R19", "GET /api/analytics/scorecard", "access", "read scope across repositories") .
+
+  eq runName(runFour) = "run four" .
+  eq runName(runFive) = "run five" .
+  eq runName(runSix) = "run six" .
+  eq say(history(RUN, FACT)) = "On the ticket of " + runName(RUN) + ": " + say(FACT) .
+  eq claim("pdlc-scorecard:R2") = "a ticket a person stepped in on is not counted as passed first time." .
+  eq claim("pdlc-scorecard:R7") = "the Scorecard records no series." .
+endm

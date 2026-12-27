@@ -1,0 +1,81 @@
+*** Success criteria: what the whole feature is for, checked over every state.
+*** @spec hippo-memory-adaptations spec.md#Success+Criteria
+mod HIPPO-MEMORY-ADAPTATIONS-SUCCESS is
+  including HIPPO-MEMORY-ADAPTATIONS-IMPORTANCE .
+  including HIPPO-MEMORY-ADAPTATIONS-STRENGTHENING .
+  including HIPPO-MEMORY-ADAPTATIONS-CONFLICTS .
+  including HIPPO-MEMORY-ADAPTATIONS-TRANSFER .
+  including HIPPO-MEMORY-ADAPTATIONS-OUTCOME .
+  including HIPPO-MEMORY-ADAPTATIONS-MIGRATION .
+
+  vars ITEM NEWER OLDER : Item .
+  vars ITEMS : Items .
+  vars OUTSIDE : Foreign .
+  vars TIER NEXT : Tier .
+  vars COUNT AFTER HALF LONGER TIME MADE : Nat .
+  vars LAST STAMP : Stamp .
+  vars SOUP : Soup .
+
+  *** a never-retrieved fact of the same age, after the decay job has had its say
+  op unretrieved : Nat Nat -> Meta .
+  eq unretrieved(MADE, TIME) =
+    meta(0, never, startHalf(factRow), if TIME > MADE then stale else observed fi) .
+
+  *** @stmt Q1 @2021876b facts retrieved often outlast never-retrieved facts of the same age
+  *** "often" is taken as twice, the most the model searches; a longer half-life is a slower decay
+  ceq holds("hippo-memory-adaptations:Q1",
+      now(TIME) row(ITEM, meta(COUNT, LAST, HALF, TIER)) made(ITEM, MADE) SOUP) = false
+    if kindOf(ITEM) == factRow /\ COUNT >= 2
+      /\ (HALF <= startHalf(factRow)
+        or importance(meta(COUNT, LAST, HALF, TIER), MADE, TIME)
+          < importance(unretrieved(MADE, TIME), MADE, TIME)) .
+  eq holds("hippo-memory-adaptations:Q1", SOUP) = true [owise] .
+
+  *** @stmt Q2 @24e11f9e facts show their confidence tier in search results and assembled context
+  *** @stmt Q3 @dd4531c9 contradictions are recorded and can be surfaced
+  *** @stmt Q4 @ed124aa1 cross-repo queries return portable facts, not repo configuration
+  op successSaid : Soup -> Sayings .
+  ceq successSaid(row(ITEM, meta(COUNT, LAST, HALF, TIER)) SOUP) =
+    answers("hippo-memory-adaptations:Q2", "lore_search_memory", "confidence of " + called(ITEM), label(TIER)) ;;
+    answers("hippo-memory-adaptations:Q2", "lore_assemble_context", "confidence of " + called(ITEM),
+      label(TIER)) ;;
+    successSaid(SOUP)
+    if TIER =/= noTier .
+  eq successSaid(conflictRecord(OLDER, NEWER) SOUP) =
+    answers("hippo-memory-adaptations:Q3", "lore_search_memory with include_invalidated=true",
+      "conflict pair of " + called(OLDER), called(NEWER)) ;;
+    successSaid(SOUP) .
+  eq successSaid(foreign(OUTSIDE) SOUP) =
+    answers("hippo-memory-adaptations:Q4", "lore_assemble_context", "includes " + title(OUTSIDE),
+      if foreignText(OUTSIDE) == portableWords then "yes" else "no" fi) ;;
+    successSaid(SOUP) .
+  eq successSaid(SOUP) = nothingSaid [owise] .
+  eq holds("hippo-memory-adaptations:Q3", SOUP) = holds("hippo-memory-adaptations:C2", SOUP) .
+
+  *** @stmt Q5 @1eb92576 a merged PR strengthens the facts that helped, a rejected one weakens them
+  ceq holds("hippo-memory-adaptations:Q5",
+      adjusted(ITEM, merged, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT)) SOUP) = false
+    if kindOf(ITEM) == factRow /\ LONGER <= HALF .
+  ceq holds("hippo-memory-adaptations:Q5",
+      adjusted(ITEM, rejected, meta(COUNT, LAST, HALF, TIER), meta(AFTER, STAMP, LONGER, NEXT)) SOUP) = false
+    if kindOf(ITEM) == factRow /\ LONGER >= HALF .
+  ceq holds("hippo-memory-adaptations:Q5", closedPr(merged) contextRefs(ITEMS) SOUP) = false
+    if not judgedAll(merged, ITEMS, SOUP) .
+  ceq holds("hippo-memory-adaptations:Q5", closedPr(rejected) contextRefs(ITEMS) SOUP) = false
+    if not judgedAll(rejected, ITEMS, SOUP) .
+  eq holds("hippo-memory-adaptations:Q5", SOUP) = true [owise] .
+
+  *** @stmt Q6 @54bff7e2 search gets no slower, since strengthening is async
+  *** latency itself has no measure here: what is walked is that the search does not wait
+  eq promise("hippo-memory-adaptations:Q6") = promise("hippo-memory-adaptations:G2") .
+
+  *** @stmt Q7 @0a3ec04a migrations can be run again, and existing rows keep working
+  eq holds("hippo-memory-adaptations:Q7", SOUP) =
+    migrate(migrate(SOUP)) == migrate(SOUP) and holds("hippo-memory-adaptations:N2", SOUP) .
+
+  eq claim("hippo-memory-adaptations:Q1") = "an often retrieved fact decays more slowly than an unretrieved one." .
+  eq claim("hippo-memory-adaptations:Q3") = "no contradiction is resolved without a record." .
+  eq claim("hippo-memory-adaptations:Q5") = "a merge strengthens contributing facts, a rejection weakens them." .
+  eq claim("hippo-memory-adaptations:Q6") = "a search does not wait for strengthening, which still lands." .
+  eq claim("hippo-memory-adaptations:Q7") = "migrating again changes nothing, and old rows get the defaults." .
+endm

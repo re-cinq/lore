@@ -1,0 +1,8 @@
+*** The lore-help skill as a whole: its Help blocks, its modes, its health footer and its limits.
+*** @spec lore-help spec.md
+mod LORE-HELP is
+  including LORE-HELP-BLOCK .
+  including LORE-HELP-MODES .
+  including LORE-HELP-INSTALLED .
+  including LORE-HELP-SCOPE .
+endm

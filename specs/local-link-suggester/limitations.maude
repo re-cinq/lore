@@ -1,0 +1,49 @@
+*** What the skill does and leaves undone compared with the cron.
+*** @spec local-link-suggester spec.md#Limitations
+mod LOCAL-LINK-SUGGESTER-LIMITATIONS is
+  including LOCAL-LINK-SUGGESTER-ACCEPTANCE .
+
+  *** bookkeeping for M5 and M6: things a run does not read; no rule of this spec adds either
+  ops coverageRead ingestedRead : Spec -> Fact [ctor] .
+
+  vars SPEC : Spec .
+  vars SOUP : Soup .
+
+  *** @stmt M1 @64ba9ba9 with noisy candidates it asks the developer to narrow the scope
+  crl [skill-asks-to-narrow] : { run(SPEC, picked) SOUP } => { run(SPEC, narrowing) SOUP } if noisy(SPEC) .
+  rl [developer-narrows-scope] : { run(SPEC, narrowing) SOUP } => { run(SPEC, found) done(SPEC, wasNarrowed) SOUP } .
+  ceq holds("local-link-suggester:M1", done(SPEC, wasJudged) SOUP) = false
+    if noisy(SPEC) /\ not has(done(SPEC, wasNarrowed), SOUP) .
+  eq holds("local-link-suggester:M1", SOUP) = true [owise] .
+
+  *** @stmt M2 @27140144 the author can correct the line anchor of an inserted link
+  crl [author-fixes-anchor] : { run(SPEC, edited) SOUP } => { run(SPEC, edited) done(SPEC, anchorFixed) SOUP }
+    if not has(done(SPEC, anchorFixed), SOUP) .
+
+  *** @stmt M3 @3c87f1e8 an unchanged spec is processed all the same
+  ceq holds("local-link-suggester:M3", turnedAway(SPEC) SOUP) = false if not changed(SPEC) .
+  eq holds("local-link-suggester:M3", SOUP) = true [owise] .
+
+  *** @stmt M4 @b474cf4f the skill records no outcome of its suggestions
+  eq holds("local-link-suggester:M4", recorded(bySkill, SPEC) SOUP) = false .
+  eq holds("local-link-suggester:M4", SOUP) = true [owise] .
+
+  *** @stmt M5 @a944d32f the skill takes no coverage data
+  eq holds("local-link-suggester:M5", coverageRead(SPEC) SOUP) = false .
+  eq holds("local-link-suggester:M5", SOUP) = true [owise] .
+
+  *** @stmt M6 @4609e992 the run works from the local working tree
+  eq holds("local-link-suggester:M6", ingestedRead(SPEC) SOUP) = false .
+  eq holds("local-link-suggester:M6", SOUP) = true [owise] .
+
+  eq say(coverageRead(SPEC)) = "Coverage data is read." .
+  eq say(ingestedRead(SPEC)) = "The ingested copy is read." .
+  eq act('skill-asks-to-narrow) = "The skill reports noisy candidates and asks for a narrower scope." .
+  eq act('developer-narrows-scope) = "The developer narrows the scope." .
+  eq act('author-fixes-anchor) = "The author corrects the line anchor." .
+  eq claim("local-link-suggester:M1") = "noisy candidates are judged only after the scope is narrowed." .
+  eq claim("local-link-suggester:M3") = "an unchanged spec is processed all the same." .
+  eq claim("local-link-suggester:M4") = "the skill records no outcome." .
+  eq claim("local-link-suggester:M5") = "the skill reads no coverage data." .
+  eq claim("local-link-suggester:M6") = "the run works from the local working tree." .
+endm

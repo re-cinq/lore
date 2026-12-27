@@ -1,0 +1,53 @@
+*** An agent's memory updates the graph in place.
+*** @spec live-knowledge-graph spec.md#Scenario+2
+mod LIVE-KNOWLEDGE-GRAPH-UPDATES is
+  including LIVE-KNOWLEDGE-GRAPH-EXTRACTION .
+  including LIVE-KNOWLEDGE-GRAPH-QUERY .
+
+  op memoryDraft : Text -> Fact [ctor] .
+
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  *** the graph as onboarding leaves it, and after the migration note
+  ops before after : -> Soup .
+  eq before = extract(repoContent, none) .
+  eq after = extract(migrationNote, before) .
+
+  *** @stmt B1 @a0141cab an agent stores that auth moved from Express to Hono
+  rl [agent-writes-memory] : { memoryDraft(TEXT) SOUP } => { ingest(TEXT, SOUP) } .
+
+  *** @stmt B2 @aa748a77 extraction identifies auth-service, Express and Hono
+  eq scenario("live-knowledge-graph:B2") =
+    entitiesOf(migrationNote) == found(authService, service) & found(express, technology) & found(hono, technology) .
+
+  *** @stmt B3 @8d73f3ab uses Express gets valid_to and uses Hono is added
+  eq scenario("live-knowledge-graph:B3") =
+    has(link(triple(authService, uses, express), ended, repoContent), after) and
+    has(link(triple(authService, uses, hono), live, migrationNote), after) .
+
+  *** @stmt B4 @91b6985d asking what framework auth-service uses returns Hono
+  eq scenario("live-knowledge-graph:B4") =
+    narrowed(uses, query(authService, after)) == link(triple(authService, uses, hono), live, migrationNote) .
+
+  *** @stmt B5 @c7e105ea graph edges have temporal validity, as facts do
+  op updatesSaid : Soup -> Sayings .
+  eq updatesSaid(SOUP) = answers("live-knowledge-graph:B5", "table memory.edges", "temporal validity",
+    "valid_from to valid_to") .
+
+  *** @stmt B6 @b2c5323e a write updates the graph incrementally, with no full rebuild
+  eq promise("live-knowledge-graph:B6") =
+    [] (there(link(triple(authService, dependsOn, postgres), live, repoContent))
+      -> [] there(link(triple(authService, dependsOn, postgres), live, repoContent))) .
+
+  *** @stmt B7 @dfcfca68 old relationships are invalidated, not deleted
+  eq promise("live-knowledge-graph:B7") =
+    [] (there(link(triple(authService, uses, express), live, repoContent))
+      -> [] (there(link(triple(authService, uses, express), live, repoContent)) \/
+             there(link(triple(authService, uses, express), ended, repoContent)))) .
+
+  eq say(memoryDraft(TEXT)) = "An agent has " + titled(TEXT) + " to store as a memory." .
+  eq act('agent-writes-memory) = "An agent stores a memory." .
+  eq claim("live-knowledge-graph:B6") = "an edge nothing contradicts stays through later writes." .
+  eq claim("live-knowledge-graph:B7") = "an old relationship is invalidated, never deleted." .
+endm

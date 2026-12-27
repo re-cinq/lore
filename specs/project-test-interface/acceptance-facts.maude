@@ -1,0 +1,150 @@
+*** What the acceptance criteria talk about: the repository's workflow file, native test cases and `affected`.
+*** @spec project-test-interface spec.md
+mod PROJECT-TEST-INTERFACE-ACCEPTANCE-FACTS is
+  including PROJECT-TEST-INTERFACE-ONBOARDING .
+
+  sorts Run Case Standing Ask File Files Answer Exit .
+  subsort File < Files .
+  ops completeRun discoveryOnly runnerError mismatched : -> Run [ctor] .
+  ops passingCase skippedCase : -> Case [ctor] .
+  ops passedState skippedState unknownState : -> Standing [ctor] .
+  ops ordinary graphDown noApi rootOnly globHit listBroken wholeSuite byListFiles listFilesBroken : -> Ask [ctor] .
+  ops besideTest mappedTest coveringTest unlistedTest scriptedTest : -> File [ctor] .
+  op noFile : -> Files [ctor] .
+  op _,_ : Files Files -> Files [ctor assoc comm id: noFile] .
+  op everything : -> Answer [ctor] .
+  op only : Files -> Answer [ctor] .
+  ops succeeds fails : -> Exit [ctor] .
+
+  op workflowOwed : -> Report [ctor] .
+  ops workflowPresent driftSeen : -> Fact [ctor] .
+  op found : Run -> Fact [ctor] .
+  op recorded : Run Case Standing -> Fact [ctor] .
+  op advertised : Run Nat -> Fact [ctor] .
+  op asked : Ask -> Fact [ctor] .
+  op printed : Ask Answer -> Fact [ctor] .
+  op exited : Ask Exit -> Fact [ctor] .
+
+  vars FILE : File .
+  vars FILES OTHERS : Files .
+  vars RUN : Run .
+  vars CASE : Case .
+  vars STATE : Standing .
+  vars ASK : Ask .
+  vars SIZE NEXT : Nat .
+  vars TEMPLATE VALUE : String .
+  vars TOOLCHAIN : Toolchain .
+  vars SOUP : Soup .
+
+  *** every {selector} of the template is replaced; the value put in is not searched again
+  op substituted : String String -> String .
+  eq substituted(TEMPLATE, VALUE) =
+    if find(TEMPLATE, "{selector}", 0) == notFound then TEMPLATE
+    else substr(TEMPLATE, 0, find(TEMPLATE, "{selector}", 0)) + VALUE
+      + substituted(substr(TEMPLATE, find(TEMPLATE, "{selector}", 0) + 10, length(TEMPLATE)), VALUE) fi .
+
+  *** the last line of a native case: one before the next declaration; 0 stands for an unknown location
+  op lastLine : Nat Nat -> Nat .
+  eq lastLine(SIZE, NEXT) = if SIZE == 0 or NEXT == 0 then 0 else sd(NEXT, 1) fi .
+
+  op listed : File Files -> Bool .
+  eq listed(FILE, (FILE, FILES)) = true .
+  eq listed(FILE, FILES) = false [owise] .
+
+  *** the onboarding PR of a repository that lacks only the workflow
+  op workflows : Soup -> Soup .
+  eq workflows(toolchain(TOOLCHAIN) SOUP) = proposed(workflowFile(TOOLCHAIN)) workflows(SOUP) .
+  eq workflows(SOUP) = none [owise] .
+
+  *** how the affected run ends: the example's mapped test is the one that fails
+  op exitFor : Answer -> Exit .
+  eq exitFor(everything) = fails .
+  eq exitFor(only(FILES)) = if listed(mappedTest, FILES) then fails else succeeds fi .
+
+  op common : Files Files -> Files .
+  eq common(noFile, OTHERS) = noFile .
+  eq common((FILE, FILES), OTHERS) =
+    if listed(FILE, OTHERS) then (FILE, common(FILES, OTHERS)) else common(FILES, OTHERS) fi .
+
+  *** what the example change selects, and what each command of the manifest names
+  ops byFolder byGraph listReports listFilesReports : -> Files .
+  eq byFolder = (besideTest, mappedTest, unlistedTest) .
+  eq byGraph = coveringTest .
+  eq listReports = (besideTest, mappedTest, coveringTest) .
+  eq listFilesReports = (listReports, scriptedTest) .
+
+  op candidates : Ask -> Files .
+  eq candidates(graphDown) = byFolder .
+  eq candidates(noApi) = byFolder .
+  eq candidates(rootOnly) = noFile .
+  eq candidates(byListFiles) = (byFolder, byGraph, scriptedTest) .
+  eq candidates(ASK) = (byFolder, byGraph) [owise] .
+
+  op named : Run -> String .
+  eq named(completeRun) = "a complete run" .
+  eq named(discoveryOnly) = "discovery alone" .
+  eq named(runnerError) = "a run with a runner error" .
+  eq named(mismatched) = "a mismatched snapshot" .
+
+  op cased : Case -> String .
+  eq cased(passingCase) = "the passing case" .
+  eq cased(skippedCase) = "the skipped case" .
+
+  op stated : Standing -> String .
+  eq stated(passedState) = "passed" .
+  eq stated(skippedState) = "skipped" .
+  eq stated(unknownState) = "unknown" .
+
+  op example : Ask -> String .
+  eq example(ordinary) = "an ordinary change" .
+  eq example(graphDown) = "a failed graph lookup" .
+  eq example(noApi) = "no LORE_API_URL" .
+  eq example(rootOnly) = "a change at the root" .
+  eq example(globHit) = "a run_all_when hit" .
+  eq example(listBroken) = "a failing list command" .
+  eq example(wholeSuite) = "a whole-suite entry" .
+  eq example(byListFiles) = "an entry with list_files" .
+  eq example(listFilesBroken) = "a failing list_files command" .
+
+  op chosen : Files -> String .
+  eq chosen(noFile) = "" .
+  eq chosen((besideTest, FILES)) = " beside" + chosen(FILES) .
+  eq chosen((mappedTest, FILES)) = " mapped" + chosen(FILES) .
+  eq chosen((coveringTest, FILES)) = " covering" + chosen(FILES) .
+  eq chosen((unlistedTest, FILES)) = " unlisted" + chosen(FILES) .
+  eq chosen((scriptedTest, FILES)) = " scripted" + chosen(FILES) .
+
+  eq say(workflowPresent) = "The repository has the lore-tests.yml workflow." .
+  eq say(onboarded(workflowOwed)) = "Onboarding finds the manifest but no workflow." .
+  eq say(driftSeen) = "A statement has drifted." .
+  eq say(found(RUN)) = "There is " + named(RUN) + " of a Vitest file." .
+  eq say(recorded(RUN, CASE, STATE)) = "In " + named(RUN) + ", " + cased(CASE) + " is " + stated(STATE) + "." .
+  eq say(advertised(RUN, SIZE)) = "The snapshot of " + named(RUN) + " says it holds " + string(SIZE, 10) + " cases." .
+  eq say(asked(ASK)) = "The affected tests are asked for, with " + example(ASK) + "." .
+  eq say(printed(ASK, everything)) = "With " + example(ASK) + ", affected prints null: run everything." .
+  eq say(printed(ASK, only(FILES))) = "With " + example(ASK) + ", affected prints these tests:" + chosen(FILES) + "." .
+  eq say(exited(ASK, succeeds)) = "The affected run with " + example(ASK) + " succeeds." .
+  eq say(exited(ASK, fails)) = "The affected run with " + example(ASK) + " fails." .
+
+  eq act('drift-is-reverified) = "Drift re-verification runs the affected test." .
+  eq act('binary-records-the-file) = "The binary records the cases of a test file." .
+  eq act('affected-is-asked) = "lore-code-trace affected runs." .
+  eq act('affected-run-runs-the-selection) = "lore-code-trace --affected runs the selection." .
+  eq claim("project-test-interface:A1") = "a repository without a manifest falls back with no error." .
+  eq claim("project-test-interface:A2") = "suites nest and a test without one still has its chunk." .
+  eq claim("project-test-interface:A3") = "each anchored test validates its statement." .
+  eq claim("project-test-interface:A5") = "a failing validating test marks its statement violated." .
+  eq claim("project-test-interface:A7") = "one ingest of the report does the whole projection." .
+  eq claim("project-test-interface:A9") = "project commands run only in a trusted sandbox." .
+  eq claim("project-test-interface:A10") = "the MCP tools never run commands on the cluster." .
+  eq claim("project-test-interface:A12") = "configured needs both the manifest and the workflow." .
+  eq claim("project-test-interface:A14") = "drift re-verification never runs on the shared services." .
+  eq claim("project-test-interface:A18") = "a case is never given a state its runner did not report." .
+  eq claim("project-test-interface:A20") = "a mismatched file stays unknown." .
+  eq claim("project-test-interface:A21") = "a snapshot says the size of the whole file." .
+  eq claim("project-test-interface:A26") = "the folder rule answers when the graph lookup fails." .
+  eq claim("project-test-interface:A27") = "affected keeps only the files the list command reports." .
+  eq claim("project-test-interface:A28") = "affected prints null when it cannot narrow." .
+  eq claim("project-test-interface:A30") = "an entry with list_files is listed with it, or answers null." .
+  eq claim("project-test-interface:A31") = "a run of an empty selection succeeds." .
+endm

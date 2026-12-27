@@ -1,0 +1,13 @@
+*** PDLC Scorecard as a whole: the parts written so far, and the examples the spec gives.
+*** @spec pdlc-scorecard spec.md
+mod PDLC-SCORECARD is
+  including PDLC-SCORECARD-VIEW .
+  including PDLC-SCORECARD-DRILL-DOWN .
+  including PDLC-SCORECARD-EDGE-CASES .
+  including PDLC-SCORECARD-REQUIREMENTS-DISPLAY .
+  including PDLC-SCORECARD-REQUIREMENTS-RECOMPUTE .
+  including PDLC-SCORECARD-REQUIREMENTS-RELEASE .
+  including PDLC-SCORECARD-REQUIREMENTS-INTENT .
+  including PDLC-SCORECARD-SUCCESS-CRITERIA .
+  including PDLC-SCORECARD-OUT-OF-SCOPE .
+endm

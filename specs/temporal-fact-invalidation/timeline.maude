@@ -1,0 +1,48 @@
+*** Scenario 3: the history of facts with their validity windows.
+*** @spec temporal-fact-invalidation spec.md#Scenario+3
+mod TEMPORAL-FACT-INVALIDATION-TIMELINE is
+  including TEMPORAL-FACT-INVALIDATION-SEARCH .
+
+  vars TEXT OTHER : Text .
+  vars FROM LATER TIME FIRST LAST : Nat .
+  vars STAMP UNTIL : Stamp .
+  vars REF MORE : Ref .
+  vars SOUP : Soup .
+
+  *** whether a window starting at FROM starts before another one has ended
+  op before : Nat Stamp -> Bool .
+  eq before(FROM, unset) = true .
+  eq before(FROM, atStep(TIME)) = FROM < TIME .
+
+  *** the rows whose window meets the steps from FIRST to LAST
+  op inRange : Nat Nat Soup -> Soup .
+  eq inRange(FIRST, LAST, row(TEXT, FROM, STAMP, REF) SOUP) =
+    (if FROM <= LAST and before(FIRST, STAMP) then row(TEXT, FROM, STAMP, REF) else none fi)
+    inRange(FIRST, LAST, SOUP) .
+  eq inRange(FIRST, LAST, SOUP) = none [owise] .
+
+  *** @stmt H1 @9458492c an engineer queries the fact history of a topic
+  *** @stmt H2 @11589209 all facts come back, valid and invalidated, with their windows
+  *** @stmt H4 @5bfa5e89 invalidated facts are clearly marked
+  op historySaid : Soup -> Sayings .
+  eq historySaid(SOUP) =
+    answers("temporal-fact-invalidation:H1", "fact history", "scope", "one topic") ;;
+    answers("temporal-fact-invalidation:H2", "fact history", "returns", "valid and invalidated facts") ;;
+    answers("temporal-fact-invalidation:H4", "fact history", "invalidated facts", "marked") [owise] .
+  eq scenario("temporal-fact-invalidation:H2") =
+    searched(true, row(github, 1, atStep(2), byFact(gitlab)) row(gitlab, 2, unset, nobody))
+      == row(github, 1, atStep(2), byFact(gitlab)) row(gitlab, 2, unset, nobody) .
+
+  *** @stmt H3 @57935dbd valid_from and valid_to form a timeline without overlaps
+  ceq holds("temporal-fact-invalidation:H3",
+      row(TEXT, FROM, STAMP, REF) row(OTHER, LATER, UNTIL, MORE) SOUP) = false
+    if contradicts(TEXT, OTHER) /\ before(FROM, UNTIL) /\ before(LATER, STAMP) .
+  eq holds("temporal-fact-invalidation:H3", SOUP) = true [owise] .
+
+  *** @stmt H5 @73eef87d the history query can be filtered by time range
+  eq scenario("temporal-fact-invalidation:H5") =
+    inRange(3, 4, row(github, 1, atStep(2), byFact(gitlab)) row(gitlab, 2, unset, nobody))
+      == row(gitlab, 2, unset, nobody) .
+
+  eq claim("temporal-fact-invalidation:H3") = "facts that contradict each other are never valid at the same time." .
+endm

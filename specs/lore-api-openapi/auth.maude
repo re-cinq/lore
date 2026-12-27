@@ -1,0 +1,68 @@
+*** How an operation shows auth, scope, rate bucket and the shared errors.
+*** @spec lore-api-openapi spec.md#Representing+auth
+mod LORE-API-OPENAPI-AUTH is
+  including LORE-API-OPENAPI-PROBLEM .
+
+  op extension : Route String String -> Fact [ctor] .
+  op sharedErrors : Route -> Fact [ctor] .
+
+  vars ROUTE : Route .
+  vars VERB : Verb .
+  vars SOUP : Soup .
+  vars SECURITY BODY SCOPE BUCKET : String .
+
+  eq extension(ROUTE, SCOPE, BUCKET) extension(ROUTE, SCOPE, BUCKET) = extension(ROUTE, SCOPE, BUCKET) .
+  eq sharedErrors(ROUTE) sharedErrors(ROUTE) = sharedErrors(ROUTE) .
+
+  op securityOf : Route -> String .
+  eq securityOf(webhookRoute) = "[]" .
+  eq securityOf(ROUTE) = "bearerAuth" [owise] .
+
+  op scopeOf : Route -> String .
+  eq scopeOf(webhookRoute) = "none" .
+  eq scopeOf(searchRoute) = "read" .
+  eq scopeOf(runRoute) = "read" .
+  eq scopeOf(tokensList) = "read" .
+  eq scopeOf(ROUTE) = "write" [owise] .
+
+  op bucketOf : Route -> String .
+  eq bucketOf(webhookRoute) = "webhook" .
+  eq bucketOf(ROUTE) = "default" [owise] .
+
+  op hasExtension : Route Soup -> Bool .
+  eq hasExtension(ROUTE, extension(ROUTE, SCOPE, BUCKET) SOUP) = true .
+  eq hasExtension(ROUTE, SOUP) = false [owise] .
+
+  *** @stmt A1 @b7b86a05 a single bearerAuth security scheme
+  op authSaid : -> Sayings .
+  eq authSaid = says("lore-api-openapi:A1", "document", "security scheme", "bearerAuth") .
+
+  *** @stmt A2 @4eacb1a3 authed operations carry bearerAuth, public webhooks carry an empty security
+  ceq holds("lore-api-openapi:A2", operation(ROUTE, VERB, SECURITY, BODY) SOUP) = false
+    if SECURITY =/= securityOf(ROUTE) .
+  eq holds("lore-api-openapi:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @31b07ed2 the required scope is an x-required-scope extension on the operation
+  ceq holds("lore-api-openapi:A3", operation(ROUTE, VERB, SECURITY, BODY) extension(ROUTE, SCOPE, BUCKET) SOUP)
+      = false
+    if SCOPE =/= scopeOf(ROUTE) .
+  eq holds("lore-api-openapi:A3", SOUP) = true [owise] .
+
+  *** @stmt A4 @06b24a62 the rate-limit bucket is an x-rate-limit-bucket extension from the path rule
+  ceq holds("lore-api-openapi:A4", operation(ROUTE, VERB, SECURITY, BODY) extension(ROUTE, SCOPE, BUCKET) SOUP)
+      = false
+    if BUCKET =/= bucketOf(ROUTE) .
+  eq holds("lore-api-openapi:A4", SOUP) = true [owise] .
+
+  *** @stmt A5 @10de3777 operations reference the shared error responses
+  ceq holds("lore-api-openapi:A5", operation(ROUTE, VERB, SECURITY, BODY) SOUP) = false
+    if not has(sharedErrors(ROUTE), SOUP) .
+  eq holds("lore-api-openapi:A5", SOUP) = true [owise] .
+
+  eq say(extension(ROUTE, SCOPE, BUCKET)) = "" .
+  eq say(sharedErrors(ROUTE)) = "" .
+  eq claim("lore-api-openapi:A2") = "authed operations carry bearerAuth and webhooks carry none." .
+  eq claim("lore-api-openapi:A3") = "each operation shows its route's required scope." .
+  eq claim("lore-api-openapi:A4") = "each operation shows its route's rate-limit bucket." .
+  eq claim("lore-api-openapi:A5") = "every operation references the shared error responses." .
+endm

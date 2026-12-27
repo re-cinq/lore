@@ -1,0 +1,56 @@
+*** FR-7: the importance score of a row.
+*** @spec hippo-memory-adaptations spec.md#FR-7
+mod HIPPO-MEMORY-ADAPTATIONS-IMPORTANCE is
+  including HIPPO-MEMORY-ADAPTATIONS-CONFIDENCE .
+
+  vars ITEM : Item .
+  vars TIER : Tier .
+  vars COUNT HALF TIME MADE DAYS SCORE TAKEN : Nat .
+  vars LAST : Stamp .
+  vars META : Meta .
+  vars SOUP : Soup .
+
+  *** @stmt L1 @4b143a81 age is counted from the last retrieval, else from creation
+  *** in days; one step of the clock is 30
+  op effectiveAge : Meta Nat Nat -> Nat .
+  eq effectiveAge(META, MADE, TIME) = 30 * sd(TIME, recency(META, MADE)) .
+  ceq holds("hippo-memory-adaptations:L1",
+      now(TIME) row(ITEM, meta(COUNT, atStep(TIME), HALF, TIER)) made(ITEM, MADE) SOUP) = false
+    if effectiveAge(meta(COUNT, atStep(TIME), HALF, TIER), MADE, TIME) =/= 0 .
+  eq holds("hippo-memory-adaptations:L1", SOUP) = true [owise] .
+  eq scenario("hippo-memory-adaptations:L1") =
+    effectiveAge(meta(0, never, 30, observed), 0, 2) == 60
+    and effectiveAge(meta(1, atStep(1), 32, observed), 0, 2) == 30 .
+
+  *** @stmt L2 @b89160d6 strength halves every half-life and maps to 0 to 10
+  op curve : Nat Nat -> Nat .
+  eq curve(DAYS, HALF) = rat(floor(10.0 * (0.5 ^ (float(DAYS) / float(HALF))) + 0.5)) .
+  ceq holds("hippo-memory-adaptations:L2", row(ITEM, meta(COUNT, LAST, HALF, TIER)) SOUP) = false
+    if curve(0, HALF) =/= 10 or curve(HALF, HALF) =/= 5 .
+  eq holds("hippo-memory-adaptations:L2", SOUP) = true [owise] .
+  eq scenario("hippo-memory-adaptations:L2") =
+    curve(0, 30) == 10 and curve(30, 30) == 5 and curve(60, 60) == 5 and curve(60, 30) < curve(60, 90) .
+
+  *** @stmt L3 @230c1738 5 retrievals add 1 to the score, 20 add 2
+  op boost : Nat -> Nat .
+  eq boost(COUNT) = if COUNT >= 20 then 2 else if COUNT >= 5 then 1 else 0 fi fi .
+  eq scenario("hippo-memory-adaptations:L3") =
+    boost(4) == 0 and boost(5) == 1 and boost(19) == 1 and boost(20) == 2 .
+
+  *** @stmt L4 @de7b571c a stale fact loses 1
+  op penalty : Tier -> Nat .
+  eq penalty(stale) = 1 .
+  eq penalty(TIER) = 0 [owise] .
+
+  op lessened : Nat Nat -> Nat .
+  eq lessened(SCORE, TAKEN) = if SCORE > TAKEN then sd(SCORE, TAKEN) else 0 fi .
+
+  op importance : Meta Nat Nat -> Nat .
+  eq importance(meta(COUNT, LAST, HALF, TIER), MADE, TIME) =
+    lessened(curve(effectiveAge(meta(COUNT, LAST, HALF, TIER), MADE, TIME), HALF) + boost(COUNT), penalty(TIER)) .
+  eq scenario("hippo-memory-adaptations:L4") =
+    importance(meta(0, never, 30, stale), 0, 1) == 4 and importance(meta(0, never, 30, observed), 0, 1) == 5 .
+
+  eq claim("hippo-memory-adaptations:L1") = "a row retrieved just now has no age." .
+  eq claim("hippo-memory-adaptations:L2") = "strength is full at first and half after one half-life." .
+endm

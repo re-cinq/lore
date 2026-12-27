@@ -1,0 +1,68 @@
+*** User Story 2: from a live figure to the runs behind it, and from a run to its records.
+*** @spec pdlc-scorecard spec.md#User+Story+2
+mod PDLC-SCORECARD-DRILL-DOWN is
+  including PDLC-SCORECARD-VIEW .
+
+  op runList : Figure -> Page [ctor] .
+  ops runPage pullRequestPage ciChecksPage : Run -> Page [ctor] .
+  op listed : Run -> Fact [ctor] .
+
+  vars FIGURE : Figure .
+  vars RUN : Run .
+  vars SOUP REST : Soup .
+
+  op runsBehind : Figure Soup -> Soup .
+  eq runsBehind(FIGURE, computedFrom(FIGURE, RUN) REST) = listed(RUN) runsBehind(FIGURE, REST) .
+  eq runsBehind(FIGURE, SOUP) = none [owise] .
+
+  op listedIn : Soup -> Soup .
+  eq listedIn(listed(RUN) REST) = listed(RUN) listedIn(REST) .
+  eq listedIn(SOUP) = none [owise] .
+
+  *** @stmt T1 @23e4650f View runs opens the runs behind a live figure, each linking to run page, pull request and CI
+  op followViewRuns : Figure Soup -> Soup .
+  eq followViewRuns(FIGURE, page(scorecardPage) SOUP) = page(runList(FIGURE)) runsBehind(FIGURE, SOUP) SOUP [owise] .
+  crl [viewer-follows-view-runs] : { page(scorecardPage) computedFrom(FIGURE, RUN) SOUP } =>
+    { followViewRuns(FIGURE, page(scorecardPage) computedFrom(FIGURE, RUN) SOUP) }
+    if not has(listed(RUN), SOUP) .
+  rl [viewer-opens-run-page] : { page(runList(FIGURE)) listed(RUN) SOUP } =>
+    { page(runPage(RUN)) listed(RUN) SOUP } .
+  rl [viewer-opens-pull-request] : { page(runList(FIGURE)) listed(RUN) SOUP } =>
+    { page(pullRequestPage(RUN)) listed(RUN) SOUP } .
+  rl [viewer-opens-ci-checks] : { page(runList(FIGURE)) listed(RUN) SOUP } =>
+    { page(ciChecksPage(RUN)) listed(RUN) SOUP } .
+  ceq holds("pdlc-scorecard:T1", page(runList(FIGURE)) SOUP) = false
+    if listedIn(SOUP) =/= runsBehind(FIGURE, SOUP) .
+  eq holds("pdlc-scorecard:T1", SOUP) = true [owise] .
+  eq scenario("pdlc-scorecard:T1") =
+    followViewRuns(qualityGate, page(scorecardPage) computedFrom(qualityGate, runOne))
+    == page(runList(qualityGate)) computedFrom(qualityGate, runOne) listed(runOne) .
+
+  op viewRunsSaid : Figure Soup -> Sayings .
+  eq viewRunsSaid(FIGURE, computedFrom(FIGURE, RUN) SOUP) =
+    shows("pdlc-scorecard:T1", "View runs of " + called(FIGURE), "action", "viewer-follows-view-runs") .
+  eq viewRunsSaid(FIGURE, SOUP) = nothingSaid [owise] .
+  op rowsSaid : Soup -> Sayings .
+  eq rowsSaid(listed(RUN) REST) =
+    shows("pdlc-scorecard:T1", "run page link of " + runName(RUN), "action", "viewer-opens-run-page") ;;
+    shows("pdlc-scorecard:T1", "pull request link of " + runName(RUN), "action", "viewer-opens-pull-request") ;;
+    shows("pdlc-scorecard:T1", "CI checks link of " + runName(RUN), "action", "viewer-opens-ci-checks") ;;
+    rowsSaid(REST) .
+  eq rowsSaid(SOUP) = nothingSaid [owise] .
+  op drillDownSaid : Soup -> Sayings .
+  eq drillDownSaid(page(scorecardPage) SOUP) =
+    viewRunsSaid(qualityGate, SOUP) ;; viewRunsSaid(leadTimeFigure, SOUP) ;; viewRunsSaid(costPerChange, SOUP) .
+  eq drillDownSaid(page(runList(FIGURE)) SOUP) = rowsSaid(SOUP) .
+  eq drillDownSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(page(runList(FIGURE))) = "The viewer is on the list of runs behind " + called(FIGURE) + "." .
+  eq say(page(runPage(RUN))) = "The viewer is on the run page of " + runName(RUN) + "." .
+  eq say(page(pullRequestPage(RUN))) = "The viewer is on the pull request of " + runName(RUN) + "." .
+  eq say(page(ciChecksPage(RUN))) = "The viewer is on the CI checks of " + runName(RUN) + "." .
+  eq say(listed(RUN)) = "The list has " + runName(RUN) + "." .
+  eq act('viewer-follows-view-runs) = "The viewer follows View runs." .
+  eq act('viewer-opens-run-page) = "The viewer follows an item's run page link." .
+  eq act('viewer-opens-pull-request) = "The viewer follows an item's pull request link." .
+  eq act('viewer-opens-ci-checks) = "The viewer follows an item's CI checks link." .
+  eq claim("pdlc-scorecard:T1") = "the list holds exactly the runs behind the figure." .
+endm

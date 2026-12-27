@@ -1,0 +1,90 @@
+*** Scenario 2: confidence tiers on facts, the decay job, and what the two tools say of them.
+*** @spec hippo-memory-adaptations spec.md#Scenario+2
+mod HIPPO-MEMORY-ADAPTATIONS-CONFIDENCE is
+  including HIPPO-MEMORY-ADAPTATIONS-METADATA .
+  including SERVICE .
+
+  *** bookkeeping: the decay job has run in this step
+  op ran : Nat -> Fact [ctor] .
+
+  vars ITEM : Item .
+  vars TIER : Tier .
+  vars COUNT AFTER HALF LONGER TIME MADE : Nat .
+  vars LAST STAMP : Stamp .
+  vars SOUP : Soup .
+
+  eq ran(TIME) ran(TIME) = ran(TIME) .
+
+  *** @stmt B4 @b9df77db a fact's confidence is verified, observed, inferred or stale
+  ops verified observed inferred stale : -> Tier [ctor] .
+  ceq holds("hippo-memory-adaptations:B4", row(ITEM, meta(COUNT, LAST, HALF, noTier)) SOUP) = false
+    if kindOf(ITEM) == factRow .
+  eq holds("hippo-memory-adaptations:B4", SOUP) = true [owise] .
+
+  *** @stmt B5 @138f20a4 a fact from an episode starts observed, one from a memory inferred
+  op sourceTier : Item -> Tier .
+  eq sourceTier(episodeFact) = observed .
+  eq sourceTier(memoryFact) = inferred .
+  crl [fact-extracted] : { unwritten(ITEM) now(TIME) SOUP } =>
+    { written(ITEM, sourceTier(ITEM), TIME) now(TIME) SOUP }
+    if kindOf(ITEM) == factRow .
+  eq holds("hippo-memory-adaptations:B5", born(episodeFact, meta(COUNT, STAMP, HALF, TIER)) SOUP) =
+    TIER == observed .
+  eq holds("hippo-memory-adaptations:B5", born(memoryFact, meta(COUNT, STAMP, HALF, TIER)) SOUP) =
+    TIER == inferred .
+  eq holds("hippo-memory-adaptations:B5", SOUP) = true [owise] .
+
+  *** @stmt B6 @3f49bd02 the decay job makes a fact unretrieved for 30 days stale
+  op overdue : Meta Nat Nat -> Bool .
+  eq overdue(meta(COUNT, LAST, HALF, TIER), MADE, TIME) =
+    TIER =/= noTier and TIER =/= stale and TIME > recency(meta(COUNT, LAST, HALF, TIER), MADE) .
+
+  op decayed : Nat Soup -> Soup .
+  ceq decayed(TIME, row(ITEM, meta(COUNT, LAST, HALF, TIER)) made(ITEM, MADE) SOUP) =
+    decayed(TIME, row(ITEM, meta(COUNT, LAST, HALF, stale)) made(ITEM, MADE) SOUP)
+    if overdue(meta(COUNT, LAST, HALF, TIER), MADE, TIME) .
+  eq decayed(TIME, SOUP) = SOUP [owise] .
+
+  crl [decay-job-runs] : { now(TIME) SOUP } => { now(TIME) ran(TIME) decayed(TIME, SOUP) }
+    if decayed(TIME, SOUP) =/= SOUP .
+
+  ceq holds("hippo-memory-adaptations:B6",
+      ran(TIME) now(TIME) row(ITEM, meta(COUNT, LAST, HALF, TIER)) made(ITEM, MADE) SOUP) = false
+    if overdue(meta(COUNT, LAST, HALF, TIER), MADE, TIME) .
+  eq holds("hippo-memory-adaptations:B6", SOUP) = true [owise] .
+
+  *** @stmt B7 @5e38b626 a stale fact that is retrieved becomes observed again
+  eq revived(stale) = observed .
+  ceq holds("hippo-memory-adaptations:B7",
+      searched(ITEM, meta(COUNT, LAST, HALF, stale), meta(AFTER, STAMP, LONGER, TIER), TIME) SOUP) = false
+    if TIER =/= observed .
+  eq holds("hippo-memory-adaptations:B7", SOUP) = true [owise] .
+
+  op label : Tier -> String .
+  eq label(verified) = "[verified]" .
+  eq label(observed) = "[observed]" .
+  eq label(inferred) = "[inferred]" .
+  eq label(stale) = "[stale]" .
+
+  *** @stmt B1 @c6f3eb42 an agent calls lore_assemble_context
+  *** @stmt B2 @caafe43a assembled facts carry their confidence
+  *** @stmt B8 @64cadd2e lore_assemble_context and lore_search_memory include confidence
+  op confidenceSaid : Soup -> Sayings .
+  ceq confidenceSaid(row(ITEM, meta(COUNT, LAST, HALF, TIER)) SOUP) =
+    answers("hippo-memory-adaptations:B2", "lore_assemble_context", "confidence of " + called(ITEM), label(TIER)) ;;
+    answers("hippo-memory-adaptations:B8", "lore_search_memory", "confidence of " + called(ITEM), label(TIER)) ;;
+    confidenceSaid(SOUP)
+    if TIER =/= noTier .
+  eq confidenceSaid(SOUP) = nothingSaid [owise] .
+
+  *** @skip @3fc305bc how far an agent trusts a tier is the agent's own behaviour
+
+  eq tierWords(TIER) = " and confidence " + label(TIER) [owise] .
+  eq say(ran(TIME)) = "" .
+  eq act('fact-extracted) = "A fact is extracted." .
+  eq act('decay-job-runs) = "The decay job runs." .
+  eq claim("hippo-memory-adaptations:B4") = "every fact has one of the four confidence tiers." .
+  eq claim("hippo-memory-adaptations:B5") = "an episode's fact starts observed, a memory's inferred." .
+  eq claim("hippo-memory-adaptations:B6") = "after the decay job no fact unretrieved for 30 days is left unstale." .
+  eq claim("hippo-memory-adaptations:B7") = "a retrieved stale fact becomes observed." .
+endm

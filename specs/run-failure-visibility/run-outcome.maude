@@ -1,0 +1,50 @@
+*** FR1: the run's outcome reaches the page.
+*** @spec run-failure-visibility spec.md#Problem+Statement,FR1
+mod RUN-FAILURE-VISIBILITY-RUN-OUTCOME is
+  including SOUP .
+  including PROMISE .
+
+  sorts Status Outcome Reason Payload .
+  ops midFlight parked awaitingMerge finished failed : -> Status [ctor] .
+  ops noOutcome succeeded failure : -> Outcome [ctor] .
+  ops noReason pushedNothing : -> Reason [ctor] .
+
+  op run : Status Outcome Reason -> Fact [ctor] .
+  op payload : Status Outcome Reason -> Payload [ctor] .
+
+  vars STATUS : Status .
+  vars OUTCOME : Outcome .
+  vars REASON : Reason .
+  vars SOUP : Soup .
+
+  *** @skip @164c69c6 describes the defect as it is today; FR1 states what replaces it
+  *** @skip @61fd2868 describes the defect as it is today; FR2 states what replaces it
+  *** @skip @9a83138a describes the defect as it is today; FR3 states what replaces it
+
+  op project : Status Outcome Reason -> Payload .
+  eq project(STATUS, OUTCOME, REASON) = payload(STATUS, OUTCOME, REASON) [owise] .
+  op statusOf : Payload -> Status .
+  eq statusOf(payload(STATUS, OUTCOME, REASON)) = STATUS .
+  op outcomeOf : Payload -> Outcome .
+  eq outcomeOf(payload(STATUS, OUTCOME, REASON)) = OUTCOME .
+  op reasonOf : Payload -> Reason .
+  eq reasonOf(payload(STATUS, OUTCOME, REASON)) = REASON .
+
+  *** @stmt R1 @07fdfcda the run's outcome is carried to the page
+  eq holds("run-failure-visibility:R1", run(STATUS, OUTCOME, REASON) SOUP) =
+    outcomeOf(project(STATUS, OUTCOME, REASON)) == OUTCOME .
+  eq holds("run-failure-visibility:R1", SOUP) = true [owise] .
+
+  *** @stmt R2 @51f18d22 every other projected column stands as it is
+  eq holds("run-failure-visibility:R2", run(STATUS, OUTCOME, REASON) SOUP) =
+    statusOf(project(STATUS, OUTCOME, REASON)) == STATUS and reasonOf(project(STATUS, OUTCOME, REASON)) == REASON .
+  eq holds("run-failure-visibility:R2", SOUP) = true [owise] .
+
+  eq say(run(midFlight, OUTCOME, REASON)) = "The planning line is mid-flight." .
+  eq say(run(parked, OUTCOME, REASON)) = "The line is parked on the author." .
+  eq say(run(awaitingMerge, OUTCOME, REASON)) = "The line is awaiting merge." .
+  eq say(run(finished, OUTCOME, REASON)) = "The line has finished." .
+  eq say(run(failed, OUTCOME, REASON)) = "The run has failed." .
+  eq claim("run-failure-visibility:R1") = "the run's outcome reaches the page." .
+  eq claim("run-failure-visibility:R2") = "the other projected columns are unchanged." .
+endm
