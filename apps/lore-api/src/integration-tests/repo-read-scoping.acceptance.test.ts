@@ -79,7 +79,7 @@ describe("SC-018: no rows of an unreadable repository from query or spanning rou
     server = buildServer(() => pool, 0);
     await server.start();
     floorServer = await startFloorRouteServer(pool);
-  }, 30_000);
+  });
 
   afterAll(async () => {
     await stopServers(server, floorServer);
@@ -88,7 +88,7 @@ describe("SC-018: no rows of an unreadable repository from query or spanning rou
     setPipelinePool(null as never);
     setPool(null as never);
     await pool?.end();
-  }, 30_000);
+  });
 
   it("returns a person with no read access to B none of B's rows from every repository-in-query route", async () => {
     expect(

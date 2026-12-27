@@ -9,6 +9,7 @@ export default defineConfig({
     environment: "node",
     setupFiles: [
       "../../tools/vitest/test-database-guard.ts",
+      "../../tools/vitest/github-client-waits.ts",
       "./vitest.setup.ts",
     ],
     exclude: ["src/integration-tests/**", "dist/**", "node_modules/**"],

@@ -175,18 +175,14 @@ describe.skipIf(!reachable)("mirroredTraceDocument against the graph", () => {
     await deleteRepoNodes(repo);
   });
 
-  it(
-    "derives from the mirrored doc text and the test report the same title, sections, statements, links, pass or fail and coverage the graph answers for three specs of re-cinq/lore",
-    { timeout: 240_000 },
-    async () => {
-      await projectIntoGraph();
-      const graph = await Promise.all(
-        SPECS.map((path) => fetchTraceDocument(repo, path, client)),
-      );
+  it("derives from the mirrored doc text and the test report the same title, sections, statements, links, pass or fail and coverage the graph answers for three specs of re-cinq/lore", async () => {
+    await projectIntoGraph();
+    const graph = await Promise.all(
+      SPECS.map((path) => fetchTraceDocument(repo, path, client)),
+    );
 
-      expect(SPECS.map((path) => comparable(fromMirror(path)))).toEqual(
-        graph.map(comparable),
-      );
-    },
-  );
+    expect(SPECS.map((path) => comparable(fromMirror(path)))).toEqual(
+      graph.map(comparable),
+    );
+  });
 });

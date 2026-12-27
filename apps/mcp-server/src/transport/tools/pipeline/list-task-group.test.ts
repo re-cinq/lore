@@ -61,7 +61,7 @@ describe("lore_list_task_group", () => {
     expect(await textOf({ group_id: "g1" })).toContain(
       "Could not fetch the task group from the Lore API",
     );
-  }, 10_000);
+  });
 
   it("reports a missing API configuration without fetching", async () => {
     vi.stubEnv("LORE_API_URL", "");

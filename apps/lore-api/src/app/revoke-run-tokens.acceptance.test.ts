@@ -180,7 +180,6 @@ describe("Revoking marked installation tokens at GitHub (FR-456, FR-457, FR-458,
         await harness.server.stop();
       }
     },
-    15_000,
   );
 
   it.extend({ spec: "specs/machine-callers-own-credentials/spec.md#FR-459" })(
@@ -313,7 +312,6 @@ describe("Revoking marked installation tokens at GitHub (FR-456, FR-457, FR-458,
         },
       });
     },
-    15_000,
   );
 });
 

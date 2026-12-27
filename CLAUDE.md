@@ -377,6 +377,24 @@ config resolves `@re-cinq/lore-*` imports to the package's `src` through
 change in `libs/shared` is visible to a stations test without rebuilding — the
 rebuild is the 950 MB step that OOM-killed agent pods on 2026-09-13.
 
+**No test takes more than 10 seconds, and a unit test gets vitest's 5.** No
+timeout as the last argument or `timeout` option of an `it`, `describe` or hook
+in the stations, lore-api and mcp-server unit suites, and none above 10 seconds
+anywhere (`re-lint/no-test-timeout-override`): a test that needs more is
+sitting in a real wait, and the wait is what to remove. The GitHub client's own
+waits (a second between two writes, 1, 4 and 9 seconds between the retries of a
+failed read) are off in every vitest run: `tools/vitest/github-client-waits.ts`
+sets `LORE_GITHUB_CLIENT_WAITS=off`, which `octokitOptions`
+(`libs/shared/src/outbound/project/lib/platform-github-auth.ts`) reads, so a
+client must be built from `octokitOptions(env)` and a derived environment must
+carry that key (`reviewerEnv`, `lore-reviewer.ts`). A suite that does real work
+(lore-api's integration suite, the SDK studio check, lore-shared against a live
+Dgraph) sets 10 seconds once in its vitest config. A test of a give-up shortens
+the wait it is given: a migration's `lock_timeout` runs at 200 ms through
+`withShortLockTimeout` (`apps/lore-api/src/integration-tests/short-lock-timeout.ts`).
+The one exception, named in `eslint.config.mjs`, writes a 3 MB draft into a live
+plan.
+
 **Database-backed tests never use your Postgres by default.** The contract and
 integration suites that write to Postgres (and `DELETE`/`TRUNCATE` what they
 wrote) take their connection from `testDatabase()` in

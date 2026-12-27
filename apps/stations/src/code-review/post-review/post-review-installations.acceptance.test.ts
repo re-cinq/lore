@@ -80,7 +80,6 @@ describe("post-review per-owner installation routing (FR-557)", () => {
         reviewEvents: ["COMMENT"],
       });
     },
-    60_000,
   );
 
   it("posts only a comment, never an approval, when the owner's installation reports read though the fallback installation would report write", async () => {
@@ -99,7 +98,7 @@ describe("post-review per-owner installation routing (FR-557)", () => {
       permissionAuths: [`token ghs_inst_${SECONDARY_INSTALLATION_ID}`],
       reviewEvents: ["COMMENT"],
     });
-  }, 60_000);
+  });
 });
 
 async function seedInstallations(): Promise<InMemoryGithubInstallations> {

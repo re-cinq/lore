@@ -35,7 +35,7 @@
     "@eslint/css": "^2.0.1",
     "@eslint/js": "^10.0.1",
     "@eslint/markdown": "^9.0.0",
-    "@re-cinq/eslint-plugin-re-lint": "^1.15.1",
+    "@re-cinq/eslint-plugin-re-lint": "^1.16.0",
     "@stylistic/eslint-plugin": "^6.1.0",
     "@types/react": "^19.3.3",
     "eslint": "^10.16.0",

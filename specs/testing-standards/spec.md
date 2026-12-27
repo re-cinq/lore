@@ -125,6 +125,32 @@ must match); the `<label>` still follows the unit/behavioural naming above.
 Pure logic — validators, parsers, classifiers, decision functions. Do not write
 tests that only exercise a thin wrapper around an external API or the database.
 
+### Speed
+
+No test takes more than 10 seconds, and a unit test gets vitest's 5. A test in
+the stations, lore-api or mcp-server unit suite gives itself no timeout of its
+own, as the last argument or the `timeout` option of an `it`, a `describe` or a
+hook, and no test anywhere gives itself more than 10 seconds: a test that needs
+more is sitting in a real wait, and the wait is what gets removed. A suite that
+does real work (lore-api's integration suite, the SDK studio check, lore-shared
+against a live Dgraph) sets 10 seconds once in its vitest config. A test of a
+give-up shortens the wait it is given, as the migration tests run a migration's
+`lock_timeout` at 200 ms. One test keeps 30 seconds, named in
+`eslint.config.mjs`: writing a 3 MB draft of 100,000 paragraphs into a live
+plan is 9 seconds of real work.
+
+The GitHub client waits by itself: a second between two writes, and 1, 4 and 9
+seconds between the retries of a failed read. Production owes GitHub those
+waits; a test against a fake GitHub only sits them out, and one enrol test that
+made 24 writes took 25 seconds. Every vitest run sets
+`LORE_GITHUB_CLIENT_WAITS=off` (`tools/vitest/github-client-waits.ts`), which
+`octokitOptions` reads, so every client is built from `octokitOptions(env)`.
+
+- With `LORE_GITHUB_CLIENT_WAITS=off` a client sends its writes with no wait between them. ([validated by sends 7 writes inside one test's 5 seconds when LORE_GITHUB_CLIENT_WAITS is off @d9376478](libs/shared/src/outbound/project/lib/platform-github-auth.test.ts#L34))
+- With `LORE_GITHUB_CLIENT_WAITS=off` a read that keeps failing is still asked 4 times, with no wait between the tries. ([validated by asks GitHub 4 times for a read that keeps failing, inside one test's 5 seconds, when LORE_GITHUB_CLIENT_WAITS is off @402e61bc](libs/shared/src/outbound/project/lib/platform-github-auth.test.ts#L57))
+- Unset or `on`, the client keeps its own waits. ([validated by keeps the client's own waits when LORE_GITHUB_CLIENT_WAITS is on @6edc0827](libs/shared/src/outbound/project/lib/platform-github-auth.test.ts#L79))
+- Any other value is refused when a client is built. ([validated by refuses LORE_GITHUB_CLIENT_WAITS=%j @619985f6](libs/shared/src/outbound/project/lib/platform-github-auth.test.ts#L85))
+
 ### Integration tests
 
 DB-backed tests live under `mcp-server/src/__tests__/integration/`, run via

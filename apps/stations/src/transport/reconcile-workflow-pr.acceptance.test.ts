@@ -247,7 +247,6 @@ describe("reconcile-repos workflow pull requests (FR-245, FR-246, FR-248, FR-249
         ingestOnlyHasTraceFile: true,
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -322,7 +321,6 @@ describe("reconcile-repos workflow pull requests (FR-245, FR-246, FR-248, FR-249
         hookPendingMoved: { webhookMoved: true, workflowMoved: true },
       });
     },
-    60_000,
   );
 
   it("on a plain token, cuts the branch again and opens a new pull request after its own was closed with the branch left behind, and leaves alone a branch that carries somebody else's pull request", async () => {
@@ -370,7 +368,7 @@ describe("reconcile-repos workflow pull requests (FR-245, FR-246, FR-248, FR-249
       taken: ["closed"],
       takenHeadKept: true,
     });
-  }, 60_000);
+  });
 
   it("fails the repository and opens no pull request, cuts no branch and records nothing as moved when GitHub refuses the read of a workflow: a token-mode repository's lore-ingest.yml in the identity form is not taken for missing, and neither is an identity repository's lore-tests.yml", async () => {
     const repos = [
@@ -423,7 +421,7 @@ describe("reconcile-repos workflow pull requests (FR-245, FR-246, FR-248, FR-249
       moved: [false, true],
       errors: ["workflow: HttpError: GitHub could not answer", undefined],
     });
-  }, 60_000);
+  });
 });
 
 function inspectWorkflowPrRepo(state: RepoGithubState | undefined) {

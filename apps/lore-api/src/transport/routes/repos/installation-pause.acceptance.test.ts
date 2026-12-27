@@ -106,7 +106,6 @@ describe("lore-api onboarding, manual run starts, and read-only knowledge under 
         resumedStatuses: [200, 200],
       });
     },
-    30_000,
   );
 
   it.extend({
@@ -142,7 +141,6 @@ describe("lore-api onboarding, manual run starts, and read-only knowledge under 
         resumedStatuses: [202, 202, 202],
       });
     },
-    30_000,
   );
 
   it.extend({

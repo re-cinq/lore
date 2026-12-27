@@ -100,7 +100,7 @@ describe("Secondary-organization workflow parity (SC-034)", () => {
     const settings = new PgSettings(pool);
 
     useMirrorOwner((repo) => settings.mirrorOwner(repo));
-  }, 30_000);
+  });
 
   beforeEach(async () => {
     trace = createTrace();

@@ -81,7 +81,6 @@ describe("floor-review-handlers per-owner installation routing (FR-557)", () => 
         starts: ["/assembly-lines/code-review/start"],
       });
     },
-    30_000,
   );
 });
 
@@ -122,7 +121,7 @@ describe("floor-review-handlers refuses the review when the owner's installation
       permissionAuths: [`token ghs_inst_${SECONDARY_INSTALLATION_ID}`],
       starts: [],
     });
-  }, 30_000);
+  });
 
   it("starts no review, and mints no fallback token, when the installation registry lookup errors", async () => {
     stubDb(await seedInstallations(), { installationsError: true });
@@ -144,7 +143,7 @@ describe("floor-review-handlers refuses the review when the owner's installation
       permissionAuths: [],
       starts: [],
     });
-  }, 30_000);
+  });
 
   it("starts no review when GitHub's permission answer under the owner's installation fails", async () => {
     stubDb(await seedInstallations());
@@ -165,7 +164,7 @@ describe("floor-review-handlers refuses the review when the owner's installation
       fellBackToEnv: minted.includes(FALLBACK_INSTALLATION_ID),
       starts,
     }).toEqual({ fellBackToEnv: false, starts: [] });
-  }, 30_000);
+  });
 });
 
 async function deliverOpened(): Promise<void> {

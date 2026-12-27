@@ -100,7 +100,7 @@ describe("Person-scoped GitHub read proxy routes (FR-216, FR-231, FR-233, FR-235
       },
       allUsedPersonToken: true,
     });
-  }, 15_000);
+  });
 
   it("refuses all four GitHub read proxy routes with 401 for an unauthenticated caller or invalid token, calling GitHub nothing", async () => {
     const harness = createHarness({ installationRepos: ["acme/app"] });
@@ -118,7 +118,7 @@ describe("Person-scoped GitHub read proxy routes (FR-216, FR-231, FR-233, FR-235
       invalid: [401, 401, 401, 401],
       githubRequests: [],
     });
-  }, 15_000);
+  });
 
   it("refuses all four GitHub read proxy routes with 403 for a repository outside the person's installation list, calling GitHub nothing for it", async () => {
     const harness = createHarness({ installationRepos: ["acme/app"] });
@@ -145,7 +145,7 @@ describe("Person-scoped GitHub read proxy routes (FR-216, FR-231, FR-233, FR-235
       statuses: [403, 403, 403, 403],
       secretRequests: [],
     });
-  }, 15_000);
+  });
 
   it("refuses all four GitHub read proxy routes with 500 when the person's stored GitHub token cannot be read, never falling back to the App's token", async () => {
     const harness = createHarness({ installationRepos: ["acme/app"] });
@@ -166,7 +166,7 @@ describe("Person-scoped GitHub read proxy routes (FR-216, FR-231, FR-233, FR-235
       statuses: [500, 500, 500, 500],
       repoRequests: [],
     });
-  }, 15_000);
+  });
 });
 
 async function callAllReadProxyRoutes(

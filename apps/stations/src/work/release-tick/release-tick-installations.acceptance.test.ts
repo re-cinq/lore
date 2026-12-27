@@ -63,7 +63,6 @@ describe("release-tick per-owner installation routing (FR-557, FR-561, FR-572)",
         },
       });
     },
-    30_000,
   );
 
   it.extend({
@@ -86,7 +85,6 @@ describe("release-tick per-owner installation routing (FR-557, FR-561, FR-572)",
         },
       });
     },
-    30_000,
   );
 
   it("starts no release and mints no fallback token when minting the owner installation token fails", async () => {
@@ -103,7 +101,7 @@ describe("release-tick per-owner installation routing (FR-557, FR-561, FR-572)",
       summary: "started 0 of 1 due repo(s)",
       minted: [SECONDARY_INSTALLATION_ID],
     });
-  }, 30_000);
+  });
 });
 
 async function arrangeReleaseTick(

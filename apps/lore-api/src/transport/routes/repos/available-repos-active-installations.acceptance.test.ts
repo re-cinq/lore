@@ -61,7 +61,7 @@ describe("GET /api/repos/available across active connected installations (FR-552
       repos: (response.result as Array<{ full_name: string }>).map(
         (repo) => repo.full_name,
       ),
-      attemptedInstallations,
+      attemptedInstallations: attemptedInstallations.toSorted(),
     }).toEqual({
       status: 200,
       repos: [
@@ -99,7 +99,7 @@ describe("GET /api/repos/available across active connected installations (FR-552
     expect({
       status: response.statusCode,
       repos: response.result,
-      attemptedInstallations,
+      attemptedInstallations: attemptedInstallations.toSorted(),
     }).toEqual({
       status: 200,
       repos: [],
@@ -124,7 +124,7 @@ describe("GET /api/repos/available across active connected installations (FR-552
     expect({
       status: response.statusCode,
       body: response.result,
-      attemptedInstallations,
+      attemptedInstallations: attemptedInstallations.toSorted(),
     }).toEqual({
       status: 401,
       body: { error: "unauthorized" },
@@ -170,7 +170,7 @@ describe("GET /api/repos/available across active connected installations (FR-552
       repos: (response.result as Array<{ full_name: string }>).map(
         (repo) => repo.full_name,
       ),
-      attemptedInstallations,
+      attemptedInstallations: attemptedInstallations.toSorted(),
     }).toEqual({
       status: 200,
       repos: ["re-cinq/lore", "re-cinq/lore-pack"],

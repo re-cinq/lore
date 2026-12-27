@@ -108,7 +108,7 @@ describe("repository guard with the person's own Step 3 token (FR-009)", () => {
       appTokenMints: [],
       permissionTokens: Array(5).fill(USER_ACCESS_TOKEN),
     });
-  }, 15_000);
+  });
 
   it("refreshes a person's stored GitHub token when due before asking GitHub for their level, never falling back to the App", async () => {
     const harness = createHarness({
@@ -134,7 +134,7 @@ describe("repository guard with the person's own Step 3 token (FR-009)", () => {
       appTokenMints: [],
       permissionTokens: [REFRESHED_USER_TOKEN],
     });
-  }, 15_000);
+  });
   it("refuses the person and never asks as the App when GitHub refuses to refresh their due token", async () => {
     const harness = createHarness({
       installationRepos: ["acme/app"],
@@ -159,7 +159,7 @@ describe("repository guard with the person's own Step 3 token (FR-009)", () => {
       appTokenMints: [],
       permissionChecks: [],
     });
-  }, 15_000);
+  });
 
   it("refuses the person and never asks as the App when their stored Step 3 token is gone", async () => {
     const harness = createHarness({
@@ -180,7 +180,7 @@ describe("repository guard with the person's own Step 3 token (FR-009)", () => {
       appTokenMints: [],
       permissionChecks: [],
     });
-  }, 15_000);
+  });
 
   it.each([401, 500])(
     "refuses with 403 and never falls back to the App when GitHub answers the person's own token with %i",
@@ -212,7 +212,6 @@ describe("repository guard with the person's own Step 3 token (FR-009)", () => {
         askedWithAppToken: false,
       });
     },
-    15_000,
   );
 });
 

@@ -6,6 +6,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const OWNER = "ci-auth-boot-it";
+const BOOT_GIVE_UP_MS = 8_000;
 
 describe("lore-api boot check against lore.repos.ci_auth_mode (FR-485)", () => {
   let pool: pg.Pool;
@@ -40,7 +41,7 @@ describe("lore-api boot check against lore.repos.ci_auth_mode (FR-485)", () => {
       output: expect.stringMatching(/LORE_CI_IDENTITY_TOKENS/),
     });
     expect(result.output).toContain(`${OWNER}/identity-repo`);
-  }, 30_000);
+  });
 
   it("refuses to start when a lore.repos row holds ci_auth_mode token and LORE_CI_IDENTITY_TOKENS is true, naming LORE_CI_IDENTITY_TOKENS and the repo", async () => {
     await insertRepo(pool, "token-repo", "9801002", "token");
@@ -54,7 +55,7 @@ describe("lore-api boot check against lore.repos.ci_auth_mode (FR-485)", () => {
       output: expect.stringMatching(/LORE_CI_IDENTITY_TOKENS/),
     });
     expect(result.output).toContain(`${OWNER}/token-repo`);
-  }, 30_000);
+  });
 
   it("starts and listens when every lore.repos row holds null or matches LORE_CI_IDENTITY_TOKENS", async () => {
     await insertRepo(pool, "null-repo", "9801003", null);
@@ -62,7 +63,7 @@ describe("lore-api boot check against lore.repos.ci_auth_mode (FR-485)", () => {
     const result = await bootLoreApi("true");
 
     expect(result.started).toBe(true);
-  }, 30_000);
+  });
 });
 
 async function insertRepo(
@@ -115,14 +116,14 @@ async function bootLoreApi(
         child.kill("SIGKILL");
         resolve({ started, exitCode: null, output });
       }
-    }, 20_000);
+    }, BOOT_GIVE_UP_MS);
 
     const onChunk = (chunk: Buffer) => {
       output += chunk.toString("utf8");
 
       if (!started && output.includes(`Lore API listening on :${port}`)) {
         started = true;
-        child.kill("SIGTERM");
+        child.kill("SIGKILL");
       }
     };
 

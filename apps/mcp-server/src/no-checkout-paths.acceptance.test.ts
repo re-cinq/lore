@@ -68,7 +68,7 @@ describe("FR-024: packaged @re-cinq/lore-mcp carries no checkout reads", () => {
     });
 
     expect(pack.status, pack.stderr).toBe(0);
-  }, 120_000);
+  });
 
   it("ships no packaged file naming ~/.re-cinq/lore outside setup migration and the doctor delete hint", () => {
     const offenders: Array<{ path: string; lines: string[] }> = [];

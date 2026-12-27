@@ -31,7 +31,7 @@ function anchorHash(line) {
 
 test(
   "stamps anchorHash before bindDescriptorsToSpecLinks so hashed links bind across stale line numbers while unhashable lines fall back to line ranges",
-  { timeout: 60000 },
+  { timeout: 10000 },
   () => {
     const hashableDeclaration =
       'it("stamps anchorHash for hashed spec link", () => expect(1).toEqual(1));';
@@ -86,7 +86,7 @@ test(
             LORE_TRACE_SCOPE: "src",
           },
           encoding: "utf8",
-          timeout: 60000,
+          timeout: 10000,
         }),
       );
       const hashable = descriptors.find(

@@ -54,7 +54,7 @@ describe("onboard-enrol station credential acceptance (FR-296)", () => {
       repos: ["acme/new-repo"],
       actors: ["carried"],
     });
-  }, 60_000);
+  });
 
   it("commits onboarding files as the App when the onboard run carries no person credential", async () => {
     const { commits, report } = await runEnrolOnce(
@@ -72,7 +72,7 @@ describe("onboard-enrol station credential acceptance (FR-296)", () => {
       repos: ["acme/other-repo"],
       actors: ["app"],
     });
-  }, 60_000);
+  });
 
   it("sends the commits made with the carried credential to the GitHub Enterprise API when GITHUB_HOST names an enterprise host", async () => {
     process.env.GITHUB_HOST = ENTERPRISE_HOST;
@@ -95,7 +95,7 @@ describe("onboard-enrol station credential acceptance (FR-296)", () => {
       ingestWorkflow: true,
       apis: [`https://${ENTERPRISE_HOST}/api/v3`],
     });
-  }, 60_000);
+  });
 
   it("commits nothing as the App when GitHub refuses the carried credential", async () => {
     const refused: string[] = [];
@@ -122,7 +122,7 @@ describe("onboard-enrol station credential acceptance (FR-296)", () => {
       refusedCarried: refused.length > 0,
       actors: commitActors(commits),
     }).toEqual({ refusedCarried: true, actors: [] });
-  }, 60_000);
+  });
 });
 
 function commitRepos(commits: RecordedCommit[]): string[] {

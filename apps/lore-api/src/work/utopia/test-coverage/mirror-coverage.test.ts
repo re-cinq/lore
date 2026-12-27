@@ -360,7 +360,7 @@ async function linkedWhenReportNames(commit: string | undefined) {
 
   return {
     reads: sourceReads,
-    validated: (bodies[0].s as unknown[][]).filter(
+    validated: (bodies.filter(testItemPush)[0].s as unknown[][]).filter(
       (row) => row[2] === "validated_by",
     ),
   };
@@ -435,9 +435,7 @@ describe("mirrorReportFor", () => {
     answer = { action: "duplicate" };
 
     await expect(mirrorReportFor("re-cinq/lore", REPORT)).rejects.toThrow(
-      new Error(
-        "2 of 2 items failed: test:src/a.test.ts#483b3bb1: duplicate, another document in the knowledge base holds the same content",
-      ),
+      /^2 of 2 items failed: test:src\/a\.test\.ts#483b3bb1(\.lines)?: duplicate, another document in the knowledge base holds the same content$/,
     );
   });
 
@@ -449,7 +447,7 @@ describe("mirrorReportFor", () => {
 
     expect({
       reads: sourceReads,
-      validated: (bodies[0].s as unknown[][]).filter(
+      validated: (bodies.filter(testItemPush)[0].s as unknown[][]).filter(
         (row) => row[2] === "validated_by",
       ),
     }).toEqual({
@@ -569,7 +567,7 @@ describe("mirrorReportFor with no graph store", () => {
   it("names the covered line 2 of src/runner.ts by Runner.step and covers the unreadable src/gone.ts whole", async () => {
     await mirrorReportFor("re-cinq/lore", COVERING_REPORT);
 
-    expect(coversOf(bodies[0])).toEqual([
+    expect(coversOf(bodies.filter(testItemPush)[0])).toEqual([
       "re-cinq/lore:src/gone.ts",
       "re-cinq/lore:src/runner.ts#Runner.step",
     ]);

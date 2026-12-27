@@ -70,7 +70,7 @@ describe("Upgrade safety and pre-upgrade validation (SC-026, SC-031)", () => {
     setPool(pool);
     server = buildServer(() => pool, 0);
     await server.start();
-  }, 30_000);
+  });
 
   beforeEach(() => {
     installDefaultGithubFetch();
@@ -85,7 +85,7 @@ describe("Upgrade safety and pre-upgrade validation (SC-026, SC-031)", () => {
     }
 
     await cleanupDatabase(pool, createdTokenIds, createdGithubIds);
-  }, 30_000);
+  });
 
   it("leaves no active session from an outgoing-release sign-in during upgrade because lore-api is scaled to zero pods before cleanup revokes pre-upgrade rows", async () => {
     const step3UserGithubId = nextGithubId + 1;

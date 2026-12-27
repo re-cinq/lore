@@ -646,6 +646,25 @@ export default tseslint.config(
       "max-lines": "off",
     },
   },
+  // No test of the repository gives itself more than 10 seconds
+  // (specs/testing-standards, Speed): a test that needs more sits in a real
+  // wait, as the stations suite did for 739 s, and the wait is what goes.
+  {
+    files: ["**/*.test.{ts,tsx,mjs}"],
+    plugins: { "re-lint": reLint },
+    rules: { "re-lint/no-test-timeout-override": ["error", { max: 10_000 }] },
+  },
+  // A unit test gets vitest's 5 seconds and does not raise its own limit.
+  {
+    files: ["apps/{stations,lore-api,mcp-server}/src/**/*.test.ts"],
+    ignores: ["apps/lore-api/src/integration-tests/**"],
+    rules: { "re-lint/no-test-timeout-override": ["error", { max: 5_000 }] },
+  },
+  // Writing 100,000 paragraphs into a live plan is 9 s of real work.
+  {
+    files: ["apps/lore-api/src/integration-tests/plan-routes.test.ts"],
+    rules: { "re-lint/no-test-timeout-override": ["error", { max: 30_000 }] },
+  },
 
   // Spec/ADR markdown — the statement-side of spec-test coverage. Every testable
   // statement should carry an inline ([validated by](test.ts#Lline)) link; a gap

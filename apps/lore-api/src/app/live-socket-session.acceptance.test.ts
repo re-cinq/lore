@@ -101,7 +101,7 @@ describe("Live connections follow the session (FR-279 to FR-301)", () => {
     process.env = { ...originalEnv };
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
-  }, 60_000);
+  });
 
   it("closes every live socket opened with a session when that session ends on sign-out, revocation by row id, or removal from the organisation, leaving other sessions open", async () => {
     const harness = await startedHarness([
@@ -158,7 +158,7 @@ describe("Live connections follow the session (FR-279 to FR-301)", () => {
         bobMeStatus: 200,
       },
     });
-  }, 30_000);
+  });
 
   it("checks a stale session again before accepting or serving a frame on a live socket, closing the socket when the person is no longer an active member", async () => {
     const harness = await startedHarness([makePerson(987654, "alice")]);
@@ -193,7 +193,7 @@ describe("Live connections follow the session (FR-279 to FR-301)", () => {
         sessionRevoked: true,
       },
     });
-  }, 30_000);
+  });
 
   it("closes only channels on repositories the person can no longer read after the five-minute session check, keeping the socket and readable channels open", async () => {
     const harness = await startedHarness([makePerson(987654, "alice")]);
@@ -236,7 +236,7 @@ describe("Live connections follow the session (FR-279 to FR-301)", () => {
       betaClosed: { type: "closed", channel: "r-beta", reason: "client" },
       socketReadyState: WebSocket.OPEN,
     });
-  }, 30_000);
+  });
 
   it("closes a live socket with a reconnectable reason and keeps the session when GitHub gives no answer at the five-minute check", async () => {
     const harness = await startedHarness([makePerson(987654, "alice")]);
@@ -258,7 +258,7 @@ describe("Live connections follow the session (FR-279 to FR-301)", () => {
       sessionKept: true,
       recoveredStatus: 200,
     });
-  }, 30_000);
+  });
 
   it("records the minting session on a plan collaboration token and refuses it once that session ends while keeping tokens of other active sessions valid", async () => {
     const harness = await startedHarness([makePerson(987654, "alice")]);
@@ -331,7 +331,7 @@ describe("Live connections follow the session (FR-279 to FR-301)", () => {
       directAfterLogoutOne: null,
       directAfterLogoutTwo: null,
     });
-  }, 30_000);
+  });
 });
 
 async function startedHarness(people: GithubPerson[]) {

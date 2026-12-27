@@ -113,7 +113,6 @@ describe("post-review comment-only enforcement for below-write runs (FR-092)", (
         passingChecks: [],
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -144,7 +143,6 @@ describe("post-review comment-only enforcement for below-write runs (FR-092)", (
         passingChecks: [],
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -168,7 +166,6 @@ describe("post-review comment-only enforcement for below-write runs (FR-092)", (
         checkConclusions: ["success"],
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -191,7 +188,6 @@ describe("post-review comment-only enforcement for below-write runs (FR-092)", (
         ),
       }).toEqual({ approvingReviews: [], passingChecks: [] });
     },
-    60_000,
   );
 
   it.extend({
@@ -214,7 +210,6 @@ describe("post-review comment-only enforcement for below-write runs (FR-092)", (
         ),
       }).toEqual({ approvingReviews: [], passingChecks: [] });
     },
-    60_000,
   );
 });
 

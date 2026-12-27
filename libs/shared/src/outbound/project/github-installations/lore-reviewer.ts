@@ -16,11 +16,9 @@ export function loreReviewerGitHub(
     return null;
   }
 
-  return new PlatformGitHub({
-    GITHUB_APP_ID: appId,
-    GITHUB_APP_PRIVATE_KEY: privateKey,
-    GITHUB_APP_INSTALLATION_ID: installationId,
-  });
+  return new PlatformGitHub(
+    reviewerEnv(env, { appId, privateKey, installationId }),
+  );
 }
 
 /** A GitHub client authenticated as lore-reviewer on `repo`'s owner, or null where the reviewer App is not configured or not installed there, so Lore posts as its own App (FR-558, FR-596). `LORE_REVIEWER_APP_INSTALLATION_ID` applies only to a repository owned by `GITHUB_ORG`. */
@@ -40,11 +38,26 @@ export async function reviewerGitHubFor(
     return null;
   }
 
-  return new PlatformGitHub({
-    GITHUB_APP_ID: appId,
-    GITHUB_APP_PRIVATE_KEY: privateKey,
-    GITHUB_APP_INSTALLATION_ID: installationId,
-  });
+  return new PlatformGitHub(
+    reviewerEnv(env, { appId, privateKey, installationId }),
+  );
+}
+
+const CLIENT_SETTINGS = ["GITHUB_HOST", "LORE_GITHUB_CLIENT_WAITS"] as const;
+
+/** The environment of a client that acts as lore-reviewer: the reviewer App's credentials under the names a client reads, on the GitHub host and with the client waits of the process. */
+function reviewerEnv(
+  env: NodeJS.ProcessEnv,
+  app: { appId: string; privateKey: string; installationId: string },
+): NodeJS.ProcessEnv {
+  const settings = CLIENT_SETTINGS.filter((name) => env[name] !== undefined);
+
+  return {
+    ...Object.fromEntries(settings.map((name) => [name, env[name]])),
+    GITHUB_APP_ID: app.appId,
+    GITHUB_APP_PRIVATE_KEY: app.privateKey,
+    GITHUB_APP_INSTALLATION_ID: app.installationId,
+  };
 }
 
 async function installationIdForRepo(

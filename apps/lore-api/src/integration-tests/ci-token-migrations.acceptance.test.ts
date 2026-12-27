@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { withShortLockTimeout } from "./short-lock-timeout.js";
 import { join } from "node:path";
 
 const migration = (file: string) =>
@@ -174,9 +175,10 @@ describe("migrations 0158 and 0159: the mark and the index of a repository's CI 
         await writer.query(STAMP_USE, [repoId]);
         await migrator.query("BEGIN");
 
-        expect((await outcomeOf(migrator.query(ADD_COLUMN))).message).toBe(
-          LOCK_TIMEOUT,
-        );
+        expect(
+          (await outcomeOf(migrator.query(withShortLockTimeout(ADD_COLUMN))))
+            .message,
+        ).toBe(LOCK_TIMEOUT);
       } finally {
         await migrator.query("ROLLBACK");
         await writer.query("ROLLBACK");
@@ -266,9 +268,10 @@ describe("migrations 0158 and 0159: the mark and the index of a repository's CI 
         await writer.query(STAMP_USE, [repoId]);
         await migrator.query("BEGIN");
 
-        expect((await outcomeOf(migrator.query(ADD_INDEX))).message).toBe(
-          LOCK_TIMEOUT,
-        );
+        expect(
+          (await outcomeOf(migrator.query(withShortLockTimeout(ADD_INDEX))))
+            .message,
+        ).toBe(LOCK_TIMEOUT);
       } finally {
         await migrator.query("ROLLBACK");
         await writer.query("ROLLBACK");

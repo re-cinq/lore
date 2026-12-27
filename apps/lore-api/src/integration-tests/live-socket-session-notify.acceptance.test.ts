@@ -60,7 +60,7 @@ describe("Session-ended PostgreSQL notification across lore-api replicas (FR-302
     replicaB = modB.buildServer(() => pool, 0);
     await replicaA.start();
     await replicaB.start();
-  }, 30_000);
+  });
 
   afterAll(async () => {
     for (const ws of sockets.splice(0)) {
@@ -68,7 +68,7 @@ describe("Session-ended PostgreSQL notification across lore-api replicas (FR-302
     }
     await stopServers(replicaA, replicaB);
     await cleanupDatabase(pool, createdTokenIds);
-  }, 30_000);
+  });
 
   it("notifies and closes live sockets and open plan collaboration connections on another replica when a session ends by sign-out, row revocation, or access revocation", async () => {
     const planId = await createPlan(replicaA);

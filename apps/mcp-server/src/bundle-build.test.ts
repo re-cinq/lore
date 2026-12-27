@@ -94,7 +94,7 @@ describe("the adapter's bundle build", () => {
       .flatMap((output) => output.imports)
       .filter((imported) => imported.external)
       .map((imported) => imported.path);
-  }, 60_000);
+  });
 
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -128,7 +128,7 @@ describe("the adapter's bundle build", () => {
     expect(JSON.parse(stdout.split("\n")[0])).toMatchObject({
       result: { serverInfo: { version: "0.0.0-dev" } },
     });
-  }, 30_000);
+  });
 
   it("carries the commit Actions names in GITHUB_SHA", () => {
     expect(readFileSync(join(folder, "index.js"), "utf8")).toContain(
@@ -152,7 +152,7 @@ describe("the adapter's bundle build", () => {
     rmSync(join(folder, "local"), { recursive: true });
     expect(bundled).toContain(`"${head}"`);
     expect(bundled).not.toContain(`"${RELEASE_COMMIT}"`);
-  }, 60_000);
+  });
 
   it("removes a template a previous build left behind", () => {
     const outfile = join(folder, "rebuilt", "index.js");
@@ -171,7 +171,7 @@ describe("the adapter's bundle build", () => {
       "review.yaml",
     ]);
     rmSync(join(folder, "rebuilt"), { recursive: true });
-  }, 60_000);
+  });
 
   it("loads the 4 templates beside it at start and says so on stderr, never on stdout", async () => {
     const started = await startOf(join(folder, "index.js"));
@@ -181,7 +181,7 @@ describe("the adapter's bundle build", () => {
     );
     expect(started.stderr).not.toContain("Templates directory not found");
     expect(started.stdout.startsWith('{"')).toBe(true);
-  }, 30_000);
+  });
 
   it("answers an MCP initialize as @re-cinq/lore-mcp when node runs the one file as an ES module", async () => {
     const { stdout } = await startOf(join(folder, "index.js"));
@@ -190,7 +190,7 @@ describe("the adapter's bundle build", () => {
       id: 1,
       result: { serverInfo: { name: "@re-cinq/lore-mcp" } },
     });
-  }, 30_000);
+  });
 
   it("holds the source of lore-shared and lore-server-core", () => {
     expect(inputs).toEqual(
@@ -240,7 +240,7 @@ describe("the adapter's bundle build", () => {
       "templates",
     ]);
     rmSync(join(folder, "no-metafile"), { recursive: true });
-  }, 60_000);
+  });
 
   it("exits 1 and writes nothing when it is given no output path", () => {
     const run = spawnSync(process.execPath, ["esbuild.mjs"], {

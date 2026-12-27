@@ -92,7 +92,7 @@ describe("auto-merge wait on behind-main pull requests", () => {
       updateMethods: ["MERGE"],
       headSha: "sha-new",
     });
-  }, 60_000);
+  });
 
   it("holds a behind-main PR that cannot be updated and records the hold reason for the auto-merge board", async () => {
     const pr = initialPr(43, { refuseUpdate: true });
@@ -106,7 +106,7 @@ describe("auto-merge wait on behind-main pull requests", () => {
       resumed: false,
       hold: "behind main",
     });
-  }, 60_000);
+  });
 });
 
 function initialPr(

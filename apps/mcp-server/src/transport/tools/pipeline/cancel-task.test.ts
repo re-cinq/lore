@@ -70,7 +70,7 @@ describe("lore_cancel_task", () => {
     expect(await textOf({ task_id: "t1" })).toContain(
       "unreachable for cancelling a task",
     );
-  }, 10_000);
+  });
 
   it("reports a missing API configuration without fetching", async () => {
     vi.stubEnv("LORE_API_URL", "");

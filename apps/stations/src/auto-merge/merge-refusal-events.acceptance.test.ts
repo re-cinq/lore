@@ -59,7 +59,7 @@ describe("auto-merge refusal event emission", () => {
       refusedOutcome("Can not approve your own pull request"),
       refusedOutcome("Base branch was modified"),
     ]);
-  }, 60_000);
+  });
 
   it("emits no lore.pull_request.merge_refused event when approval and arming succeed", async () => {
     const result = await runScenario({
@@ -69,7 +69,7 @@ describe("auto-merge refusal event emission", () => {
     });
 
     expect(result).toEqual({ outcome: "success", refusals: [] });
-  }, 60_000);
+  });
 });
 
 function refusedOutcome(message: string) {

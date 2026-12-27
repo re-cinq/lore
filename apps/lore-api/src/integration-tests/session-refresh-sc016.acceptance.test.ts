@@ -75,7 +75,7 @@ describe("Refreshed session lifetime and termination (SC-016)", () => {
     setPool(pool);
     server = buildServer(() => pool, 0);
     await server.start();
-  }, 30_000);
+  });
 
   beforeEach(() => {
     trace.refreshCalls = 0;
@@ -103,7 +103,7 @@ describe("Refreshed session lifetime and termination (SC-016)", () => {
     }
 
     await cleanupDatabase(pool, createdTokenIds, createdGithubIds);
-  }, 30_000);
+  });
 
   it("keeps an expired session working across its callers without a new sign-in while its refresh token is valid", async () => {
     const session = await signInOverHttp({

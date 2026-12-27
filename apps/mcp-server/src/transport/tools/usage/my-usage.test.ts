@@ -74,5 +74,5 @@ describe("lore_my_usage", () => {
     expect(await textOf({})).toMatch(
       /^Could not fetch usage from the Lore API: .*500/,
     );
-  }, 10_000);
+  });
 });

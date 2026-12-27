@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import { readFileSync } from "node:fs";
+import { withShortLockTimeout } from "./short-lock-timeout.js";
 import { join } from "node:path";
 import { PgJobRuns } from "@re-cinq/lore-shared/project/job-runs/job-runs-pg.js";
 
@@ -162,10 +163,12 @@ describe("migration 0157: the index behind a job's last run", () => {
       );
       await migrator.query("BEGIN");
 
-      const outcome = await migrator.query(MIGRATION).then(
-        () => "applied",
-        (err: Error) => err.message,
-      );
+      const outcome = await migrator
+        .query(withShortLockTimeout(MIGRATION))
+        .then(
+          () => "applied",
+          (err: Error) => err.message,
+        );
 
       expect(outcome).toBe("canceling statement due to lock timeout");
     } finally {

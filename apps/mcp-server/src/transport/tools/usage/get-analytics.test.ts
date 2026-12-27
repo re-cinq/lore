@@ -59,5 +59,5 @@ describe("lore_get_analytics", () => {
     expect(await textOf({ period: "today" })).toMatch(
       /^Could not fetch analytics from the Lore API: /,
     );
-  }, 10_000);
+  });
 });

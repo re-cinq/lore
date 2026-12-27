@@ -25,14 +25,15 @@ export default defineConfig(async () => {
       environment: "node",
       setupFiles: [
         "../../tools/vitest/test-database-guard.ts",
+        "../../tools/vitest/github-client-waits.ts",
         "./vitest.setup.ts",
       ],
       exclude: ["dist/**", "node_modules/**"],
       // ~2 dozen suites share ONE real Dgraph; serialize files when it's reachable (local dev) to avoid flaky races, else full parallelism.
       fileParallelism: !dgraphUp,
-      // A cold/contended Dgraph can exceed the 5s default; use the repo's integration ceiling (cf. lore-api/vitest.integration.config.ts).
-      testTimeout: 30000,
-      hookTimeout: 30000,
+      // A cold/contended Dgraph can exceed the 5s default; use the repo's ceiling (cf. lore-api/vitest.integration.config.ts).
+      testTimeout: 10000,
+      hookTimeout: 10000,
     },
   };
 });

@@ -11,7 +11,7 @@ import { edgeStatementsAt } from "./trace-utopia-edges.js";
 
 const REPO = "re-cinq/lore";
 const at = (path: string) => `${REPO}:${path}`;
-const test = (file: string, title: string) => `${at(file)}::${title}`;
+const testRef = (file: string, title: string) => `${at(file)}::${title}`;
 
 interface Ends {
   set?: string;
@@ -40,7 +40,7 @@ const edge = (
 const covers = (file: string, title: string | null, lines: [number, number]) =>
   edge(file, "covers", "src/run.ts", {
     object: lines,
-    ...(title === null ? {} : { subjectRef: test(file, title) }),
+    ...(title === null ? {} : { subjectRef: testRef(file, title) }),
   });
 
 const outcome = (
@@ -52,7 +52,7 @@ const outcome = (
   edge("specs/a.md", "validated_by", file, {
     set: `test:${file}#outcome`,
     subject: [line, line],
-    ...(title === null ? {} : { objectRef: test(file, title) }),
+    ...(title === null ? {} : { objectRef: testRef(file, title) }),
     ...ends,
   });
 
@@ -127,7 +127,7 @@ describe("coverage read from edges whose test end names its test", () => {
         endLine: 15,
       }),
     ).toEqual([
-      { testFile: A, tests: new Set([test(A, "counts").toLowerCase()]) },
+      { testFile: A, tests: new Set([testRef(A, "counts").toLowerCase()]) },
     ]);
   });
 
@@ -199,8 +199,8 @@ describe("coverage read from edges whose test end names its test", () => {
     const itemReads = {
       graph: {
         testStatements: async () => [
-          [test(A, "stops"), "S2"],
-          [test(A, "counts"), "S3"],
+          [testRef(A, "stops"), "S2"],
+          [testRef(A, "counts"), "S3"],
         ],
       },
       statement: async (name: string) => ({ text: name }),

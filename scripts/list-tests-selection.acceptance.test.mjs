@@ -75,7 +75,7 @@ function listTests(env, input = "") {
     },
     input,
     encoding: "utf8",
-    timeout: 60000,
+    timeout: 10000,
   });
 
   assert.equal(listed.status, 0, listed.stderr);
@@ -88,7 +88,7 @@ function listTests(env, input = "") {
 
 test(
   "lists only the test files on stdin, and only their packages, when LORE_LIST_FROM_STDIN is 1",
-  { timeout: 60000 },
+  { timeout: 10000 },
   () => {
     const { files, stderr } = listTests(
       { LORE_LIST_FROM_STDIN: "1" },
@@ -102,7 +102,7 @@ test(
 
 test(
   "lists every test of every package without LORE_LIST_FROM_STDIN, whatever stdin holds",
-  { timeout: 60000 },
+  { timeout: 10000 },
   () => {
     const { files, stderr } = listTests({}, `${fileA}${NL}`);
 

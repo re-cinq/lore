@@ -89,7 +89,7 @@ describe("the bundled adapter at start", () => {
       }),
     );
     stderrOfRelease = await started(join(folder, "dist/release.js"), home);
-  }, 120_000);
+  });
 
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 

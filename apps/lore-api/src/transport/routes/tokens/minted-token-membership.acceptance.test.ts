@@ -296,7 +296,7 @@ describe("Membership checks and minted tokens (FR-043 to FR-049)", () => {
       repoReads: harness.repoReadCount(),
       revoked: harness.isTokenRevoked(mintedToken),
     }).toEqual({ admitted: false, repoReads: 0, revoked: false });
-  }, 60_000);
+  });
 
   it("refuses a stale minted token when GitHub answers the maker's membership as pending rather than active", async () => {
     const harness = createHarness([makePerson(987654, "alice")]);
@@ -406,7 +406,7 @@ describe("Membership of a signed-in person (FR-040 to FR-240)", () => {
     process.env = { ...originalEnv };
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
-  }, 60_000);
+  });
 
   it("serves a session without asking GitHub inside five minutes, then asks as the App with the repository list refresh once the answer is six minutes old", async () => {
     const harness = createHarness([makePerson(987654, "alice")]);
@@ -460,7 +460,7 @@ describe("Membership of a signed-in person (FR-040 to FR-240)", () => {
       againStatus: 200,
       membershipCallsAfterAgain: 1,
     });
-  }, 60_000);
+  });
 
   it("refuses a stale session when GitHub reports the person's membership as pending", async () => {
     const harness = createHarness([makePerson(987654, "alice")]);
@@ -474,7 +474,7 @@ describe("Membership of a signed-in person (FR-040 to FR-240)", () => {
       outcome: membershipRefusalOutcome(res.statusCode),
       revoked: harness.isTokenRevoked(session),
     }).toEqual({ outcome: "refused", revoked: true });
-  }, 60_000);
+  });
 
   it("refuses a stale session without ending any session or revoking any token when GitHub gives no answer, and serves it again once GitHub answers", async () => {
     const harness = createHarness([makePerson(987654, "alice")]);
@@ -515,7 +515,7 @@ describe("Membership of a signed-in person (FR-040 to FR-240)", () => {
       },
       recoveredStatus: 200,
     });
-  }, 60_000);
+  });
 
   it("asks GitHub as the App once more when only the repository list of a session is due, the person's membership answer being fresh", async () => {
     const harness = createHarness([makePerson(987654, "alice")]);
@@ -549,7 +549,7 @@ describe("Membership of a signed-in person (FR-040 to FR-240)", () => {
       newMembershipCalls: 1,
       newListReads: 1,
     });
-  }, 60_000);
+  });
 
   it("refuses a session whose person is no longer an active member, ends every session of theirs including one idle for hours, and revokes every token they minted", async () => {
     const harness = createHarness([
@@ -598,7 +598,7 @@ describe("Membership of a signed-in person (FR-040 to FR-240)", () => {
       mintedTokensRevoked: [true, true],
       bobKept: { tokenStatus: 200, sessionStatus: 200 },
     });
-  }, 60_000);
+  });
 });
 
 function countRepositoryListReads(): () => number {

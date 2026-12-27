@@ -143,7 +143,6 @@ describe("Installation-state pause and auto-resume across ticks, sweeps, and run
         githubReposCalled: [ACTIVE_REPO],
       });
     },
-    30_000,
   );
 
   it.extend({
@@ -174,7 +173,6 @@ describe("Installation-state pause and auto-resume across ticks, sweeps, and run
         githubReposCalled: [ACTIVE_REPO],
       });
     },
-    30_000,
   );
 
   it.extend({
@@ -198,7 +196,7 @@ describe("Installation-state pause and auto-resume across ticks, sweeps, and run
       expect({
         duringPauseFloor: duringPause.floorRepos,
         duringPauseApi: duringPause.apiCalls,
-        afterResumeFloorRepos: uniqueRepos(
+        afterResumeFloorRepos: uniqueSorted(
           state.floorStarts.map((s) => s.repo),
         ),
         afterResumeApi: state.loreApiCalls,
@@ -213,7 +211,6 @@ describe("Installation-state pause and auto-resume across ticks, sweeps, and run
         ],
       });
     },
-    30_000,
   );
 });
 

@@ -83,7 +83,7 @@ describe("the package npm publishes", () => {
 
     packed = report.files;
     paths = packed.map((file) => file.path).sort();
-  }, 120_000);
+  });
 
   afterAll(() => {
     rmSync(TSC_LEFTOVER, { force: true });

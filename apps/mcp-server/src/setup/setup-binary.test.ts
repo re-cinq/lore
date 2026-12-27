@@ -40,7 +40,7 @@ describe("the bundled binary run with setup", () => {
       ["esbuild.mjs", join(packageFolder, "dist/index.js")],
       { cwd: PACKAGE_ROOT, env: { ...process.env, GITHUB_SHA: BUILT_FROM } },
     );
-  }, 60_000);
+  });
 
   afterAll(() => rmSync(packageFolder, { recursive: true, force: true }));
 

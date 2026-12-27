@@ -210,7 +210,6 @@ describe("reconcile-repos last_error recording (FR-368)", () => {
         lastError: null,
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -296,7 +295,6 @@ describe("reconcile-repos last_error recording (FR-368)", () => {
         lastError: null,
       });
     },
-    60_000,
   );
 });
 

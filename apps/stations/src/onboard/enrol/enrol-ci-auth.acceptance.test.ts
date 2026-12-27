@@ -49,7 +49,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       outcome: "success",
       ciAuthVariable: "identity",
     });
-  }, 60_000);
+  });
 
   it("sets the repository Actions variable LORE_CI_AUTH to token on an install set to false", async () => {
     const { variables, report } = await runEnrol({ ciAuth: "token" });
@@ -61,7 +61,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       outcome: "success",
       ciAuthVariable: "token",
     });
-  }, 60_000);
+  });
 
   it("reports LORE_CI_AUTH in the onboarding attention gap when setting the variable fails", async () => {
     const { report } = await runEnrol({
@@ -77,7 +77,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       outcome: "success",
       attention: expect.stringContaining("LORE_CI_AUTH"),
     });
-  }, 60_000);
+  });
 
   it("writes the onboard_enrol_started and onboard_enrol_finished rows of a first onboarding a token started, naming schedule, the repository's GitHub id, the task and the run", async () => {
     pool = answerPoolQueries(getPool(), { merged: false });
@@ -108,7 +108,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
         repoId: 9001,
       })),
     );
-  }, 60_000);
+  });
 
   it("asks lore-api for the webhook of a first onboarding with the stations' own token, reports the one it could not set under Needs attention, and still succeeds", async () => {
     pool = answerPoolQueries(getPool(), { merged: false });
@@ -139,7 +139,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
         "the repository's webhook could not be set: app_no_webhook_permission",
       ),
     });
-  }, 60_000);
+  });
 
   it("makes every GitHub call of an enrolment on acme/renamed-repo, the name GitHub answers for the id of a run started on acme/new-repo, and none on the old name but the read that resolves it, while lore-api is asked for the row acme/new-repo and the audit rows name it", async () => {
     renamedOnGithubTo = "acme/renamed-repo";
@@ -188,7 +188,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       webhookBody: ['{"github_repo":"acme/renamed-repo"}'],
       auditedRepos: ["acme/new-repo"],
     });
-  }, 60_000);
+  });
 
   it("still sets the webhook, as a first onboarding, in a run queued as one whose repository's row was marked onboarded before the station ran", async () => {
     const loreApi = await listeningLoreApi({ ok: true });
@@ -209,7 +209,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       asked: ["POST /api/repos/acme/new-repo/onboarding/webhook"],
       auditedAsFirst: [true, true],
     });
-  }, 60_000);
+  });
 
   it("stops a run queued as a first onboarding before a pull request when its CI could not reach Lore, also after the repository's row was marked onboarded", async () => {
     const loreApi = await listeningLoreApi({ ok: true });
@@ -227,7 +227,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
         "no pull request is opened for acme/new-repo",
       ),
     });
-  }, 60_000);
+  });
 
   it("asks lore-api for no webhook in a run queued as an Update setup, also when the repository's row says its onboarding pull request has not merged", async () => {
     pool = answerPoolQueries(getPool(), { merged: false });
@@ -243,7 +243,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       outcome: "success",
       asked: [],
     });
-  }, 60_000);
+  });
 
   it("asks lore-api for no webhook in the Update setup of a repository whose onboarding pull request has merged", async () => {
     const loreApi = await listeningLoreApi({ ok: true });
@@ -257,7 +257,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       outcome: "success",
       asked: [],
     });
-  }, 60_000);
+  });
 
   it("fails a first onboarding, so the line opens no pull request, when LORE_CI_AUTH could not be set", async () => {
     pool = answerPoolQueries(getPool(), { merged: false });
@@ -275,7 +275,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       error:
         "no pull request is opened for acme/new-repo, because its CI could not reach Lore: the `LORE_CI_AUTH` variable was not set to the install's mode",
     });
-  }, 60_000);
+  });
 
   it("fails and sets no variable when the onboard_enrol_started row cannot be written", async () => {
     pool = answerPoolQueries(getPool(), {
@@ -293,7 +293,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       error: "audit log unavailable",
       variables: [],
     });
-  }, 60_000);
+  });
 
   it("fails and sets no variable when the run's starter no longer has write on the repository", async () => {
     pool = answerPoolQueries(getPool(), {
@@ -318,7 +318,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
       variables: [],
       audited: [],
     });
-  }, 60_000);
+  });
 
   it("fails and sets no variable when the repository's name resolves to another GitHub id than the run was started for", async () => {
     pool = answerPoolQueries(getPool(), {
@@ -341,7 +341,7 @@ describe("onboard-enrol station LORE_CI_AUTH variable (FR-448)", () => {
         "acme/new-repo now names GitHub repository 9001, and this onboarding was queued for repository 4242",
       variables: [],
     });
-  }, 60_000);
+  });
 });
 
 function enrolRows(answered: AnsweredPool): unknown[][] {

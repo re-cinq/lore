@@ -11,6 +11,15 @@ const PRIVATE_KEY = generateKeyPairSync("rsa", { modulusLength: 2048 })
   .privateKey.export({ type: "pkcs8", format: "pem" })
   .toString();
 const JSON_HEADERS = { "content-type": "application/json" };
+const ANSWERS: Record<string, unknown> = {
+  "/api/v3/app/installations/7/access_tokens": {
+    token: "ghs_reviewer",
+    expires_at: "2999-01-01T00:00:00Z",
+    permissions: {},
+    repository_selection: "all",
+  },
+  "/api/v3/repos/acme/app/issues/1": { labels: [] },
+};
 
 describe("reviewerInstallationFor", () => {
   afterEach(() => {
@@ -40,7 +49,7 @@ describe("reviewerInstallationFor", () => {
       await reviewerInstallationFor("cached-org", env),
       paths,
     ]).toEqual([2002, 2002, ["/orgs/cached-org/installation"]]);
-  }, 30_000);
+  });
 
   it("is null when GitHub answers 404 for the owner", async () => {
     globalThis.fetch = vi.fn(
@@ -53,10 +62,42 @@ describe("reviewerInstallationFor", () => {
         LORE_REVIEWER_APP_PRIVATE_KEY: PRIVATE_KEY,
       }),
     ).toBeNull();
-  }, 30_000);
+  });
 });
 
 describe("loreReviewerGitHub", () => {
+  afterEach(() => {
+    globalThis.fetch = ORIGINAL_FETCH;
+  });
+
+  it("asks ghe.example.com for the reviewer's token and an issue's labels when GITHUB_HOST is ghe.example.com", async () => {
+    const asked: string[] = [];
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+
+      asked.push(`${url.host}${url.pathname}`);
+
+      return new Response(JSON.stringify(ANSWERS[url.pathname] ?? []), {
+        status: 200,
+        headers: JSON_HEADERS,
+      });
+    }) as typeof fetch;
+    const github = loreReviewerGitHub({
+      LORE_REVIEWER_APP_ID: "42",
+      LORE_REVIEWER_APP_PRIVATE_KEY: PRIVATE_KEY,
+      LORE_REVIEWER_APP_INSTALLATION_ID: "7",
+      GITHUB_HOST: "ghe.example.com",
+    });
+
+    await github?.getIssueLabels("acme/app", 1);
+
+    expect(asked).toEqual([
+      "ghe.example.com/api/v3/app/installations/7/access_tokens",
+      "ghe.example.com/api/v3/repos/acme/app/issues/1",
+    ]);
+  });
+
   it("builds a configured client from the three LORE_REVIEWER_APP_* values", () => {
     const github = loreReviewerGitHub({
       LORE_REVIEWER_APP_ID: "42",
@@ -107,7 +148,7 @@ describe("reviewerGitHubFor", () => {
       (await reviewerGitHubFor("other-org/app", env))?.isConfigured(),
       paths,
     ]).toEqual([true, true, ["/orgs/other-org/installation"]]);
-  }, 30_000);
+  });
 
   it("is null when the reviewer App is not installed on the owner", async () => {
     globalThis.fetch = vi.fn(
@@ -120,7 +161,7 @@ describe("reviewerGitHubFor", () => {
         LORE_REVIEWER_APP_PRIVATE_KEY: PRIVATE_KEY,
       }),
     ).toBeNull();
-  }, 30_000);
+  });
 });
 
 describe("reviewerGitHubFor refusals", () => {
@@ -164,7 +205,7 @@ describe("reviewerGitHubFor refusals", () => {
         LORE_REVIEWER_APP_PRIVATE_KEY: PRIVATE_KEY,
       }),
     ).rejects.toMatchObject({ status: 401 });
-  }, 30_000);
+  });
 
   it("rejects on a GitHub 403 and caches nothing, so the next lookup asks again", async () => {
     const statuses = [403, 404];
@@ -192,7 +233,7 @@ describe("reviewerGitHubFor refusals", () => {
       null,
       ["/orgs/flaky-org/installation", "/orgs/flaky-org/installation"],
     ]);
-  }, 30_000);
+  });
 
   it("is null when GitHub answers 200 with something that is not an installation", async () => {
     globalThis.fetch = vi.fn(
@@ -209,7 +250,7 @@ describe("reviewerGitHubFor refusals", () => {
         LORE_REVIEWER_APP_PRIVATE_KEY: PRIVATE_KEY,
       }),
     ).toBeNull();
-  }, 30_000);
+  });
 });
 
 describe("case-insensitive owner matching", () => {
@@ -250,5 +291,5 @@ describe("case-insensitive owner matching", () => {
       77,
       ["/orgs/Other-Org/installation"],
     ]);
-  }, 30_000);
+  });
 });

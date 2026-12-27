@@ -83,7 +83,7 @@ describe("pull requests opened on a repository whose default branch is develop",
       outcome: "success",
       sentBases: ["develop"],
     });
-  }, 60_000);
+  });
 
   it("loop-open-pr opens its draft pull request against develop rather than main", async () => {
     const { report, sentBases } = await runStation(startOpenLoopPrStation, [
@@ -102,7 +102,7 @@ describe("pull requests opened on a repository whose default branch is develop",
       outcome: "success",
       sentBases: ["develop"],
     });
-  }, 60_000);
+  });
 
   it("onboard-open-pr opens the onboarding pull request against develop rather than main", async () => {
     const { report, sentBases } = await runStation(startOpenOnboardPrStation, [
@@ -121,7 +121,7 @@ describe("pull requests opened on a repository whose default branch is develop",
       outcome: "success",
       sentBases: ["develop"],
     });
-  }, 60_000);
+  });
 
   it("spec-upkeep-open-pr opens the upkeep pull request against develop rather than main", async () => {
     const { report, sentBases } = await runStation(startOpenUpkeepPrStation, [
@@ -137,7 +137,7 @@ describe("pull requests opened on a repository whose default branch is develop",
       outcome: "success",
       sentBases: ["develop"],
     });
-  }, 60_000);
+  });
 });
 
 function configureEnv(): void {

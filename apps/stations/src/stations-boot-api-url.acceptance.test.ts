@@ -27,7 +27,7 @@ describe("stations boot check for LORE_API_URL", () => {
       linesNamingVar: 1,
       reachedDbBeforeCheck: false,
     });
-  }, 30_000);
+  });
 });
 
 async function bootStations(extraEnv: Record<string, string>): Promise<{

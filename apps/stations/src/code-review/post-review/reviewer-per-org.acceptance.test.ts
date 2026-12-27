@@ -99,7 +99,6 @@ describe("post-review per-owner lore-reviewer resolution (FR-558, FR-596)", () =
         ],
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -159,7 +158,6 @@ describe("post-review per-owner lore-reviewer resolution (FR-558, FR-596)", () =
         },
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -189,7 +187,6 @@ describe("post-review per-owner lore-reviewer resolution (FR-558, FR-596)", () =
         ],
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -220,7 +217,6 @@ describe("post-review per-owner lore-reviewer resolution (FR-558, FR-596)", () =
         ],
       });
     },
-    60_000,
   );
 });
 

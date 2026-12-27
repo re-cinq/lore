@@ -181,7 +181,7 @@ describe("RunGraphSection", () => {
         ),
       { timeout: 10000 },
     );
-  }, 15000);
+  });
 
   it("leaves the maximized graph's canvas as tall as the window lets it", async () => {
     const { container } = render(
@@ -196,7 +196,7 @@ describe("RunGraphSection", () => {
         }).toEqual({ drawn: true, canvasHeight: "" }),
       { timeout: 10000 },
     );
-  }, 15000);
+  });
 
   it("draws the graph on the page in the frame the stylesheet caps at 80vh", () => {
     render(<RunGraphSection {...sectionProps} />);

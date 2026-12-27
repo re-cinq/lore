@@ -7,9 +7,26 @@ import type { GithubInstallationsRepository } from "../github-installations/gith
 import { guardAppClient, mintsInstallationToken } from "./app-client-guard.js";
 import { withoutBlindRetryOnCreates } from "./octokit-retry-policy.js";
 
-/** The Octokit options every client shares: the REST base URL of the configured GitHub host. */
-export function octokitOptions(env: NodeJS.ProcessEnv): { baseUrl: string } {
-  return { baseUrl: githubUrls(githubHost(env)).api };
+const CLIENT_WAITS = {
+  on: {},
+  off: { throttle: { enabled: false }, retry: { retryAfterBaseValue: 0 } },
+} as const;
+
+/** The Octokit options every client shares: the REST base URL of the configured GitHub host, and none of the client's own waits where LORE_GITHUB_CLIENT_WAITS is "off". The client spaces two writes a second apart and waits 1, 4 and 9 seconds between the retries of a failed read, which production owes GitHub and a test against a fake GitHub only sits out, so the test setups switch them off (tools/vitest/github-client-waits.ts); a failed read is still retried 3 times. */
+export function octokitOptions(env: NodeJS.ProcessEnv): {
+  baseUrl: string;
+  throttle?: { enabled: false };
+  retry?: { retryAfterBaseValue: 0 };
+} {
+  const waits = env.LORE_GITHUB_CLIENT_WAITS ?? "on";
+
+  enforceTrue(
+    waits === "on" || waits === "off",
+    Error,
+    `LORE_GITHUB_CLIENT_WAITS must be "on" or "off"; got "${waits}"`,
+  );
+
+  return { baseUrl: githubUrls(githubHost(env)).api, ...CLIENT_WAITS[waits] };
 }
 
 /** The installation recorded for the repo's owner (owner of owner/name, matched case-insensitively by the registry); undefined when there is no registry, no repo, no GITHUB_APP_ID, or (single-organization installs only) no row, so the caller falls back to GITHUB_APP_INSTALLATION_ID. A suspended row throws installation_suspended, and with GITHUB_ORGS naming an organization a missing row throws organization_not_connected, both naming the owner. */

@@ -140,7 +140,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       secretUnchangedAfterMove: true,
       movedUnchangedAfterMove: true,
     });
-  }, 20_000);
+  });
 
   it("stores an encrypted per-repository secret before onboarding creates the repository webhook on GitHub, leaving it unmoved until a signed delivery is verified", async () => {
     const store = createStore([]);
@@ -187,7 +187,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       pingDeliveryStatus: 202,
       movedAfterPing: true,
     });
-  }, 15_000);
+  });
 
   it("creates no webhook inside POST /api/onboard for a first onboarding, and creates it with the repository's own stored secret when the stations ask POST /api/repos/{owner}/{repo}/onboarding/webhook, also while repository moves are off", async () => {
     delete process.env.LORE_REPOSITORY_MOVES;
@@ -239,7 +239,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       sentPlaintextToCreate: true,
       distinctFromShared: true,
     });
-  }, 15_000);
+  });
 
   it("sets an onboarding's webhook on acme/after-rename, the name GitHub answers for the repository's id, with the secret of the row that still holds acme/before-rename, and writes nothing on the old name", async () => {
     const store = createStore([
@@ -283,7 +283,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       writtenOn: ["/repos/acme/after-rename/hooks"],
       signedWithTheRowsSecret: true,
     });
-  }, 15_000);
+  });
 
   it("refuses with 409 to set an onboarding's webhook on acme/other, a name GitHub answers with another id than the row of acme/app holds, and writes nothing to GitHub", async () => {
     const store = createStore([pendingRepo("r-app", "acme/app", "909")]);
@@ -316,7 +316,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       githubWrites: 0,
       secretStored: null,
     });
-  }, 15_000);
+  });
 
   it("refuses with 409 to set an onboarding's webhook when no github_repo is sent and GitHub answers the stored name acme/app with another id than its row holds, and writes nothing to GitHub", async () => {
     const store = createStore([pendingRepo("r-app", "acme/app", "909")]);
@@ -345,7 +345,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       githubWrites: 0,
       secretStored: null,
     });
-  }, 15_000);
+  });
 
   it("refuses with 409, writing nothing to GitHub and nothing to the row, the onboarding webhook and onboarding validate routes asked for Acme/App when GitHub answers acme/app, the name the row holds, with another id than the row's", async () => {
     const store = createStore([pendingRepo("r-app", "acme/app", "909")]);
@@ -387,7 +387,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       githubWrites: 0,
       row: [null, {}],
     });
-  }, 15_000);
+  });
 
   it("sets the webhook of the onboarding webhook route asked for Acme/App on acme/app, the name the row holds, once GitHub answers that name with the row's id", async () => {
     const store = createStore([pendingRepo("r-app", "acme/app", "909")]);
@@ -412,7 +412,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       writtenOn: ["/repos/acme/app/hooks"],
       secretKept: true,
     });
-  }, 15_000);
+  });
 
   it("answers 200 with the reason when the webhook of an onboarding could not be set, so the station can report it", async () => {
     const store = createStore([]);
@@ -440,7 +440,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       200,
       { ok: false, reason: "ensure_failed", detail: expect.any(String) },
     ]);
-  }, 15_000);
+  });
 
   it("sets no webhook with the shared secret and calls GitHub for nothing when the onboarding webhook is asked for on a deployment with no encryption key", async () => {
     delete process.env.LORE_USER_TOKEN_ENCRYPTION_KEY;
@@ -570,7 +570,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       ),
       bare: bare.statusCode,
     }).toEqual({ required: false, properties: ["github_repo"], bare: 200 });
-  }, 15_000);
+  });
 
   it("publishes the 409 the onboarding webhook and onboarding validate routes answer when GitHub gives the name another repository id than the row holds", () => {
     const contract = JSON.parse(readFileSync(openApiArtifactPath(), "utf8"));
@@ -664,7 +664,7 @@ describe("Idempotent per-repository webhook rotation and ping verification (FR-3
       pingDeliveryStatus: 202,
       movedAfterPing: true,
     });
-  }, 20_000);
+  });
 
   it("ensures and pings a repository webhook with its own encrypted secret even when LORE_WEBHOOK_SECRET is unset", async () => {
     delete process.env.LORE_WEBHOOK_SECRET;

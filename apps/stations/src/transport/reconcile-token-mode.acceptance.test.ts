@@ -195,7 +195,6 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
         prCount: 0,
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -265,7 +264,6 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
         secondSecretCount: 1,
       });
     },
-    60_000,
   );
 
   it("leaves LORE_INGEST_TOKEN untouched and opens the identity pull request on an identity install, and runs neither when repository moves are off", async () => {
@@ -328,7 +326,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       prCount: 1,
       mintedCount: 0,
     });
-  }, 60_000);
+  });
 
   it.each([
     {
@@ -392,7 +390,6 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
         okTokenMoved: true,
       });
     },
-    60_000,
   );
 
   it("mints no key and writes no LORE_INGEST_TOKEN for a token-mode repository whose reconcile lore-api answers 500", async () => {
@@ -439,7 +436,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       prCount: 0,
       mintedCount: 0,
     });
-  }, 60_000);
+  });
 
   it("still writes LORE_INGEST_TOKEN and records token_moved for a token-mode repository whose workflow_moved is already true", async () => {
     const repos = [
@@ -481,7 +478,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       branchCount: 1,
       prCount: 0,
     });
-  }, 60_000);
+  });
 
   it.extend({
     spec: "specs/machine-callers-own-credentials/spec.md#FR-486",
@@ -533,7 +530,6 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
         secretWrites: [0, 0],
       });
     },
-    60_000,
   );
 
   it("deletes no LORE_INGEST_TOKEN after the withdrawal on a token install, whose secret holds the repository's own CI token", async () => {
@@ -572,7 +568,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       secretWriteNames: ["LORE_INGEST_TOKEN"],
       recorded: false,
     });
-  }, 60_000);
+  });
 
   it("deletes no LORE_INGEST_TOKEN on an identity install while lore-api answers the shared token not withdrawn", async () => {
     const repos = [
@@ -605,7 +601,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       deleteAttempts: [0],
       recorded: false,
     });
-  }, 60_000);
+  });
 
   it.extend({
     spec: "specs/machine-callers-own-credentials/spec.md#FR-487",
@@ -669,7 +665,6 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
         attempts: [2, 1],
       });
     },
-    60_000,
   );
 
   it("records a LORE_INGEST_TOKEN that GitHub does not hold as deleted, without naming the repository in the summary", async () => {
@@ -705,7 +700,7 @@ describe("reconcile-repos token-mode move (FR-253, FR-308, FR-242, FR-243, FR-25
       attempts: [1],
       recorded: true,
     });
-  }, 60_000);
+  });
 });
 
 type GithubRepos = { repos: Map<string, RepoGithubState> };

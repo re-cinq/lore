@@ -79,7 +79,7 @@ describe("the adapter's bundle", () => {
     metafile = JSON.parse(
       readFileSync(join(folder, "meta.json"), "utf8"),
     ) as Metafile;
-  }, 60_000);
+  });
 
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 

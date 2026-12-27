@@ -30,7 +30,75 @@ describe("octokitOptions", () => {
       baseUrl: "https://ghe.example.com/api/v3",
     });
   });
+
+  it("sends 7 writes inside one test's 5 seconds when LORE_GITHUB_CLIENT_WAITS is off", async () => {
+    const written: string[] = [];
+    const client = new Octokit({
+      ...octokitOptions({ LORE_GITHUB_CLIENT_WAITS: "off" }),
+      auth: "ghs_no_waits",
+      request: {
+        fetch: async (url: string) => {
+          written.push(new URL(url).pathname);
+
+          return Response.json({}, { status: 201 });
+        },
+      },
+    });
+
+    await Promise.all(
+      LABELS.map((name) =>
+        client.request("POST /repos/acme/widgets/labels", { name }),
+      ),
+    );
+
+    expect(written).toEqual(LABELS.map(() => "/repos/acme/widgets/labels"));
+  }, 5000);
+
+  it("asks GitHub 4 times for a read that keeps failing, inside one test's 5 seconds, when LORE_GITHUB_CLIENT_WAITS is off", async () => {
+    const asked: string[] = [];
+    const client = new Octokit({
+      ...octokitOptions({ LORE_GITHUB_CLIENT_WAITS: "off" }),
+      auth: "ghs_no_waits",
+      log: SILENT,
+      request: {
+        fetch: async (url: string) => {
+          asked.push(new URL(url).pathname);
+
+          return Response.json({ message: "boom" }, { status: 500 });
+        },
+      },
+    });
+
+    await expect(client.request("GET /repos/acme/widgets")).rejects.toThrow(
+      "boom",
+    );
+
+    expect(asked).toEqual(REPO_READS);
+  }, 5000);
+
+  it("keeps the client's own waits when LORE_GITHUB_CLIENT_WAITS is on", () => {
+    expect(octokitOptions({ LORE_GITHUB_CLIENT_WAITS: "on" })).toEqual({
+      baseUrl: "https://api.github.com",
+    });
+  });
+
+  it.each(["false", "0", "OFF", ""])(
+    "refuses LORE_GITHUB_CLIENT_WAITS=%j",
+    (throttle) => {
+      expect(() =>
+        octokitOptions({ LORE_GITHUB_CLIENT_WAITS: throttle }),
+      ).toThrow(
+        new Error(
+          `LORE_GITHUB_CLIENT_WAITS must be "on" or "off"; got "${throttle}"`,
+        ),
+      );
+    },
+  );
 });
+
+const REPO_READS = Array.from({ length: 4 }, () => "/repos/acme/widgets");
+const SILENT = { debug() {}, info() {}, warn() {}, error() {} };
+const LABELS = ["one", "two", "three", "four", "five", "six", "seven"];
 
 describe("buildOctokit write guard", () => {
   afterEach(() => {

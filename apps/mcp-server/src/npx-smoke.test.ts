@@ -212,7 +212,7 @@ describe("the packed tarball started with npx", () => {
         },
       },
     );
-  }, 300_000);
+  });
 
   afterAll(async () => {
     await new Promise((closed) => api.close(closed));
@@ -346,7 +346,7 @@ describe("setup run from the packed tarball, then the launcher it registered", (
         LORE_INGEST_TOKEN: "smoke-token",
       },
     });
-  }, 300_000);
+  });
 
   afterAll(async () => {
     await new Promise((closed) => api.close(closed));

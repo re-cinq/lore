@@ -70,7 +70,6 @@ describe("auto-merge per-owner lore-reviewer resolution (FR-558, FR-596)", () =>
         auditedEvents: ["auto_merge_armed", "lore_reviewer_approved"],
       });
     },
-    60_000,
   );
 
   it.extend({
@@ -98,7 +97,6 @@ describe("auto-merge per-owner lore-reviewer resolution (FR-558, FR-596)", () =>
         auditedEvents: ["auto_merge_armed", "auto_merge_approved"],
       });
     },
-    60_000,
   );
 });
 

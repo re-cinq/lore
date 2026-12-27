@@ -27,6 +27,7 @@ describe("PlatformGitHub per-owner installation resolution", () => {
       GITHUB_APP_ID: "12345",
       GITHUB_APP_PRIVATE_KEY: PRIVATE_KEY,
       GITHUB_APP_INSTALLATION_ID: "99999999",
+      LORE_GITHUB_CLIENT_WAITS: "off",
     };
 
     const acme = await createProject("Acme-Corp/service", pool, NO_DGRAPH, {

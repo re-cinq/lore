@@ -43,14 +43,14 @@ describe("PDLC Scorecard 30-day window on stored tasks", () => {
     await Promise.all(SEEDED_TASKS.map((task) => insertTask(pool, task)));
     ({ token: viewerToken, id: viewerTokenId } = await mintViewerSession(pool));
     server = buildServer(() => pool, 0);
-  }, 30_000);
+  });
 
   afterAll(async () => {
     await deleteSeededRows(pool, [viewerTokenId]);
     setPipelinePool(null as never);
     setPool(null as never);
     await pool.end();
-  }, 30_000);
+  });
 
   it.extend({
     spec: [

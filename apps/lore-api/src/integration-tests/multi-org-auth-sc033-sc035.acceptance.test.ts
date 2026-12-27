@@ -106,7 +106,7 @@ describe("Multi-organization sign-in and revocation acceptance proofs (SC-033, S
     await seedCatalogRepos(pool);
     server = buildServer(() => pool, 0);
     await server.start();
-  }, 30_000);
+  });
 
   beforeEach(async () => {
     githubState.peopleByCode.clear();
@@ -125,7 +125,7 @@ describe("Multi-organization sign-in and revocation acceptance proofs (SC-033, S
     }
 
     await cleanupDatabase(pool, githubState.createdGithubIds);
-  }, 30_000);
+  });
 
   it("stores a zero symmetric difference between pipeline.api_tokens.repos and the union of active connected organizations for dual-org and single-org members across sign-in and five-minute refresh", async () => {
     const dualMember = registerPerson(githubState, {

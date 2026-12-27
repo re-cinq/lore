@@ -67,7 +67,7 @@ function runWorker(root) {
     {
       cwd: join(root, "apps/fixture"),
       stdio: "pipe",
-      timeout: 60000,
+      timeout: 10000,
     },
   );
 
@@ -76,7 +76,7 @@ function runWorker(root) {
 
 test(
   "native snapshots retain duplicate ids, parameter failures, dynamic skips and declaration locations",
-  { timeout: 60000 },
+  { timeout: 10000 },
   () => {
     const root = fixture();
 
@@ -94,7 +94,7 @@ test(
             LORE_TRACE_SCOPE: "src",
           },
           encoding: "utf8",
-          timeout: 60000,
+          timeout: 10000,
         }),
       );
       const result = runWorker(root);
@@ -168,7 +168,7 @@ test(
 
 test(
   "single-file fallback and run_many preserve the same native case snapshot",
-  { timeout: 60000 },
+  { timeout: 10000 },
   () => {
     const root = fixture();
 
@@ -177,7 +177,7 @@ test(
         execFileSync(process.execPath, [join(scripts, "run-test.mjs"), file], {
           cwd: root,
           encoding: "utf8",
-          timeout: 60000,
+          timeout: 10000,
         }),
       );
       const many = spawnSync(
@@ -188,7 +188,7 @@ test(
           env: { ...process.env, LORE_TRACE_WORKERS: "1" },
           input: file + "\n",
           encoding: "utf8",
-          timeout: 60000,
+          timeout: 10000,
         },
       );
 
@@ -203,7 +203,7 @@ test(
 
 test(
   "both projects retain their own native ids for the same test module",
-  { timeout: 60000 },
+  { timeout: 10000 },
   () => {
     const root = fixture(
       `export default { test: { projects: [
@@ -237,7 +237,7 @@ test(
 
 test(
   "a teardown error leaves the otherwise passed case unknown",
-  { timeout: 60000 },
+  { timeout: 10000 },
   () => {
     const root = fixture(
       "export default {}",

@@ -82,7 +82,6 @@ describe("stations release per-owner installation routing (FR-557, FR-561, FR-57
         },
       });
     },
-    30_000,
   );
 
   it.extend({
@@ -110,7 +109,6 @@ describe("stations release per-owner installation routing (FR-557, FR-561, FR-57
         },
       });
     },
-    30_000,
   );
 
   it("refuses release tagging without falling back to GITHUB_APP_INSTALLATION_ID when minting the owner installation token fails", async () => {
@@ -135,7 +133,7 @@ describe("stations release per-owner installation routing (FR-557, FR-561, FR-57
       },
       minted: [SECONDARY_INSTALLATION_ID],
     });
-  }, 30_000);
+  });
 });
 
 async function runReleaseStations() {

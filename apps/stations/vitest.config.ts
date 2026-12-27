@@ -7,7 +7,10 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
-    setupFiles: ["../../tools/vitest/test-database-guard.ts"],
+    setupFiles: [
+      "../../tools/vitest/test-database-guard.ts",
+      "../../tools/vitest/github-client-waits.ts",
+    ],
     exclude: ["dist/**", "node_modules/**"],
     coverage: {
       provider: "v8",

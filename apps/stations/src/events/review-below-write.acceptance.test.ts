@@ -85,7 +85,6 @@ describe("Pull-request review gating on review_below_write (FR-090, FR-094)", ()
         writerOnGated: ["/assembly-lines/code-review/start"],
       });
     },
-    30_000,
   );
 
   it.extend({
@@ -97,7 +96,6 @@ describe("Pull-request review gating on review_below_write (FR-090, FR-094)", ()
 
       expect(starts).toEqual(["/assembly-lines/code-review/start"]);
     },
-    30_000,
   );
 
   it.extend({
@@ -113,7 +111,6 @@ describe("Pull-request review gating on review_below_write (FR-090, FR-094)", ()
 
       expect(starts === "refused by error" ? [] : starts).toEqual([]);
     },
-    30_000,
   );
 
   it.extend({
@@ -129,7 +126,6 @@ describe("Pull-request review gating on review_below_write (FR-090, FR-094)", ()
 
       expect(starts === "refused by error" ? [] : starts).toEqual([]);
     },
-    30_000,
   );
 });
 

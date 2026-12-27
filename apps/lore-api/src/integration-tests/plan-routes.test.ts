@@ -504,7 +504,7 @@ describe("/api/plans on lore-api", () => {
       status: written.status,
       last: after.includes('Finding 99999: "p95" is 450 ms.'),
     }).toEqual({ bytes: true, status: 200, last: true });
-  });
+  }, 30_000);
 
   it("reads the planning agent's paragraph '### Why\\r\\n- Checkout p95 is 450 ms.' into a heading and a bullet in Ana's live plan", async () => {
     const planId = await createPlan();

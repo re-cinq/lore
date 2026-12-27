@@ -138,7 +138,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       { status: 200, body: { allowed: false } },
       { status: 200, body: { allowed: true } },
     ]);
-  }, 15_000);
+  });
 
   it("refuses a caller with no token or a made-up token with 401 on every stored repository read, querying no stored data", async () => {
     const harness = createHarness({
@@ -171,7 +171,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       madeUp: [401, 401, 401, 401],
       storedQueries: 0,
     });
-  }, 15_000);
+  });
 
   it("refuses stored repository reads named by a letter-case variant or a path that climbs out of a listed repository", async () => {
     const harness = createHarness({
@@ -204,7 +204,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
         .every((status) => status === 400 || status === 403),
       secretQueries,
     }).toEqual({ refused: true, secretQueries: 0 });
-  }, 15_000);
+  });
 
   it("sets LORE_INGEST_URL without writing LORE_INGEST_TOKEN (FR-277), and creates the webhook on GitHub with the person's token on POST /api/onboard for a repository whose onboarding pull request has merged", async () => {
     const harness = createHarness({
@@ -234,7 +234,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
         secret: WEBHOOK_SECRET,
       },
     });
-  }, 15_000);
+  });
 
   it("queues a first onboarding for a person with write on POST /api/onboard, cutting the branch with their token and setting no webhook, variable or secret on GitHub in the request", async () => {
     const harness = createHarness({
@@ -265,7 +265,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
         { write: "POST /repos/acme/first/git/refs", actor: "person" },
       ],
     });
-  }, 15_000);
+  });
 
   it("refuses a person with write with 403 on POST /api/onboard for a repository whose onboarding pull request has merged, with and without reonboard, creating no task and writing nothing on GitHub", async () => {
     const harness = createHarness({
@@ -297,7 +297,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       taskWrites: [],
       githubWrites: 0,
     });
-  }, 15_000);
+  });
 
   it("refuses a person with write with 403 on POST /api/onboard who names in another letter case a repository whose onboarding pull request has merged, with and without reonboard, creating no task and no second row", async () => {
     const harness = createHarness({
@@ -331,7 +331,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       rows: ["acme/cased"],
       githubWrites: 0,
     });
-  }, 15_000);
+  });
 
   it("refuses a person with write with 403 on POST /api/onboard who names by its new name a renamed repository whose onboarding pull request has merged, creating no task and no second row", async () => {
     const harness = createHarness({
@@ -361,7 +361,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       rows: ["acme/before-rename"],
       githubWrites: 0,
     });
-  }, 15_000);
+  });
 
   it("refuses with 403 a person on the onboarding webhook and validate routes who is admin of the repository now living under the stored name acme/before-rename and not of acme/after-rename, the name they send as github_repo, writing nothing to GitHub", async () => {
     const harness = createHarness({
@@ -397,7 +397,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       answers: [403, 403],
       githubWrites: 0,
     });
-  }, 30_000);
+  });
 
   it("serves a person on the onboarding webhook route who is admin of both the stored name acme/before-rename and acme/after-rename, the name they send as github_repo", async () => {
     const harness = createHarness({
@@ -421,7 +421,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
     });
 
     expect(response.statusCode).toBe(200);
-  }, 30_000);
+  });
 
   it("queues an admin's Update setup sent under the new name of a renamed repository on its stored row, creating no second row, re-validating it, and calls GitHub on the new name only, never on the stored old name", async () => {
     const harness = createHarness({
@@ -484,7 +484,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       revalidationRowRead: ["acme/before-rename"],
       workflowsReadOn: ["acme/after-rename"],
     });
-  }, 15_000);
+  });
 
   it("refuses with 400 an Update setup sent under the new name of a renamed repository whose stored name is another repository's public mirror, creating no task", async () => {
     const harness = createHarness({
@@ -518,7 +518,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       taskWrites: [],
       githubWrites: 0,
     });
-  }, 15_000);
+  });
 
   it("queues an Update setup for a person with admin on a repository whose onboarding pull request has merged", async () => {
     const harness = createHarness({
@@ -537,7 +537,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       status: response.statusCode,
       webhook: (response.result as { webhook?: { ok: boolean } }).webhook?.ok,
     }).toEqual({ status: 200, webhook: true });
-  }, 15_000);
+  });
 
   it("refuses a person with read with 403 on POST /api/onboard for a first onboarding, creating no task and writing nothing on GitHub", async () => {
     const harness = createHarness({
@@ -555,7 +555,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       taskWrites: taskWritesOf(harness.sqlCalls),
       githubWrites: writesTo(harness, "acme/read-only").length,
     }).toEqual({ status: 403, taskWrites: [], githubWrites: 0 });
-  }, 15_000);
+  });
 
   it("refuses a person with write with 400 on POST /api/onboard for a repository that is another repository's public mirror, creating no task", async () => {
     const harness = createHarness({
@@ -585,7 +585,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       taskWrites: [],
       githubWrites: 0,
     });
-  }, 15_000);
+  });
 
   it("refuses with 403 a request let in at write whose repository is marked merged before the task is created, creating no task", async () => {
     const harness = createHarness({
@@ -607,7 +607,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       taskWrites: taskWritesOf(harness.sqlCalls),
       githubWrites: writesTo(harness, "acme/racing").length,
     }).toEqual({ status: 403, taskWrites: [], githubWrites: 0 });
-  }, 15_000);
+  });
 
   it("refuses a first onboarding with 503 when GitHub does not answer the repository's id, creating no row and no task", async () => {
     const harness = createHarness({
@@ -629,7 +629,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       repoRows: harness.repos.length,
       taskWrites: taskWritesOf(harness.sqlCalls),
     }).toEqual({ status: 503, repoRows: 0, taskWrites: [] });
-  }, 15_000);
+  });
 
   it("queues a first onboarding with no person check for the wide service token and for a token a person minted, starting each run as schedule with no credential", async () => {
     const harness = createHarness({
@@ -674,7 +674,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       ],
       webhookOrSettingsWrites: 0,
     });
-  }, 15_000);
+  });
 
   it("writes no LORE_INGEST_URL variable when LORE_INGEST_URL is http://localhost:3001", async () => {
     const harness = createHarness({
@@ -696,7 +696,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       status: response.statusCode,
       variableWrites: ingestUrlVariableWrites(harness.githubWrites),
     }).toEqual({ status: 200, variableWrites: [] });
-  }, 15_000);
+  });
 
   it("writes no LORE_INGEST_URL variable when LORE_INGEST_URL is unset and LORE_API_URL is http://localhost:3001", async () => {
     const harness = createHarness({
@@ -719,7 +719,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       status: response.statusCode,
       variableWrites: ingestUrlVariableWrites(harness.githubWrites),
     }).toEqual({ status: 200, variableWrites: [] });
-  }, 15_000);
+  });
 
   it("opens pull requests and files issues on GitHub with the person's token on POST /api/repos/{owner}/{repo}/pulls and POST /api/repos/{owner}/{repo}/issues", async () => {
     const harness = createHarness({
@@ -775,7 +775,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       pullUsesPersonToken: true,
       issueUsesPersonToken: true,
     });
-  }, 15_000);
+  });
 
   it("refuses POST pulls and POST issues with 401 for a caller with no token or a made-up token, writing nothing on GitHub", async () => {
     const harness = createHarness({
@@ -796,7 +796,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       madeUp: madeUpStatuses,
       githubWrites: harness.githubWrites.length,
     }).toEqual({ anonymous: [401, 401], madeUp: [401, 401], githubWrites: 0 });
-  }, 15_000);
+  });
 
   it("refuses POST pulls and POST issues with 403 on a repository outside the person's installation list, writing nothing on GitHub", async () => {
     const harness = createHarness({
@@ -815,7 +815,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       statuses,
       githubWrites: harness.githubWrites.length,
     }).toEqual({ statuses: [403, 403], githubWrites: 0 });
-  }, 15_000);
+  });
 
   it("refuses POST pulls and POST issues when the person's stored GitHub token cannot be read, never acting with the App's token", async () => {
     const harness = createHarness({
@@ -831,7 +831,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       statuses,
       githubWrites: harness.githubWrites.length,
     }).toEqual({ statuses: [500, 500], githubWrites: 0 });
-  }, 15_000);
+  });
 
   it("refuses POST /api/onboard with 403 for a repository outside the person's installation list, writing nothing on GitHub", async () => {
     const harness = createHarness({
@@ -851,7 +851,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       status: response.statusCode,
       githubWrites: harness.githubWrites.length,
     }).toEqual({ status: 403, githubWrites: 0 });
-  }, 15_000);
+  });
 
   it("refuses POST /api/onboard when the person's stored GitHub token cannot be read, setting no secret, variable or webhook with the App's token", async () => {
     const harness = createHarness({
@@ -872,7 +872,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       status: response.statusCode,
       githubWrites: harness.githubWrites.length,
     }).toEqual({ status: 500, githubWrites: 0 });
-  }, 15_000);
+  });
 
   it("makes the change with the person's token on POST webhook/ensure, POST branches, POST commit, POST sub-issues and PATCH issues", async () => {
     const harness = createHarness({
@@ -890,7 +890,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
         actor: "person",
       })),
     );
-  }, 15_000);
+  });
 
   it("refuses POST webhook/ensure, POST branches, POST commit, POST sub-issues and PATCH issues with 500 when the person's stored GitHub token cannot be read, writing nothing on GitHub", async () => {
     const harness = createHarness({
@@ -909,7 +909,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       statuses: CHANGE_ROUTES.map(() => 500),
       githubWrites: 0,
     });
-  }, 15_000);
+  });
 
   it("refuses POST webhook/ensure, POST branches, POST commit, POST sub-issues and PATCH issues with 403 on a repository outside the person's installation list, writing nothing on GitHub", async () => {
     const harness = createHarness({
@@ -927,7 +927,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       statuses: CHANGE_ROUTES.map(() => 403),
       githubWrites: 0,
     });
-  }, 15_000);
+  });
 
   it("cuts the onboarding branch on GitHub with the person's token on POST /api/onboard", async () => {
     const harness = createHarness({
@@ -957,7 +957,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
         { path: "/repos/acme/new-repo/git/refs", actor: "person" },
       ],
     });
-  }, 15_000);
+  });
 
   it("makes the change as the App on POST webhook/ensure, POST branches, POST commit, POST sub-issues and PATCH issues when called with the wide service token", async () => {
     const harness = createHarness({
@@ -974,7 +974,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
         actor: "app",
       })),
     );
-  }, 15_000);
+  });
 
   it("makes the change as the App, not with any person's token, on POST webhook/ensure, POST branches, POST commit, POST sub-issues and PATCH issues when called with a token a person minted", async () => {
     const harness = createHarness({
@@ -999,7 +999,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
         actor: "app",
       })),
     );
-  }, 15_000);
+  });
 
   it("refuses POST pulls with no base when GitHub's repository read fails, opening no pull request", async () => {
     const harness = createHarness({
@@ -1015,7 +1015,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       refused: response.statusCode >= 400,
       pullWrites: pullWritesOf(harness.githubWrites),
     }).toEqual({ refused: true, pullWrites: 0 });
-  }, 15_000);
+  });
 
   it("refuses POST pulls with no base when GitHub's repository read names no default branch, opening no pull request", async () => {
     const harness = createHarness({
@@ -1031,7 +1031,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       refused: response.statusCode >= 400,
       pullWrites: pullWritesOf(harness.githubWrites),
     }).toEqual({ refused: true, pullWrites: 0 });
-  }, 15_000);
+  });
 
   it("answers GET /api/auth/access with a level from what GitHub gives the person on the repository today: write is allowed with write and not with read", async () => {
     const harness = createHarness({
@@ -1056,7 +1056,7 @@ describe("Person-scoped stored reads, onboarding writes, and pull/issue/webhook/
       { status: 200, body: { allowed: true } },
       { status: 200, body: { allowed: false } },
     ]);
-  }, 15_000);
+  });
 });
 
 const CHANGE_ROUTES = [

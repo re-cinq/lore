@@ -41,7 +41,7 @@ describe("auto-merge approve station on behind-main pull requests", () => {
       merges: [],
       armed: [],
     });
-  }, 60_000);
+  });
 });
 
 async function runApproveStation() {

@@ -54,7 +54,7 @@ describe("Sign-in and token-minting race against removal (SC-032)", () => {
     setPool(pool);
     server = buildServer(() => pool, 0);
     await server.start();
-  }, 30_000);
+  });
 
   beforeEach(() => {
     state.peopleByCode.clear();
@@ -72,7 +72,7 @@ describe("Sign-in and token-minting race against removal (SC-032)", () => {
     }
 
     await cleanupDatabase(pool, state.createdGithubIds);
-  }, 30_000);
+  });
 
   it("leaves a person with no active session when sign-in finishes concurrently with or after the person is found removed", async () => {
     const actors = await setupSignInActors(server, pool, state);

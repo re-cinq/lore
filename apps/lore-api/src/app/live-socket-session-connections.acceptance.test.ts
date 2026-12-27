@@ -91,7 +91,7 @@ describe("Live plan collaboration connections and missed-notification fallback (
     process.env = { ...originalEnv };
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
-  }, 60_000);
+  });
 
   it("closes already-open plan collaboration connections of a session when that session ends, leaving other sessions' collaboration connections open", async () => {
     const harness = await startedHarness([makePerson(987654, "alice")]);
@@ -159,7 +159,7 @@ describe("Live plan collaboration connections and missed-notification fallback (
       directTwoStillSyncs: true,
       wsTwoRepoStatus: 200,
     });
-  }, 15_000);
+  });
 
   it("closes a live socket and an open plan collaboration connection at the five-minute check when the replica missed the session-ended notification", async () => {
     const harness = await startedHarness([makePerson(987654, "alice")]);

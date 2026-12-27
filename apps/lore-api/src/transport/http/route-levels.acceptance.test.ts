@@ -1481,34 +1481,30 @@ describe("route level declarations, admin route list, and GitHub permission enfo
     expect(declaredAt("maintain")).toEqual([...SPEC_MAINTAIN_ROUTES].sort());
   });
 
-  it(
-    "refuses with 403 on every single-repository route when the caller's GitHub permission is one level below what the route needs",
-    { timeout: 30_000 },
-    async () => {
-      const { server, call } = createLoreServer({
-        "other/secret:ben": { status: 404 },
-        "acme/app:ben": { status: 200, permission: "read" },
-        "acme/app:dana": { status: 200, permission: "write" },
-        "acme/app:mia": {
-          status: 200,
-          permission: "write",
-          role_name: "maintain",
-        },
-      });
-      const routes = singleRepoRoutes(server.table());
-      const unprobed = routes
-        .map(routeKey)
-        .filter((key) => !ROUTE_PROBES[key])
-        .sort();
-      const outcomes = await probeAllOneLevelBelow(routes, call);
-      const unexpected = outcomes.filter((entry) => entry.statusCode !== 403);
+  it("refuses with 403 on every single-repository route when the caller's GitHub permission is one level below what the route needs", async () => {
+    const { server, call } = createLoreServer({
+      "other/secret:ben": { status: 404 },
+      "acme/app:ben": { status: 200, permission: "read" },
+      "acme/app:dana": { status: 200, permission: "write" },
+      "acme/app:mia": {
+        status: 200,
+        permission: "write",
+        role_name: "maintain",
+      },
+    });
+    const routes = singleRepoRoutes(server.table());
+    const unprobed = routes
+      .map(routeKey)
+      .filter((key) => !ROUTE_PROBES[key])
+      .sort();
+    const outcomes = await probeAllOneLevelBelow(routes, call);
+    const unexpected = outcomes.filter((entry) => entry.statusCode !== 403);
 
-      expect({ unprobed, unexpected }).toEqual({
-        unprobed: [],
-        unexpected: [],
-      });
-    },
-  );
+    expect({ unprobed, unexpected }).toEqual({
+      unprobed: [],
+      unexpected: [],
+    });
+  });
 
   it("lets a person with write past the level of POST /api/onboard for a first onboarding, and refuses a person with read with 403, creating no onboarding task", async () => {
     const { call, sqlCalls, githubCalls } = createLoreServer({
@@ -1799,7 +1795,7 @@ describe("POST /api/repos/{owner}/{repo}/loops/implementation/tickets/{issue}/st
 const SWEEP_EPOCH_MS = 1_900_000_000_000;
 const SWEEP_STEP_MS = 600_000;
 const FLOATING_WORK_MS = 200;
-const QUEUED_WRITE_DEADLINE_MS = 2_500;
+const SWEEP_DEADLINE_MS = 100;
 
 const KNOWN_PERSON_WRITES: readonly string[] = [
   "POST /api/repos/{owner}/{repo}/onboarding/validate",
@@ -1847,35 +1843,31 @@ describe("every route a person can call, swept with the App-client guard on (FR-
     globalThis.fetch = originalFetch;
   });
 
-  it(
-    "reaches no GitHub write through the App's client from any registered route while it serves a person, on the request each route is probed with",
-    { timeout: 60_000 },
-    async () => {
-      const { server, call } = createLoreServer({
-        "acme/app:dana": { status: 200, permission: "admin" },
-      });
-      const github: SweptGithubRequest[] = [];
-      const refusedByGuard = recordRefusedAppWrites();
+  it("reaches no GitHub write through the App's client from any registered route while it serves a person, on the request each route is probed with", async () => {
+    const { server, call } = createLoreServer({
+      "acme/app:dana": { status: 200, permission: "admin" },
+    });
+    const github: SweptGithubRequest[] = [];
+    const refusedByGuard = recordRefusedAppWrites();
 
-      globalThis.fetch = sweepFetch(globalThis.fetch, github);
-      await callEveryRouteAsDana(server.table(), call);
-      const personWrote = new Set(
-        github.filter(({ actor }) => actor === "person").map((r) => r.route),
-      );
+    globalThis.fetch = sweepFetch(globalThis.fetch, github);
+    await callEveryRouteAsDana(server.table(), call);
+    const personWrote = new Set(
+      github.filter(({ actor }) => actor === "person").map((r) => r.route),
+    );
 
-      expect({
-        refusedByGuard,
-        appWritesForAPerson: github.filter(({ actor }) => actor === "app"),
-        knownPersonWritesNotSeen: KNOWN_PERSON_WRITES.filter(
-          (route) => !personWrote.has(route),
-        ),
-      }).toEqual({
-        refusedByGuard: [],
-        appWritesForAPerson: [],
-        knownPersonWritesNotSeen: [],
-      });
-    },
-  );
+    expect({
+      refusedByGuard,
+      appWritesForAPerson: github.filter(({ actor }) => actor === "app"),
+      knownPersonWritesNotSeen: KNOWN_PERSON_WRITES.filter(
+        (route) => !personWrote.has(route),
+      ),
+    }).toEqual({
+      refusedByGuard: [],
+      appWritesForAPerson: [],
+      knownPersonWritesNotSeen: [],
+    });
+  });
 });
 
 function recordRefusedAppWrites(): string[] {
@@ -1908,7 +1900,7 @@ async function callEveryRouteAsDana(
     await injectWithDeadline(
       call,
       { method: methodOf(route), token: DANA_TOKEN, ...requestFor(route) },
-      QUEUED_WRITE_DEADLINE_MS,
+      SWEEP_DEADLINE_MS,
     );
   }
   await new Promise((resolve) => setTimeout(resolve, FLOATING_WORK_MS));
