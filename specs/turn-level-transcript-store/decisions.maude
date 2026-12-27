@@ -1,0 +1,73 @@
+*** Alternatives rejected, consequences and what is out of scope: what was not built and what is accepted.
+*** @spec turn-level-transcript-store spec.md#Alternatives,Consequences,Out+of
+mod TURN-LEVEL-TRANSCRIPT-STORE-DECISIONS is
+  including TURN-LEVEL-TRANSCRIPT-STORE-TEE .
+
+  vars REPORT : Report .
+  vars ENVELOPE : Envelope .
+  vars SOUP : Soup .
+
+  *** @stmt X1 @92251edb no CxDB sidecar
+  *** @stmt X2 @427f128e the projection is not widened
+  *** @stmt X3 @07d5622b the GCS archive is not indexed
+  *** @stmt X4 @5292d221 no pilot flag
+  *** @stmt X5 @2768bfd7 doing nothing is rejected
+  op decisionsSaid : -> Sayings .
+  eq decisionsSaid =
+    says("turn-level-transcript-store:X1", "CxDB sidecar", "adopted", "no") ;;
+    says("turn-level-transcript-store:X2", "agent_run_events", "widened", "no") ;;
+    says("turn-level-transcript-store:X3", "GCS archive", "indexed", "no") ;;
+    says("turn-level-transcript-store:X4", "ingest tee", "flag", "no flag") ;;
+    says("turn-level-transcript-store:X5", "doing nothing", "chosen", "no") ;;
+    consequencesSaid ;; scopeSaid .
+
+  *** @stmt C1 @445d75aa one migration and a wider tee: no new service, ingress or credential
+  *** @stmt C5 @b58f86f6 turn history is queried in SQL, with no new query surface
+  op consequencesSaid : -> Sayings .
+  eq consequencesSaid =
+    says("turn-level-transcript-store:C1", "turn store", "new service", "none") ;;
+    says("turn-level-transcript-store:C1", "turn store", "new ingress", "none") ;;
+    says("turn-level-transcript-store:C1", "turn store", "new credential surface", "none") ;;
+    says("turn-level-transcript-store:C3", "ingest tee", "flag", "no flag") ;;
+    says("turn-level-transcript-store:C5", "turn history", "queried in", "SQL") .
+
+  *** @stmt C2 @30f8fd4f storage growth is bounded by the 30-day prune and the per-POST cap
+  eq holds("turn-level-transcript-store:C2", SOUP) =
+    holds("turn-level-transcript-store:S5", SOUP) and holds("turn-level-transcript-store:T9", SOUP) .
+
+  *** @stmt C3 @9760ca2c memory rises on every POST; the collector adds no parse, and there is no flag
+  eq holds("turn-level-transcript-store:C3", SOUP) = holds("turn-level-transcript-store:T3", SOUP) .
+
+  *** @stmt C4 @1e93b9e2 the two drop counters and the prune's log line are the whole observability surface
+  eq holds("turn-level-transcript-store:C4", counted(byFailure, REPORT, ENVELOPE) SOUP) = false .
+  eq holds("turn-level-transcript-store:C4", counted(asDuplicate, REPORT, ENVELOPE) SOUP) = false .
+  eq holds("turn-level-transcript-store:C4", SOUP) = true [owise] .
+
+  *** @stmt C6 @8779936e redaction is a tested control on the write path
+  eq holds("turn-level-transcript-store:C6", SOUP) = holds("turn-level-transcript-store:T4", SOUP) .
+
+  *** @stmt C7 @5002d694 the panel now reads the store, and the task route reaches the uncorrelated rows
+  eq holds("turn-level-transcript-store:C7", SOUP) = holds("turn-level-transcript-store:R9", SOUP) .
+
+  *** @stmt O1 @3af49cce the turn view, out of the first cut, was delivered later
+  *** @stmt O2 @2d9b840d the GCS archive is retired; this store is the only raw record
+  *** @stmt O3 @69edd34c no content-addressed dedup and no extra compression
+  *** @stmt O4 @e02484a8 context carryover and turn forking are not built on the store
+  *** @stmt O5 @c5c08092 no lore_ui read path: the run page reads over the live socket, the proxy route is gone
+  op scopeSaid : -> Sayings .
+  eq scopeSaid =
+    shows("turn-level-transcript-store:O1", "full-transcript panel", "within", "run detail page") ;;
+    says("turn-level-transcript-store:O2", "GCS raw archive", "status", "retired") ;;
+    says("turn-level-transcript-store:O2", "raw record of a run", "held by", "the turn store only") ;;
+    says("turn-level-transcript-store:O3", "content-addressed dedup", "built", "no") ;;
+    says("turn-level-transcript-store:O3", "compression beyond TOAST", "built", "no") ;;
+    says("turn-level-transcript-store:O4", "context carryover and forking", "built", "no") ;;
+    says("turn-level-transcript-store:O5", "web-ui proxy route", "exists", "no") ;;
+    says("turn-level-transcript-store:O5", "run page", "reads turns over", "the live socket") .
+
+  eq claim("turn-level-transcript-store:C2") = "the 30-day prune and the cap bound storage." .
+  eq claim("turn-level-transcript-store:C3") = "the collector adds no parse." .
+  eq claim("turn-level-transcript-store:C4") = "nothing is counted but redaction and cap drops." .
+  eq claim("turn-level-transcript-store:C6") = "redaction guards the write path." .
+  eq claim("turn-level-transcript-store:C7") = "the task route reaches the uncorrelated rows." .
+endm

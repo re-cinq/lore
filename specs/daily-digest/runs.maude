@@ -1,0 +1,81 @@
+*** The tick: one run per channel, its key, its guards, and how a long message is cut.
+*** @spec daily-digest spec.md#FR8
+mod DAILY-DIGEST-RUNS is
+  including DAILY-DIGEST-COLLECTED .
+  protecting SCREEN .
+
+  *** inFlight(slot, carries lore, carries planner), on the one channel both repos share
+  op inFlight : Nat Bool Bool -> Fact [ctor] .
+  op ran : Nat Nat -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars SLOT COUNT PEOPLE LOREAT PLANAT : Nat .
+  vars LORE PLANNER OTHERLORE OTHERPLAN FORCED DUE : Bool .
+  vars SOUP : Soup .
+
+  op runsOf : Nat Soup -> Nat .
+  eq runsOf(SLOT, ran(SLOT, COUNT) SOUP) = COUNT .
+  eq runsOf(SLOT, SOUP) = 0 [owise] .
+  op countRun : Nat Soup -> Soup .
+  eq countRun(SLOT, ran(SLOT, COUNT) SOUP) = ran(SLOT, s COUNT) SOUP .
+  eq countRun(SLOT, SOUP) = ran(SLOT, 1) SOUP [owise] .
+  op busy : Nat Soup -> Bool .
+  eq busy(SLOT, inFlight(SLOT, LORE, PLANNER) SOUP) = true .
+  eq busy(SLOT, SOUP) = false [owise] .
+  op earliest : Bool Nat Bool Nat -> Nat .
+  eq earliest(true, LOREAT, true, PLANAT) = if LOREAT < PLANAT then LOREAT else PLANAT fi .
+  eq earliest(true, LOREAT, false, PLANAT) = LOREAT .
+  eq earliest(false, LOREAT, DUE, PLANAT) = PLANAT .
+
+  *** @stmt R1 @b38b3c64 one run per channel with every due repo, keyed on earliest time; separate times, separate runs
+  op startRun : Nat Soup -> Soup .
+  eq startRun(SLOT, SOUP) = inFlight(SLOT, isDue(lore, SOUP), isDue(planner, SOUP)) countRun(SLOT, SOUP) .
+  crl [tick-starts-run] : { slot(lore, LOREAT) slot(planner, PLANAT) SOUP } =>
+    { startRun(SLOT, slot(lore, LOREAT) slot(planner, PLANAT) SOUP) }
+    if LORE := isDue(lore, slot(lore, LOREAT) SOUP) /\ PLANNER := isDue(planner, slot(planner, PLANAT) SOUP)
+    /\ LORE or PLANNER
+    /\ SLOT := earliest(LORE, LOREAT, PLANNER, PLANAT)
+    /\ not busy(SLOT, SOUP) /\ runsOf(SLOT, SOUP) < 3 .
+  eq holds("daily-digest:R1", inFlight(SLOT, true, true) slot(lore, LOREAT) slot(planner, PLANAT) SOUP) =
+    LOREAT == PLANAT .
+  eq holds("daily-digest:R1", SOUP) = true [owise] .
+
+  op postedBy : Bool Repo -> Soup .
+  eq postedBy(true, REPO) = postedToday(REPO) .
+  eq postedBy(false, REPO) = none .
+  rl [run-posts] : { inFlight(SLOT, LORE, PLANNER) SOUP } =>
+    { postedBy(LORE, lore) postedBy(PLANNER, planner) SOUP } .
+  rl [run-fails] : { inFlight(SLOT, LORE, PLANNER) SOUP } => { SOUP } .
+
+  *** @stmt R2 @50db6ecf a run carries each repo's window, from its last finished post or 24 hours back
+  eq scenario("daily-digest:R2") = opensAt(0, 48) == 24 and opensAt(33, 48) == 33 .
+
+  *** @stmt R3 @b0efc000 a slot in flight is skipped, three runs a day at most; force skips the due check
+  op considered : Bool Bool -> Bool .
+  eq considered(FORCED, DUE) = FORCED or DUE .
+  eq holds("daily-digest:R3", inFlight(SLOT, LORE, PLANNER) inFlight(SLOT, OTHERLORE, OTHERPLAN) SOUP) = false .
+  eq holds("daily-digest:R3", ran(SLOT, COUNT) SOUP) = COUNT <= 3 .
+  eq holds("daily-digest:R3", SOUP) = true [owise] .
+  eq scenario("daily-digest:R3") = considered(true, false) and not considered(false, false) .
+
+  *** @stmt R4 @08a6e0a9 a long message goes as consecutive replies cut at lines, at most 20 whole people each
+  op repliesFor : Nat -> Nat .
+  eq repliesFor(PEOPLE) = (PEOPLE + 19) quo 20 .
+  eq scenario("daily-digest:R4") = repliesFor(20) == 1 and repliesFor(21) == 2 .
+  op runsSaid : Soup -> Sayings .
+  eq runsSaid(SOUP) = says("daily-digest:R4", "long digest", "cut", "between lines") .
+
+  op carriedNames : Bool Bool -> String .
+  eq carriedNames(true, true) = "lore and planner" .
+  eq carriedNames(true, false) = "lore" .
+  eq carriedNames(false, PLANNER) = "planner" .
+  eq say(inFlight(SLOT, LORE, PLANNER)) =
+    "A run for the " + string(SLOT, 10) + " slot carries " + carriedNames(LORE, PLANNER) + "." .
+  eq say(ran(SLOT, COUNT)) = "Runs already started for the " + string(SLOT, 10) + " slot: " + string(COUNT, 10) + "." .
+  eq unsay(inFlight(SLOT, LORE, PLANNER), SOUP) = "The run for the " + string(SLOT, 10) + " slot is over." .
+  eq act('tick-starts-run) = "The tick starts a run for the channel." .
+  eq act('run-posts) = "The run posts the digest." .
+  eq act('run-fails) = "The run fails to post." .
+  eq claim("daily-digest:R1") = "repos on one channel scheduled at different times are separate runs." .
+  eq claim("daily-digest:R3") = "a slot has one run in flight and at most three a day." .
+endm

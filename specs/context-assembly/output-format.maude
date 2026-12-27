@@ -1,0 +1,34 @@
+*** FR-5: the XML-tagged string a call gives back.
+*** @spec context-assembly spec.md#FR-5
+mod CONTEXT-ASSEMBLY-FORMAT is
+  including CONTEXT-ASSEMBLY-ALLOCATION .
+
+  vars SOUP : Soup .
+  vars STORE : Backend .
+  vars SOURCE : Source .
+
+  *** @stmt K3 @759d5bf7 empty sections are omitted from the output
+  ceq holds("context-assembly:K3", omitted(STORE, SOURCE, noResults) SOUP) = false
+    if has(given(STORE, SOURCE), SOUP) .
+  eq holds("context-assembly:K3", SOUP) = true [owise] .
+
+  *** @stmt K1 @9a1437cc one XML string: context wraps sections, each one document per contributing chunk
+  *** @stmt K2 @dc998d7a the format of the context, section and document tags
+  *** @stmt K4 @d346dd5f a truncated document carries truncated="true", not an inline marker
+  op formatSaid : Soup -> Sayings .
+  eq formatSaid(SOUP) =
+    answers("context-assembly:K1", "lore_assemble_context", "format", "XML tags: context, section, document") ;;
+    answers("context-assembly:K1", "lore_assemble_context", "document tags for one path", "one per chunk") ;;
+    answers("context-assembly:K1", "lore_assemble_context", "document attributes",
+      "source, type, relevance, tokens, truncated") ;;
+    answers("context-assembly:K2", "lore_assemble_context", "context attributes", "query, template, budget") ;;
+    answers("context-assembly:K2", "lore_assemble_context", "section attributes", "name, source, priority") ;;
+    attributeMark(SOUP) .
+
+  op attributeMark : Soup -> Sayings .
+  eq attributeMark(trimmed(STORE, SOURCE) SOUP) =
+    answers("context-assembly:K4", "lore_assemble_context", "truncation mark", "truncated=\"true\" attribute") .
+  eq attributeMark(SOUP) = nothingSaid [owise] .
+
+  eq claim("context-assembly:K3") = "an empty section is not in the output." .
+endm

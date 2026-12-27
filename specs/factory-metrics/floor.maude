@@ -1,0 +1,125 @@
+*** FR3: what the floor records about visits, human stations and runs.
+*** @spec factory-metrics spec.md#FR3
+mod FACTORY-METRICS-FLOOR is
+  including FACTORY-METRICS-LABELLING .
+
+  ops visitsTotal humanWaitSeconds verdictsTotal runsTotal runDurationSeconds floorCostTotal : -> Metric [ctor] .
+  ops loopBacksTotal limitHitsTotal parksTotal escalationsTotal : -> Metric [ctor] .
+  ops theVisit theGate theRun theRoute theLimit thePark theRetry : -> Subject [ctor] .
+  ops byVerdict bySource byTarget byFromModel byToModel : -> Label [ctor] .
+
+  ops visitOpen visitFailed gateWaiting gateAnswered runRunning runParked : -> Fact [ctor] .
+  op runSettled : String -> Fact [ctor] .
+  ops stationVisited routedBack limitReached visitOnModel visitEscalated : -> Fact [ctor] .
+
+  vars METRIC : Metric .
+  vars SERVICE : Service .
+  vars LABELS : Labels .
+  vars OUTCOME : String .
+  vars SOUP : Soup .
+
+  eq about(visitsTotal) = runsAndVisits .
+  eq about(humanWaitSeconds) = runsAndVisits .
+  eq about(verdictsTotal) = runsAndVisits .
+  eq about(runsTotal) = runsAndVisits .
+  eq about(runDurationSeconds) = runsAndVisits .
+  eq about(floorCostTotal) = runsAndVisits .
+  eq about(loopBacksTotal) = runsAndVisits .
+  eq about(limitHitsTotal) = runsAndVisits .
+  eq about(parksTotal) = runsAndVisits .
+  eq about(escalationsTotal) = runsAndVisits .
+
+  *** @stmt F1 @63658bad a failed visit is counted under outcome failed, by line, station and kind
+  rl [visit-fails] : { visitOpen SOUP } =>
+    { visitFailed record(visitsTotal, floor, theVisit, byLine & byStation & byKind("agent") & byOutcome("failed"),
+        SOUP) } .
+  ceq holds("factory-metrics:F1", visitFailed SOUP) = false if not seen(visitsTotal, theVisit, SOUP) .
+  eq holds("factory-metrics:F1", SOUP) = true [owise] .
+
+  *** @stmt F2 @3cfb9d7f the wait at a human station is observed by line and station
+  *** @stmt F3 @e5897dcf a human station's answer is counted by line, station and verdict
+  rl [person-answers] : { gateWaiting SOUP } =>
+    { gateAnswered record(humanWaitSeconds, floor, theGate, byLine & byStation,
+        record(verdictsTotal, floor, theGate, byLine & byStation & byVerdict, SOUP)) } .
+  ceq holds("factory-metrics:F2", gateAnswered SOUP) = false if not seen(humanWaitSeconds, theGate, SOUP) .
+  eq holds("factory-metrics:F2", SOUP) = true [owise] .
+  ceq holds("factory-metrics:F3", gateAnswered SOUP) = false if not seen(verdictsTotal, theGate, SOUP) .
+  eq holds("factory-metrics:F3", SOUP) = true [owise] .
+
+  *** @stmt F4 @35ffc7ac settled-run counters, run duration and cost carry the pipeline version
+  *** @stmt F5 @9b0063b9 cost has an outcome, so failed and cancelled attempts count too
+  op settleRun : String Soup -> Soup .
+  eq settleRun(OUTCOME, SOUP) =
+    record(runsTotal, floor, theRun, byLine & byOutcome(OUTCOME) & versioned(theRun, SOUP),
+      record(runDurationSeconds, floor, theRun, byLine & versioned(theRun, SOUP), SOUP)) [owise] .
+  op countCost : String Soup -> Soup .
+  eq countCost(OUTCOME, SOUP) =
+    record(floorCostTotal, floor, theRun, byLine & byOutcome(OUTCOME) & versioned(theRun, SOUP), SOUP) [owise] .
+  rl [run-succeeds] : { runRunning SOUP } =>
+    { runSettled("succeeded") countCost("succeeded", settleRun("succeeded", SOUP)) } .
+  rl [run-fails] : { runRunning SOUP } => { runSettled("failed") countCost("failed", settleRun("failed", SOUP)) } .
+  rl [run-is-cancelled] : { runRunning SOUP } =>
+    { runSettled("cancelled") countCost("cancelled", settleRun("cancelled", SOUP)) } .
+  *** a run with no reported cost, as FR1 has it
+  rl [run-settles-without-cost] : { runRunning SOUP } =>
+    { runSettled("failed") unknownValue(floorCostTotal, theRun) settleRun("failed", SOUP) } .
+  ceq holds("factory-metrics:F4", observed(METRIC, SERVICE, theRun, LABELS) SOUP) = false
+    if versionOn(LABELS) == noLabels .
+  eq holds("factory-metrics:F4", SOUP) = true [owise] .
+  ceq holds("factory-metrics:F5", runSettled(OUTCOME) SOUP) = false
+    if not seen(floorCostTotal, theRun, SOUP) /\ not has(unknownValue(floorCostTotal, theRun), SOUP) .
+  eq holds("factory-metrics:F5", SOUP) = true [owise] .
+
+  *** @stmt F6 @e469d826 a visit back to a visited station is a loop back; reaching the visit limit is a limit hit
+  rl [visit-routed-back] : { stationVisited SOUP } =>
+    { routedBack record(loopBacksTotal, floor, theRoute, byLine & bySource & byTarget, SOUP) } .
+  rl [station-reaches-limit] : { routedBack SOUP } =>
+    { limitReached record(limitHitsTotal, floor, theLimit, noLabels, SOUP) } .
+  ceq holds("factory-metrics:F6", routedBack SOUP) = false if not seen(loopBacksTotal, theRoute, SOUP) .
+  ceq holds("factory-metrics:F6", limitReached SOUP) = false if not seen(limitHitsTotal, theLimit, SOUP) .
+  eq holds("factory-metrics:F6", SOUP) = true [owise] .
+
+  *** @stmt F7 @5cfbf058 a run parked for a person is counted by line, station and the outcome reported
+  rl [run-parks] : { runRunning SOUP } =>
+    { runParked record(parksTotal, floor, thePark, byLine & byStation & byOutcome("reported"), SOUP) } .
+  ceq holds("factory-metrics:F7", runParked SOUP) = false if not seen(parksTotal, thePark, SOUP) .
+  eq holds("factory-metrics:F7", SOUP) = true [owise] .
+
+  *** @stmt F8 @bfe8adbb a visit retried on another model is counted by line, station, from model and to model
+  rl [visit-escalates-model] : { visitOnModel SOUP } =>
+    { visitEscalated record(escalationsTotal, floor, theRetry, byLine & byStation & byFromModel & byToModel,
+        SOUP) } .
+  ceq holds("factory-metrics:F8", visitEscalated SOUP) = false if not seen(escalationsTotal, theRetry, SOUP) .
+  eq holds("factory-metrics:F8", SOUP) = true [owise] .
+
+  eq say(visitOpen) = "A visit is open." .
+  eq say(visitFailed) = "The visit has failed." .
+  eq say(gateWaiting) = "A human station is waiting." .
+  eq say(gateAnswered) = "The human station is answered." .
+  eq say(runRunning) = "A run is running." .
+  eq say(runParked) = "The run is parked for a person." .
+  eq say(runSettled(OUTCOME)) = "The run settles as " + OUTCOME + "." .
+  eq say(stationVisited) = "A station has been visited." .
+  eq say(routedBack) = "The run is routed back to it." .
+  eq say(limitReached) = "The station reaches its visit limit." .
+  eq say(visitOnModel) = "A visit runs on a model." .
+  eq say(visitEscalated) = "The visit now runs on a second model." .
+  eq act('visit-fails) = "The visit fails." .
+  eq act('person-answers) = "A person answers." .
+  eq act('run-succeeds) = "The run succeeds." .
+  eq act('run-fails) = "The run fails." .
+  eq act('run-is-cancelled) = "The run is cancelled." .
+  eq act('run-settles-without-cost) = "The run settles with no reported cost." .
+  eq act('visit-routed-back) = "The visit is routed back." .
+  eq act('station-reaches-limit) = "The visit limit is reached." .
+  eq act('run-parks) = "The run parks." .
+  eq act('visit-escalates-model) = "The visit is retried on another model." .
+  eq claim("factory-metrics:F1") = "a failed visit is counted." .
+  eq claim("factory-metrics:F2") = "the wait at a human station is observed." .
+  eq claim("factory-metrics:F3") = "a human answer is counted." .
+  eq claim("factory-metrics:F4") = "run series carry the pipeline version." .
+  eq claim("factory-metrics:F5") = "every attempt with a known cost is counted, whatever its outcome." .
+  eq claim("factory-metrics:F6") = "loop backs and limit hits are counted." .
+  eq claim("factory-metrics:F7") = "a parked run is counted." .
+  eq claim("factory-metrics:F8") = "a retry on another model is counted." .
+endm

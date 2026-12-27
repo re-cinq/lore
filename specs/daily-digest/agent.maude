@@ -1,0 +1,54 @@
+*** The one agent node, the draft it is served, and what reaches the channel however it ends.
+*** @spec daily-digest spec.md#FR9
+mod DAILY-DIGEST-AGENT is
+  including DAILY-DIGEST-MESSAGE .
+  protecting SERVICE .
+  including PROMISE .
+
+  ops atRefine atExit gotUpload : -> Fact [ctor] .
+  op draftStored : Text -> Fact [ctor] .
+  op gotDraft : Text -> Fact [ctor] .
+
+  vars TEXT : Text .
+  vars SOUP : Soup .
+
+  op hasDraft : Soup -> Bool .
+  eq hasDraft(draftStored(TEXT) SOUP) = true .
+  eq hasDraft(SOUP) = false [owise] .
+  op sentOut : Soup -> Bool .
+  eq sentOut(gotUpload SOUP) = true .
+  eq sentOut(gotDraft(TEXT) SOUP) = true .
+  eq sentOut(SOUP) = false [owise] .
+
+  *** @stmt A1 @91517eb9 one agent node and the exit; a failed refine still reaches the exit
+  eq promise("daily-digest:A1") = [] (there(atRefine) -> <> there(atExit)) .
+
+  *** @stmt A2 @2ed56731 the draft is collected when first asked for, kept on the run; 404 for another kind of run
+  crl [pod-asks-draft] : { atRefine SOUP } => { atRefine draftStored(draftText(flagOn, flagOn)) SOUP }
+    if not hasDraft(SOUP) .
+  op agentSaid : Soup -> Sayings .
+  eq agentSaid(SOUP) =
+    answers("daily-digest:A2", "GET digest-draft.md of a run that is no digest run", "status", "404") .
+
+  *** @skip @505ee9a1 the agent's wording of the intro and the bullets is outside what the model walks
+
+  *** @stmt A4 @85aa7efd the upload is posted on a zero exit, else the stored draft; no draft downloaded, nothing
+  rl [agent-exits-zero] : { atRefine draftStored(TEXT) SOUP } => { atExit draftStored(TEXT) gotUpload SOUP } .
+  rl [agent-fails] : { atRefine draftStored(TEXT) SOUP } =>
+    { atExit draftStored(TEXT) gotDraft(stripped(TEXT)) SOUP } .
+  crl [pod-dies-undrafted] : { atRefine SOUP } => { atExit SOUP } if not hasDraft(SOUP) .
+  eq holds("daily-digest:A4", atExit SOUP) = hasDraft(SOUP) == sentOut(SOUP) .
+  eq holds("daily-digest:A4", SOUP) = true [owise] .
+
+  eq say(atRefine) = "The line is at refine." .
+  eq say(atExit) = "The line reaches the exit." .
+  eq say(draftStored(TEXT)) = "The draft is stored on the run." .
+  eq say(gotUpload) = "The agent's message is posted." .
+  eq say(gotDraft(TEXT)) = "The draft is posted." .
+  eq act('pod-asks-draft) = "The pod asks for the draft." .
+  eq act('agent-exits-zero) = "The agent uploads and exits zero." .
+  eq act('agent-fails) = "The agent fails, uploads nothing, or the run closes without an upload." .
+  eq act('pod-dies-undrafted) = "The pod dies before downloading a draft." .
+  eq claim("daily-digest:A1") = "a failed refine still reaches the exit." .
+  eq claim("daily-digest:A4") = "a run posts something exactly when its pod downloaded a draft." .
+endm

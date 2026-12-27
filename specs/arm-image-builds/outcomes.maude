@@ -1,0 +1,58 @@
+*** What a developer gets from a published image, and what the spec assumes about the builds.
+*** @spec arm-image-builds spec.md#Acceptance,Success,Assumptions,Open,Ownership
+mod ARM-IMAGE-BUILDS-OUTCOMES is
+  including ARM-IMAGE-BUILDS-REQUIREMENTS .
+
+  vars ARCH : Arch .
+  vars SOUP : Soup .
+
+  *** @stmt A1 @985bc266 pulling a published image on Apple Silicon selects the native arm64 layer
+  op pull : Soup -> Soup .
+  eq pull(listed(arm64) SOUP) = devPulled(arm64) listed(arm64) SOUP .
+  eq pull(SOUP) = devEmulated SOUP [owise] .
+  crl [developer-pulls] : { imageTag SOUP } => { pull(imageTag SOUP) }
+    if not has(devPulled(arm64), SOUP) /\ not has(devEmulated, SOUP) .
+  eq holds("arm-image-builds:A1", devEmulated SOUP) = false .
+  eq holds("arm-image-builds:A1", SOUP) = true [owise] .
+  eq scenario("arm-image-builds:A1") =
+    pull(listed(amd64) listed(arm64) imageTag) == devPulled(arm64) listed(amd64) listed(arm64) imageTag .
+
+  *** @stmt S1 @340823aa every image ships a multi-arch index, so arm64 pullers get a native layer
+  eq holds("arm-image-builds:S1", imageTag SOUP) = has(listed(amd64), SOUP) and has(listed(arm64), SOUP) .
+  eq holds("arm-image-builds:S1", SOUP) = true [owise] .
+
+  *** @stmt S2 @925c8b91 the index is on the tag every deploy pins
+  eq holds("arm-image-builds:S2", deployed SOUP) = has(imageTag, SOUP) and has(listed(arm64), SOUP) .
+  eq holds("arm-image-builds:S2", SOUP) = true [owise] .
+
+  *** @stmt P1 @0aafaf57 two parallel legs on native runners, merged into one index, no qemu
+  eq holds("arm-image-builds:P1", imageTag SOUP) = has(legOn(amd64), SOUP) and has(legOn(arm64), SOUP) .
+  eq holds("arm-image-builds:P1", SOUP) = true [owise] .
+
+  *** @stmt P2 @f5b40399 pushing needs packages: write, which the build job already has
+  eq holds("arm-image-builds:P2", leg(ARCH, pushed) SOUP) = has(packagesWrite, SOUP) .
+  eq holds("arm-image-builds:P2", SOUP) = true [owise] .
+
+  *** @stmt P4 @0395f260 the UI build waits for the changes job, and a rebuilt UI image has arm64
+  crl [changes-job-finds-ui-affected] : { workflow(webUi) running change(sharedBuild) SOUP } =>
+    { relevant workflow(webUi) running change(sharedBuild) SOUP } if not has(relevant, SOUP) .
+  eq holds("arm-image-builds:P4", workflow(webUi) imageTag SOUP) =
+    has(relevant, SOUP) and has(listed(arm64), SOUP) .
+  eq holds("arm-image-builds:P4", SOUP) = true [owise] .
+
+  *** @skip @763641ec which platforms a third-party compose image ships is outside the pipeline
+  *** @skip @a235d72b an open question states no behaviour
+  *** @skip @33743f80 an open question states no behaviour
+  *** @skip @f4931e5b an open question states no behaviour
+  *** @skip @e57931af who owns the change and what stays unchanged is not a run of the pipeline
+  *** @skip @51fbd2bb which registry package already exists and who owns it is outside the model
+
+  eq act('developer-pulls) = "A developer on Apple Silicon pulls the image." .
+  eq act('changes-job-finds-ui-affected) = "The changes job compares the two commits." .
+  eq claim("arm-image-builds:A1") = "a developer on Apple Silicon gets the native arm64 layer." .
+  eq claim("arm-image-builds:S1") = "every published image is a multi-arch index." .
+  eq claim("arm-image-builds:S2") = "the tag a deploy pins holds the multi-arch index." .
+  eq claim("arm-image-builds:P1") = "an index is merged from two native legs." .
+  eq claim("arm-image-builds:P2") = "a leg pushes only with packages: write." .
+  eq claim("arm-image-builds:P4") = "the UI is built only when affected, and then has arm64." .
+endm

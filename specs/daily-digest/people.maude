@@ -1,0 +1,83 @@
+*** How a GitHub login becomes the name a person is shown by.
+*** @spec daily-digest spec.md#FR12
+mod DAILY-DIGEST-PEOPLE is
+  including DAILY-DIGEST-COLLECTED .
+  protecting SCREEN .
+  protecting SERVICE .
+  including PROMISE .
+
+  sorts Name Mail Lookup .
+  ops byLogin bySlack asMention : -> Name [ctor] .
+  ops realMail noreplyMail : -> Mail [ctor] .
+  ops found unknownEmail noMatch : -> Lookup [ctor] .
+  ops refusedBy thrown : String -> Lookup [ctor] .
+  op helperBot : -> Person [ctor] .
+
+  ops nameless override : Person -> Fact [ctor] .
+  op commitMail : Person Mail -> Fact [ctor] .
+  op shownAs : Person Name -> Fact [ctor] .
+
+  vars PERSON : Person .
+  vars ERROR : String .
+  vars HOURS : Nat .
+  vars OKAY : Bool .
+  vars SOUP : Soup .
+
+  eq personName(helperBot) = "the bot" .
+
+  *** @stmt F1 @dfbecd12 shown by Slack name, never a mention, else the login; a failed lookup fails nothing; by name
+  rl [person-named] : { nameless(PERSON) SOUP } => { shownAs(PERSON, nameFor(PERSON, SOUP)) SOUP } .
+  rl [lookup-fails] : { nameless(PERSON) SOUP } => { shownAs(PERSON, byLogin) SOUP } .
+  eq holds("daily-digest:F1", shownAs(PERSON, asMention) SOUP) = false .
+  eq holds("daily-digest:F1", SOUP) = true [owise] .
+  eq promise("daily-digest:F1") = [] (there(nameless(ben)) -> <> ~ there(nameless(ben))) .
+  op peopleSaid : Soup -> Sayings .
+  eq peopleSaid(shownAs(PERSON, bySlack) SOUP) =
+    says("daily-digest:F1", "digest people", "sorted by", "name shown") .
+  eq peopleSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt F2 @d4218e34 the override first, else the commit email; noreply matches nobody, bots never looked up
+  op nameFor : Person Soup -> Name .
+  eq nameFor(helperBot, SOUP) = byLogin .
+  eq nameFor(PERSON, override(PERSON) SOUP) = bySlack .
+  eq nameFor(PERSON, commitMail(PERSON, realMail) SOUP) = bySlack .
+  eq nameFor(PERSON, SOUP) = byLogin [owise] .
+  eq holds("daily-digest:F2", shownAs(helperBot, bySlack) SOUP) = false .
+  eq holds("daily-digest:F2", commitMail(PERSON, noreplyMail) shownAs(PERSON, bySlack) SOUP) =
+    has(override(PERSON), SOUP) .
+  eq holds("daily-digest:F2", SOUP) = true [owise] .
+
+  *** @stmt F3 @431ace72 an unknown email is no match, any other refusal throws with Slack's error
+  op directory : Lookup -> Lookup .
+  eq directory(found) = found .
+  eq directory(unknownEmail) = noMatch .
+  eq directory(refusedBy(ERROR)) = thrown(ERROR) .
+  eq scenario("daily-digest:F3") =
+    directory(unknownEmail) == noMatch and directory(refusedBy("missing_scope")) == thrown("missing_scope") .
+
+  *** @stmt F4 @a45481b8 a lookup is remembered for a day, a failed one not at all, the override read fresh
+  op remembered : Bool Nat -> Bool .
+  eq remembered(OKAY, HOURS) = OKAY and HOURS < 24 .
+  eq scenario("daily-digest:F4") = remembered(true, 1) and not remembered(true, 25) and not remembered(false, 1) .
+
+  *** @stmt F5 @53e33f90 slack_users maps logins to Slack ids, else 400; a bad line saves nothing
+  op savedLines : Bool -> String .
+  eq savedLines(true) = "stored" .
+  eq savedLines(false) = "nothing saved, text and refused lines returned" .
+  eq scenario("daily-digest:F5") = savedLines(false) =/= savedLines(true) .
+  op orgSaid : Soup -> Sayings .
+  eq orgSaid(SOUP) =
+    answers("daily-digest:F5", "PUT org slack_users with a value that is no Slack user id", "status", "400") .
+
+  eq say(nameless(PERSON)) = "" .
+  eq say(override(PERSON)) = personName(PERSON) + " is in slack_users." .
+  eq say(commitMail(PERSON, realMail)) = personName(PERSON) + " commits with a real email." .
+  eq say(commitMail(PERSON, noreplyMail)) = personName(PERSON) + " commits with a noreply address." .
+  eq say(shownAs(PERSON, byLogin)) = personName(PERSON) + " is shown by GitHub login." .
+  eq say(shownAs(PERSON, bySlack)) = personName(PERSON) + " is shown by Slack name." .
+  eq say(shownAs(PERSON, asMention)) = personName(PERSON) + " is mentioned." .
+  eq act('person-named) = "The person's Slack name is looked up." .
+  eq act('lookup-fails) = "The lookup fails." .
+  eq claim("daily-digest:F1") = "a person is never mentioned, and every person gets a name." .
+  eq claim("daily-digest:F2") = "a bot, or a noreply address without an override, matches no Slack user." .
+endm

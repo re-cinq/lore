@@ -1,0 +1,27 @@
+*** What is derived in PromQL and shown in Grafana, and what the spec leaves out.
+*** @spec factory-metrics spec.md#Derived,Out+of
+mod FACTORY-METRICS-DASHBOARD is
+  including FACTORY-METRICS-LABELLING .
+
+  *** @stmt D1 @48366b48 quantiles, run counts, weekly trend, version comparison and constant prices need no new series
+  *** @stmt D2 @149a8d5c cost per change, stopped runs and unclear tickets over 7 days, without increase()
+  op dashboardSaid : -> Sayings .
+  eq dashboardSaid =
+    shows("factory-metrics:D1", "median and P85", "query", "histogram_quantile") ;;
+    shows("factory-metrics:D1", "number of runs", "query", "histogram _count with not enough runs") ;;
+    shows("factory-metrics:D1", "weekly trend", "query", "offset 1w") ;;
+    shows("factory-metrics:D1", "version comparison", "query", "by pipeline_version") ;;
+    shows("factory-metrics:D1", "constant-price cost", "query", "recording rule over tokens and price list") ;;
+    shows("factory-metrics:D2", "average cost per merged change", "window", "7 days") ;;
+    shows("factory-metrics:D2", "average cost per merged change", "query", "sum over pods, no increase()") ;;
+    shows("factory-metrics:D2", "runs stopped for a person", "window", "7 days") ;;
+    shows("factory-metrics:D2", "runs stopped for a person", "query", "one pod, no increase()") ;;
+    shows("factory-metrics:D2", "tickets parked unclear", "window", "7 days") ;;
+    shows("factory-metrics:D2", "tickets parked unclear", "query", "sum over pods, no increase()") .
+
+  *** @skip @586c80a5 product metrics are measured outside the factory; nothing to walk
+  *** @skip @d1cd1438 nothing estimates yet, so there is no accuracy to record
+  *** @skip @6d9fbd06 no scanner is chosen; open review gaps are modelled under L7
+  *** @skip @5848ce81 a person's review effort is known to nobody in the factory
+  *** @skip @4d991aab PRDs are not decomposed, so there is nothing to time
+endm

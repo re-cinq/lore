@@ -1,0 +1,111 @@
+*** The message a digest is, and the draft the agent is given.
+*** @spec daily-digest spec.md#FR6
+mod DAILY-DIGEST-MESSAGE is
+  including DAILY-DIGEST-ENTRIES .
+
+  sorts Flag Text Paragraph Colour .
+  ops flagOn flagOff : -> Flag [ctor] .
+  *** draftText(intro marker, appendix)
+  op draftText : Flag Flag -> Text [ctor] .
+  ops prose header : -> Paragraph [ctor] .
+  ops grey annaColour benColour : -> Colour [ctor] .
+
+  *** work(owner, how many did, how many next)
+  op work : Owner Nat Nat -> Fact [ctor] .
+  op unreadable : Repo -> Fact [ctor] .
+  op wantsSummary : -> Fact [ctor] .
+  ops rendering rendered nothingHappened : -> Fact [ctor] .
+  *** bullet(owner, list, items shown, items counted as +N more)
+  op bullet : Owner Column Nat Nat -> Fact [ctor] .
+  op failureLine : Repo -> Fact [ctor] .
+  op draft : Text -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars OWNER : Owner .
+  vars COLUMN : Column .
+  vars DID NEXT SHOWN MORE : Nat .
+  vars MARKER APPENDIX : Flag .
+  vars SOUP REST : Soup .
+
+  op bulletOf : Owner Column Nat Nat -> Soup .
+  eq bulletOf(OWNER, COLUMN, 0, MORE) = none .
+  eq bulletOf(OWNER, COLUMN, SHOWN, MORE) = bullet(OWNER, COLUMN, SHOWN, MORE) [owise] .
+
+  op bodyOf : Soup -> Soup .
+  eq bodyOf(work(OWNER, DID, NEXT) REST) =
+    bulletOf(OWNER, didList, DID, 0)
+    bulletOf(OWNER, nextList, if NEXT > 3 then 3 else NEXT fi, if NEXT > 3 then sd(NEXT, 3) else 0 fi)
+    bodyOf(REST) .
+  eq bodyOf(unreadable(REPO) REST) = failureLine(REPO) bodyOf(REST) .
+  eq bodyOf(REST) = none [owise] .
+  op anyWork : Soup -> Bool .
+  eq anyWork(work(OWNER, DID, NEXT) SOUP) = true .
+  eq anyWork(SOUP) = false [owise] .
+
+  rl [draft-rendered] : { rendering SOUP } =>
+    { rendered bodyOf(SOUP) (if anyWork(SOUP) then none else nothingHappened fi)
+      draft(draftText(if has(wantsSummary, SOUP) then flagOn else flagOff fi, flagOn)) SOUP } .
+
+  *** @stmt M1 @94f25858 a dated title, a paragraph per person with did and next bullets, an empty list left out
+  eq holds("daily-digest:M1", bullet(OWNER, COLUMN, 0, MORE) SOUP) = false .
+  eq holds("daily-digest:M1", SOUP) = true [owise] .
+
+  *** @stmt M2 @23d55a8a did lists every item, next at most 3 and counts the rest, no people says nothing happened
+  eq holds("daily-digest:M2", work(OWNER, DID, NEXT) bullet(OWNER, didList, SHOWN, MORE) SOUP) =
+    SHOWN == DID and MORE == 0 .
+  eq holds("daily-digest:M2", work(OWNER, DID, NEXT) bullet(OWNER, nextList, SHOWN, MORE) SOUP) =
+    SHOWN <= 3 and SHOWN + MORE == NEXT .
+  eq holds("daily-digest:M2", rendered SOUP) = anyWork(SOUP) or has(nothingHappened, SOUP) .
+  eq holds("daily-digest:M2", SOUP) = true [owise] .
+
+  *** @stmt M3 @6aeb2e68 each person is an attachment in their colour; title above, what follows is a reply after
+  op colourOf : Owner -> Colour .
+  eq colourOf(unassigned) = grey .
+  eq colourOf(anna) = annaColour .
+  eq colourOf(ben) = benColour .
+  eq scenario("daily-digest:M3") = colourOf(unassigned) == grey and colourOf(anna) =/= grey .
+  op messageSaid : Soup -> Sayings .
+  eq messageSaid(rendered SOUP) =
+    shows("daily-digest:M1", "digest title", "text", "dated, bold") ;;
+    shows("daily-digest:M3", "digest title", "sent as", "message text above the people") ;;
+    shows("daily-digest:M3", "changelog links", "sent as", "reply after the people") ;;
+    shows("daily-digest:M1", "changelog links", "layout", "own paragraph") .
+  eq messageSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt M4 @aef90ec5 a repo that could not be read adds a line naming the error, and hides no other
+  eq holds("daily-digest:M4", rendered unreadable(REPO) SOUP) = has(failureLine(REPO), SOUP) .
+  eq holds("daily-digest:M4", SOUP) = true [owise] .
+
+  *** @stmt M5 @c6fc14ff the draft has an intro marker only when a summary is wanted, and an appendix of intros
+  eq holds("daily-digest:M5", rendered draft(draftText(MARKER, APPENDIX)) SOUP) =
+    APPENDIX == flagOn and (MARKER == flagOn) == has(wantsSummary, SOUP) .
+  eq holds("daily-digest:M5", SOUP) = true [owise] .
+
+  *** @stmt M6 @4e8bb5af posting the draft strips the appendix and an unfilled intro marker
+  op stripped : Text -> Text .
+  eq stripped(draftText(MARKER, APPENDIX)) = draftText(flagOff, flagOff) .
+  eq scenario("daily-digest:M6") = stripped(draftText(flagOn, flagOn)) == draftText(flagOff, flagOff) .
+
+  *** @stmt M7 @f635cd92 the first paragraph is the intro when it is prose, not when it opens with a header
+  op isIntro : Paragraph -> Bool .
+  eq isIntro(prose) = true .
+  eq isIntro(header) = false .
+  eq scenario("daily-digest:M7") = isIntro(prose) and not isIntro(header) .
+
+  eq say(work(OWNER, DID, NEXT)) =
+    personName(OWNER) + " did " + string(DID, 10) + " and has " + string(NEXT, 10) + " next." .
+  eq say(unreadable(REPO)) = "GitHub cannot be read for " + repoName(REPO) + "." .
+  eq say(wantsSummary) = "A repo asked for a summary." .
+  eq say(rendering) = "" .
+  eq say(rendered) = "The draft is rendered." .
+  eq say(nothingHappened) = "The message says nothing happened." .
+  eq say(bullet(OWNER, COLUMN, SHOWN, MORE)) =
+    personName(OWNER) + "'s " + columnName(COLUMN) + " bullet shows " + string(SHOWN, 10) + "." .
+  eq say(failureLine(REPO)) = "A line says " + repoName(REPO) + " could not be read." .
+  eq say(draft(draftText(MARKER, APPENDIX))) = "" .
+  eq act('draft-rendered) = "The draft is put together." .
+  eq claim("daily-digest:M1") = "a list that is empty is left out." .
+  eq claim("daily-digest:M2") = "did lists every item, next at most 3, and no people says nothing happened." .
+  eq claim("daily-digest:M4") = "a repo that could not be read is named in a line of its own." .
+  eq claim("daily-digest:M5") = "the draft marks the intro only when a summary is wanted." .
+endm

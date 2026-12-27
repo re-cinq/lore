@@ -1,0 +1,45 @@
+*** When a repo's digest is due, read in the repo's own timezone.
+*** @spec daily-digest spec.md#FR2
+mod DAILY-DIGEST-DUE is
+  including SOUP .
+  protecting PHRASES .
+  including CLOCK .
+
+  sorts Repo .
+  ops lore planner : -> Repo [ctor] .
+
+  op optIn : Repo -> Fact [ctor] .
+  op slot : Repo Nat -> Fact [ctor] .
+  op dayOff : Repo -> Fact [ctor] .
+  op postedToday : Repo -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars HOUR TIME OFFSET MINUTE : Nat .
+  vars SOUP : Soup .
+
+  op repoName : Repo -> String .
+  eq repoName(lore) = "lore" .
+  eq repoName(planner) = "planner" .
+
+  *** @stmt D1 @4331e4a1 due: enabled, a day of its days, its time reached, nothing posted that local day
+  op isDue : Repo Soup -> Bool .
+  eq isDue(REPO, optIn(REPO) slot(REPO, HOUR) now(TIME) SOUP) =
+    TIME >= HOUR and not has(dayOff(REPO), SOUP) and not has(postedToday(REPO), SOUP) .
+  eq isDue(REPO, SOUP) = false [owise] .
+  eq scenario("daily-digest:D1") =
+    isDue(lore, optIn(lore) slot(lore, 9) now(9)) and not isDue(lore, slot(lore, 9) now(9))
+    and not isDue(lore, optIn(lore) slot(lore, 9) now(8))
+    and not isDue(lore, optIn(lore) slot(lore, 9) now(9) dayOff(lore))
+    and not isDue(lore, optIn(lore) slot(lore, 9) now(9) postedToday(lore)) .
+
+  *** @stmt D2 @526195f6 date, weekday and time are read in the repo's timezone
+  *** minutes of the day in UTC, shifted by the zone's offset on that date
+  op localMinute : Nat Nat -> Nat .
+  eq localMinute(OFFSET, MINUTE) = (MINUTE + OFFSET) rem 1440 .
+  eq scenario("daily-digest:D2") = localMinute(60, 485) == 545 .
+
+  eq say(optIn(REPO)) = "The digest of " + repoName(REPO) + " is enabled." .
+  eq say(slot(REPO, HOUR)) = repoName(REPO) + " is scheduled at step " + string(HOUR, 10) + "." .
+  eq say(dayOff(REPO)) = "Today is not a digest day of " + repoName(REPO) + "." .
+  eq say(postedToday(REPO)) = "The digest of " + repoName(REPO) + " is posted today." .
+endm

@@ -1,0 +1,200 @@
+*** FR4: what Lore records about tickets, pull requests, reviews, fixes and deploys.
+*** @spec factory-metrics spec.md#FR4
+mod FACTORY-METRICS-LORE is
+  including FACTORY-METRICS-LABELLING .
+
+  ops interventionsTotal changesTotal rejectedTotal blockingFindings unclearTotal responseSeconds : -> Metric [ctor] .
+  ops reworkTotal deploysTotal deploySeconds : -> Metric [ctor] .
+  ops theTicket theReview theDeploy : -> Subject [ctor] .
+  ops byIntervention fixOf : String -> Subject [ctor] .
+  op byPhase : String -> Label [ctor] .
+  op byPassed : Bool -> Label [ctor] .
+  ops event canHappen canEndAs setback parked mergedFix done costlessRun : String -> Fact [ctor] .
+  ops fixAge ticketRun : String Nat -> Fact [ctor] .
+  *** bookkeeping: the dollars observed for the change, and the scorecard's own first-pass answer
+  op summed : Nat -> Fact [ctor] .
+  op scored : Bool -> Fact [ctor] .
+
+  vars SERVICE : Service .
+  vars LABELS : Labels .
+  vars METRIC : Metric .
+  vars SUBJECT : Subject .
+  vars KIND NAME : String .
+  vars COST DAYS : Nat .
+  vars PASSED OTHER : Bool .
+  vars SOUP : Soup .
+
+  eq about(METRIC) = ticketsAndReviews [owise] .
+  op note : Metric Subject Labels Soup -> Soup .
+  eq note(METRIC, SUBJECT, LABELS, SOUP) = record(METRIC, lore, SUBJECT, byRepo & LABELS, SOUP) .
+
+  rl [loop-opens-pull-request] : { event("queued") SOUP } => { event("open") SOUP } .
+  op clean : Soup -> Bool .
+  eq clean(setback(KIND) SOUP) = false .
+  eq clean(SOUP) = true [owise] .
+  crl [ticket-meets-setback] : { event("open") canHappen(KIND) SOUP } =>
+    { event("open") setback(KIND) SOUP } if clean(SOUP) .
+  rl [run-cost-goes-unreported] : { event("open") ticketRun("upkeep", COST) SOUP } =>
+    { event("open") costlessRun("upkeep") SOUP } .
+
+  *** @stmt L1 @0ab44ba3 lead time from queued to merged is observed by repo and phase
+  op leadTime : Soup -> Soup .
+  eq leadTime(SOUP) =
+    note(leadTimeSeconds, theTicket, byPhase("queued to PR") & versioned(theTicket, SOUP),
+      note(leadTimeSeconds, theTicket, byPhase("PR to merged") & versioned(theTicket, SOUP),
+        note(leadTimeSeconds, theTicket, byPhase("total") & versioned(theTicket, SOUP), SOUP))) [owise] .
+  ceq holds("factory-metrics:L1", event("merged") SOUP) = false if not seen(leadTimeSeconds, theTicket, SOUP) .
+  eq holds("factory-metrics:L1", SOUP) = true [owise] .
+
+  *** @stmt L2 @6ed44790 on merge, the cost of every run of the ticket is observed, unless any cost is unknown
+  op total : Soup -> Nat .
+  eq total(ticketRun(NAME, COST) SOUP) = COST + total(SOUP) .
+  eq total(SOUP) = 0 [owise] .
+  op costless : Soup -> Bool .
+  eq costless(costlessRun(NAME) SOUP) = true .
+  eq costless(SOUP) = false [owise] .
+  op changeCost : Soup -> Soup .
+  eq changeCost(SOUP) =
+    if costless(SOUP) then unknownValue(changeCostUsd, theTicket) SOUP
+    else summed(total(SOUP)) note(changeCostUsd, theTicket, versioned(theTicket, SOUP), SOUP) fi [owise] .
+  ceq holds("factory-metrics:L2", summed(COST) SOUP) = false if COST =/= total(SOUP) .
+  ceq holds("factory-metrics:L2", event("merged") SOUP) = false
+    if not costless(SOUP) /\ not seen(changeCostUsd, theTicket, SOUP) .
+  ceq holds("factory-metrics:L2", SOUP) = false if costless(SOUP) /\ seen(changeCostUsd, theTicket, SOUP) .
+  eq holds("factory-metrics:L2", SOUP) = true [owise] .
+
+  *** @stmt L3 @10a9ee74 a merged ticket passed first time only with one run, no send-back, fix or change request
+  op firstPass : Soup -> Soup .
+  eq firstPass(SOUP) =
+    note(firstPassTotal, theTicket, byPassed(clean(SOUP)) & versioned(theTicket, SOUP), SOUP) [owise] .
+  ceq holds("factory-metrics:L3", observed(firstPassTotal, SERVICE, theTicket, byPassed(PASSED) & LABELS) SOUP)
+    = false if PASSED =/= clean(SOUP) .
+  ceq holds("factory-metrics:L3", event("merged") SOUP) = false if not seen(firstPassTotal, theTicket, SOUP) .
+  eq holds("factory-metrics:L3", SOUP) = true [owise] .
+
+  *** @stmt L7 @ffc84a81 review gaps still open on a merged pull request are a gauge by repo
+  op gauge : Soup -> Soup .
+  eq gauge(event("open gaps") SOUP) = event("open gaps") note(blockingFindings, theTicket, noLabels, SOUP) .
+  eq gauge(SOUP) = SOUP [owise] .
+  ceq holds("factory-metrics:L7", event("merged") event("open gaps") SOUP) = false
+    if not seen(blockingFindings, theTicket, SOUP) .
+  eq holds("factory-metrics:L7", SOUP) = true [owise] .
+
+  rl [loop-pull-request-merges] : { event("open") SOUP } =>
+    { event("merged") leadTime(changeCost(firstPass(gauge(
+        note(loopTicketsTotal, theTicket, versioned(theTicket, SOUP), SOUP))))) } .
+
+  *** @stmt L4 @f31d0b97 a human action the factory needed is counted by repo and kind
+  op intervene : String Soup -> Soup .
+  eq intervene(KIND, SOUP) = note(interventionsTotal, byIntervention(KIND), byKind(KIND), done(KIND) SOUP) [owise] .
+  rl [pull-request-closed-unmerged] : { event("open") SOUP } => { intervene("closed unmerged", SOUP) } .
+  crl [human-commits-on-loop-branch] : { event("open") SOUP } =>
+    { event("open") intervene("human commit", SOUP) } if not has(done("human commit"), SOUP) .
+  rl [parked-ticket-answered] : { event("parked waiting") SOUP } => { intervene("parked answered", SOUP) } .
+  crl [queued-ticket-edited] : { event("queued") SOUP } =>
+    { event("queued") intervene("ticket edited", SOUP) } if not has(done("ticket edited"), SOUP) .
+  ceq holds("factory-metrics:L4", done(KIND) SOUP) = false
+    if not seen(interventionsTotal, byIntervention(KIND), SOUP) .
+  eq holds("factory-metrics:L4", SOUP) = true [owise] .
+
+  *** @stmt L5 @e9fbaa23 a request for changes on a loop pull request is counted by repo
+  *** @stmt L6 @1fdd4b3d a request for changes on a head the code review check passed is counted
+  *** @stmt L9 @ed4b2f20 the time from review requested to review submitted is observed by repo
+  op changesRequest : Soup -> Soup .
+  eq changesRequest(event("head passed") SOUP) =
+    event("head passed") note(rejectedTotal, theReview, noLabels, note(changesTotal, theReview, noLabels, SOUP)) .
+  eq changesRequest(SOUP) = note(changesTotal, theReview, noLabels, SOUP) [owise] .
+  crl [lore-check-passes-head] : { event("review asked") SOUP } =>
+    { event("review asked") event("head passed") SOUP } if not has(event("head passed"), SOUP) .
+  rl [reviewer-requests-changes] : { event("review asked") SOUP } =>
+    { event("changes asked") note(responseSeconds, theReview, noLabels, changesRequest(SOUP)) } .
+  rl [reviewer-approves] : { event("review asked") SOUP } => { note(responseSeconds, theReview, noLabels, SOUP) } .
+  ceq holds("factory-metrics:L5", event("changes asked") SOUP) = false if not seen(changesTotal, theReview, SOUP) .
+  eq holds("factory-metrics:L5", SOUP) = true [owise] .
+  ceq holds("factory-metrics:L6", event("changes asked") event("head passed") SOUP) = false
+    if not seen(rejectedTotal, theReview, SOUP) .
+  ceq holds("factory-metrics:L6", SOUP) = false
+    if not has(event("head passed"), SOUP) /\ seen(rejectedTotal, theReview, SOUP) .
+  eq holds("factory-metrics:L6", SOUP) = true [owise] .
+  ceq holds("factory-metrics:L9", event("changes asked") SOUP) = false if not seen(responseSeconds, theReview, SOUP) .
+  eq holds("factory-metrics:L9", SOUP) = true [owise] .
+
+  *** @stmt L8 @1897f698 only a ticket parked as story unclear, rule unclear or decision needed is counted
+  op unclear : String -> Bool .
+  eq unclear(KIND) = KIND == "story unclear" or KIND == "rule unclear" or KIND == "decision needed" .
+  rl [definition-of-done-ends-ticket] : { event("at definition") canEndAs(KIND) SOUP } =>
+    { parked(KIND)
+      if unclear(KIND) then note(unclearTotal, theTicket, byReason(KIND), SOUP) else SOUP fi } .
+  ceq holds("factory-metrics:L8", parked(KIND) SOUP) = false
+    if unclear(KIND) =/= seen(unclearTotal, theTicket, SOUP) .
+  eq holds("factory-metrics:L8", SOUP) = true [owise] .
+
+  *** @stmt L10 @31729516 the weekly sweep counts a merged fix touching files of a change merged in the last 14 days
+  rl [weekly-sweep-reads-fix] : { mergedFix(NAME) fixAge(NAME, DAYS) SOUP } =>
+    { fixAge(NAME, DAYS) if DAYS <= 14 then note(reworkTotal, fixOf(NAME), noLabels, SOUP) else SOUP fi } .
+  ceq holds("factory-metrics:L10", fixAge(NAME, DAYS) SOUP) = false
+    if not has(mergedFix(NAME), SOUP) /\ (DAYS <= 14) =/= seen(reworkTotal, fixOf(NAME), SOUP) .
+  eq holds("factory-metrics:L10", SOUP) = true [owise] .
+
+  *** @stmt L11 @5c37ab70 a test-stage deploy and merge-to-deploy time are recorded once a deploy event exists
+  crl [deploy-event-comes-to-exist] : { event("awaits deploy") SOUP } =>
+    { event("awaits deploy") event("deploy event") SOUP } if not has(event("deploy event"), SOUP) .
+  rl [test-stage-deploys] : { event("awaits deploy") event("deploy event") SOUP } =>
+    { event("deployed") event("deploy event")
+      note(deploysTotal, theDeploy, noLabels, note(deploySeconds, theDeploy, noLabels, SOUP)) } .
+  ceq holds("factory-metrics:L11", event("deployed") SOUP) = false
+    if not (seen(deploysTotal, theDeploy, SOUP) and seen(deploySeconds, theDeploy, SOUP)) .
+  ceq holds("factory-metrics:L11", SOUP) = false
+    if not has(event("deploy event"), SOUP)
+    /\ (seen(deploysTotal, theDeploy, SOUP) or seen(deploySeconds, theDeploy, SOUP)) .
+  eq holds("factory-metrics:L11", SOUP) = true [owise] .
+
+  *** @stmt L12 @e74816c3 the Scorecard recomputes first-time pass with the same definition and adds no series
+  crl [scorecard-recomputes] : { event("merged") SOUP } => { event("merged") scored(clean(SOUP)) SOUP }
+    if not has(scored(true), SOUP) /\ not has(scored(false), SOUP) .
+  ceq holds("factory-metrics:L12",
+      scored(PASSED) observed(firstPassTotal, SERVICE, theTicket, byPassed(OTHER) & LABELS) SOUP) = false
+    if PASSED =/= OTHER .
+  eq holds("factory-metrics:L12", SOUP) = true [owise] .
+
+  eq say(event(KIND)) = "Now: " + KIND + "." .
+  eq say(canHappen(KIND)) = "" .
+  eq say(canEndAs(KIND)) = "" .
+  eq say(setback(KIND)) = "The ticket has a " + KIND + "." .
+  eq say(parked(KIND)) = "The ticket ends as " + KIND + "." .
+  eq say(done(KIND)) = "A person was needed: " + KIND + "." .
+  eq say(mergedFix(NAME)) = "A " + NAME + " fix is merged." .
+  eq say(costlessRun(NAME)) = "The " + NAME + " run has no known cost." .
+  eq say(fixAge(NAME, DAYS)) = "" .
+  eq say(ticketRun(NAME, COST)) = "" .
+  eq say(summed(COST)) = "" .
+  eq say(scored(PASSED)) = "" .
+  eq act('loop-opens-pull-request) = "The loop opens a pull request." .
+  eq act('ticket-meets-setback) = "The ticket meets a setback." .
+  eq act('run-cost-goes-unreported) = "A run's cost goes unreported." .
+  eq act('loop-pull-request-merges) = "The pull request merges." .
+  eq act('pull-request-closed-unmerged) = "The pull request is closed unmerged." .
+  eq act('human-commits-on-loop-branch) = "A person commits on the branch." .
+  eq act('parked-ticket-answered) = "A person answers the parked ticket." .
+  eq act('queued-ticket-edited) = "A person edits the queued ticket." .
+  eq act('lore-check-passes-head) = "The Lore check passes the head." .
+  eq act('reviewer-requests-changes) = "A reviewer requests changes." .
+  eq act('reviewer-approves) = "A reviewer approves." .
+  eq act('definition-of-done-ends-ticket) = "The definition of done step ends the ticket." .
+  eq act('weekly-sweep-reads-fix) = "The weekly sweep reads the fix." .
+  eq act('deploy-event-comes-to-exist) = "A deploy event comes to exist." .
+  eq act('test-stage-deploys) = "The test stage deploys." .
+  eq act('scorecard-recomputes) = "The Scorecard recomputes." .
+  eq claim("factory-metrics:L1") = "a merged ticket's lead time is observed." .
+  eq claim("factory-metrics:L2") = "change cost covers every run, and is left out if any cost is unknown." .
+  eq claim("factory-metrics:L3") = "passed is true only for a ticket with no setback." .
+  eq claim("factory-metrics:L4") = "a needed human action is counted." .
+  eq claim("factory-metrics:L5") = "a request for changes is counted." .
+  eq claim("factory-metrics:L6") = "a rejection after a pass is counted, and only that." .
+  eq claim("factory-metrics:L7") = "open review gaps of a merged pull request are shown." .
+  eq claim("factory-metrics:L8") = "only unclear parks are counted." .
+  eq claim("factory-metrics:L9") = "review response time is observed." .
+  eq claim("factory-metrics:L10") = "exactly the fixes of recent changes count as rework." .
+  eq claim("factory-metrics:L11") = "deploys are recorded only from a deploy event." .
+  eq claim("factory-metrics:L12") = "the Scorecard and Grafana agree on first-time pass." .
+endm

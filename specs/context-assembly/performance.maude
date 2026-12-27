@@ -1,0 +1,15 @@
+*** NFR-1: how fast a call returns, and when templates are read.
+*** @spec context-assembly spec.md#NFR-1
+mod CONTEXT-ASSEMBLY-PERFORMANCE is
+  including CONTEXT-ASSEMBLY-TOOL .
+
+  vars SOUP : Soup .
+
+  *** @stmt N1 @74e552ec the tool returns in under 500ms, retrieving from all sources in parallel
+  *** @stmt N2 @433cbc3e templates are loaded at startup, not read from disk on every call
+  op performanceSaid : Soup -> Sayings .
+  eq performanceSaid(SOUP) =
+    answers("context-assembly:N1", "lore_assemble_context", "returns within", "500ms") ;;
+    answers("context-assembly:N1", "lore_assemble_context", "retrieval", "parallel") ;;
+    answers("context-assembly:N2", "template files", "read from disk", "at startup") .
+endm

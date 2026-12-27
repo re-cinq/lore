@@ -1,0 +1,31 @@
+*** What the check of the ARM image builds spec runs: the kernel, the parts, one start per kind of run.
+load ../../kernel/all.maude
+load requirements.maude
+load outcomes.maude
+load delivery.maude
+load spec.maude
+
+mod ARM-IMAGE-BUILDS-CHECK is
+  including ARM-IMAGE-BUILDS .
+  including STORY .
+
+  vars IMAGE : Image .
+  vars EVENT : Event .
+  vars CHANGE : Change .
+
+  op run : Image Event Change -> Soup .
+  eq run(IMAGE, EVENT, CHANGE) = workflow(IMAGE) event(EVENT) change(CHANGE) packagesWrite .
+
+  eq checked = "arm-image-builds" .
+  eq start("api-main") = run(api, mainPush, sharedBuild) .
+  eq start("api-pr") = run(api, pullRequest, sharedBuild) .
+  eq start("mcp-main") = run(mcp, mainPush, sharedBuild) .
+  eq start("mcp-pr") = run(mcp, pullRequest, sharedBuild) .
+  eq start("stations-main") = run(stations, mainPush, sharedBuild) .
+  eq start("stations-pr") = run(stations, pullRequest, sharedBuild) .
+  eq start("ui-main") = run(webUi, mainPush, sharedBuild) .
+  eq start("ui-pr") = run(webUi, pullRequest, sharedBuild) .
+  eq start("ui-untouched") = run(webUi, mainPush, elsewhere) .
+  eq start("agent-main") = run(agent, mainPush, sharedBuild) .
+  eq start("agent-pr") = run(agent, pullRequest, sharedBuild) .
+endm

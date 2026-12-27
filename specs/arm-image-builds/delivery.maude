@@ -1,0 +1,189 @@
+*** Delivery on main and on pull requests, and the verify job that waits for the rollout.
+*** @spec arm-image-builds spec.md#Delivery
+mod ARM-IMAGE-BUILDS-DELIVERY is
+  including ARM-IMAGE-BUILDS-REQUIREMENTS .
+
+  sorts Answer Reason Verdict .
+  ops current older notFound noToken unauthorized forbidden : -> Answer [ctor] .
+  ops noUrl noPermission noSmokeToken refused : -> Reason [ctor] .
+  ops passed failed : -> Verdict [ctor] .
+  op warned : Reason -> Verdict [ctor] .
+
+  ops attempt streak : Nat -> Fact [ctor] .
+  op heard : Answer -> Fact [ctor] .
+  op verdict : Verdict -> Fact [ctor] .
+  *** bookkeeping: the tokens the job sent, the issue a failed job files, the smoke job
+  op identitySent : Nat -> Fact [ctor] .
+  ops smokeTokenSent issueFiled smokeRan : -> Fact [ctor] .
+
+  vars IMAGE : Image .
+  vars ARCH : Arch .
+  vars PROGRESS : Progress .
+  vars ANSWER : Answer .
+  vars REASON : Reason .
+  vars VERDICT : Verdict .
+  vars COUNT STREAK : Nat .
+  vars SOUP : Soup .
+
+  op lastAttempt : -> Nat .
+  eq lastAttempt = 3 .
+  op serviceWithSmoke : Image -> Bool .
+  eq serviceWithSmoke(IMAGE) = IMAGE == api or IMAGE == webUi .
+
+  op again : Nat Nat Answer -> Soup .
+  eq again(COUNT, STREAK, ANSWER) =
+    if COUNT >= lastAttempt
+    then attempt(COUNT) streak(STREAK) heard(ANSWER) verdict(failed) issueFiled
+    else attempt(s COUNT) streak(STREAK) heard(ANSWER) fi .
+
+  op sending : Image Nat -> Soup .
+  eq sending(api, COUNT) = identitySent(COUNT) .
+  eq sending(mcp, COUNT) = smokeTokenSent .
+  eq sending(stations, COUNT) = smokeTokenSent .
+  eq sending(IMAGE, COUNT) = none [owise] .
+
+  op forget : Soup -> Soup .
+  eq forget(heard(ANSWER) SOUP) = forget(SOUP) .
+  eq forget(SOUP) = SOUP [owise] .
+
+  crl [verify-starts] : { deployed SOUP } => { attempt(0) streak(0) deployed SOUP }
+    if not has(attempt(0), SOUP) /\ not has(attempt(1), SOUP) /\ not has(attempt(2), SOUP)
+      /\ not has(attempt(3), SOUP) .
+
+  op undecided : Soup -> Bool .
+  eq undecided(verdict(VERDICT) SOUP) = false .
+  eq undecided(SOUP) = true [owise] .
+
+  *** @stmt D6 @72fa73ea an unreadable build warns and passes, the smoke job judges, no issue is filed
+  crl [no-url-to-ask] : { attempt(0) SOUP } => { verdict(warned(noUrl)) attempt(0) SOUP }
+    if undecided(SOUP) .
+  crl [job-cannot-ask-for-identity] : { workflow(api) attempt(0) SOUP } =>
+    { verdict(warned(noPermission)) workflow(api) attempt(0) SOUP } if undecided(SOUP) .
+  crl [no-smoke-token] : { workflow(IMAGE) attempt(0) SOUP } =>
+    { verdict(warned(noSmokeToken)) workflow(IMAGE) attempt(0) SOUP }
+    if (IMAGE == mcp or IMAGE == stations) /\ undecided(SOUP) .
+  crl [read-forbidden] : { workflow(IMAGE) attempt(COUNT) SOUP } =>
+    { heard(forbidden) verdict(warned(refused)) sending(IMAGE, COUNT) workflow(IMAGE) attempt(COUNT) forget(SOUP) }
+    if undecided(SOUP) .
+  crl [service-refuses-token] : { workflow(IMAGE) attempt(COUNT) SOUP } =>
+    { heard(unauthorized) verdict(warned(refused)) sending(IMAGE, COUNT) workflow(IMAGE) attempt(COUNT) forget(SOUP) }
+    if IMAGE =/= api /\ undecided(SOUP) .
+  eq holds("arm-image-builds:D6", verdict(warned(REASON)) issueFiled SOUP) = false .
+  eq holds("arm-image-builds:D6", SOUP) = true [owise] .
+  op smokeDue : -> Prop [ctor] .
+  op smokeDone : -> Prop [ctor] .
+  eq { workflow(IMAGE) verdict(warned(REASON)) SOUP } |= smokeDue = serviceWithSmoke(IMAGE) .
+  eq { SOUP } |= smokeDone = has(smokeRan, SOUP) .
+  eq promise("arm-image-builds:D6") = [] (smokeDue -> <> smokeDone) .
+
+  *** @stmt D8 @135e48fe lore-api is read with a new identity token on every attempt, never the smoke token
+  crl [deployed-build-answers] : { workflow(IMAGE) attempt(COUNT) SOUP } =>
+    { heard(current) verdict(passed) sending(IMAGE, COUNT) workflow(IMAGE) attempt(COUNT) forget(SOUP) }
+    if undecided(SOUP) .
+  eq holds("arm-image-builds:D8", workflow(api) smokeTokenSent SOUP) = false .
+  eq holds("arm-image-builds:D8", SOUP) = true [owise] .
+
+  *** @stmt D7 @09752b71 a service that keeps reporting an older build fails the job
+  crl [older-build-answers] : { workflow(IMAGE) attempt(COUNT) streak(STREAK) SOUP } =>
+    { again(COUNT, 0, older) sending(IMAGE, COUNT) workflow(IMAGE) forget(SOUP) } if undecided(SOUP) .
+  eq holds("arm-image-builds:D7", heard(older) verdict(VERDICT) SOUP) = VERDICT == failed .
+  eq holds("arm-image-builds:D7", SOUP) = true [owise] .
+
+  *** @stmt D9 @e3de2798 a 404 from lore-api is asked again, and on the last attempt fails the job
+  crl [route-answers-not-found] : { workflow(api) attempt(COUNT) streak(STREAK) SOUP } =>
+    { again(COUNT, 0, notFound) sending(api, COUNT) workflow(api) forget(SOUP) } if undecided(SOUP) .
+  eq holds("arm-image-builds:D9", heard(notFound) verdict(VERDICT) SOUP) = VERDICT == failed .
+  eq holds("arm-image-builds:D9", SOUP) = true [owise] .
+
+  *** @stmt D10 @9784830d the warning for lore-api names the URL, the permission or the refused token
+  eq holds("arm-image-builds:D10", workflow(api) verdict(warned(REASON)) SOUP) = REASON =/= noSmokeToken .
+  eq holds("arm-image-builds:D10", SOUP) = true [owise] .
+
+  *** @stmt D11 @5400d60c no identity token from GitHub is asked for again, and never getting one fails
+  crl [github-issues-no-token] : { workflow(api) attempt(COUNT) streak(STREAK) SOUP } =>
+    { again(COUNT, 0, noToken) workflow(api) forget(SOUP) } if undecided(SOUP) .
+  eq holds("arm-image-builds:D11", heard(noToken) verdict(VERDICT) SOUP) = VERDICT == failed .
+  eq holds("arm-image-builds:D11", SOUP) = true [owise] .
+
+  *** @stmt D12 @0f2c4975 a 401 is asked again with a new token; only the third in a row is a refused read
+  crl [identity-token-unauthorized] : { workflow(api) attempt(COUNT) streak(STREAK) SOUP } =>
+    { if STREAK >= 2
+      then attempt(COUNT) streak(3) heard(unauthorized) verdict(warned(refused))
+      else again(COUNT, s STREAK, unauthorized) fi
+      sending(api, COUNT) workflow(api) forget(SOUP) }
+    if undecided(SOUP) .
+  eq holds("arm-image-builds:D12", workflow(api) heard(unauthorized) verdict(warned(refused)) SOUP) =
+    has(streak(3), SOUP) .
+  eq holds("arm-image-builds:D12", SOUP) = true [owise] .
+
+  *** @stmt D3 @bdce2960 the lore-api and UI smoke jobs run once verify has seen the deployed build
+  crl [smoke-job-runs] : { workflow(IMAGE) verdict(VERDICT) SOUP } =>
+    { smokeRan workflow(IMAGE) verdict(VERDICT) SOUP }
+    if serviceWithSmoke(IMAGE) /\ VERDICT =/= failed /\ not has(smokeRan, SOUP) .
+  eq holds("arm-image-builds:D3", smokeRan SOUP) = has(heard(current), SOUP) .
+  eq holds("arm-image-builds:D3", SOUP) = true [owise] .
+
+  *** @stmt D1 @f85d078f main runs both legs and the merge; a pull request runs the amd64 leg only
+  eq holds("arm-image-builds:D1", event(pullRequest) leg(arm64, PROGRESS) SOUP) = false .
+  eq holds("arm-image-builds:D1", SOUP) = true [owise] .
+
+  *** @stmt D2 @6fb6b31d the amd64 nodes keep pulling the amd64 entry
+  eq holds("arm-image-builds:D2", clusterPulled(arm64) SOUP) = false .
+  eq holds("arm-image-builds:D2", SOUP) = true [owise] .
+
+  *** @stmt D4 @d57275b1 each leg and the merge job set up buildx
+  eq holds("arm-image-builds:D4", merging SOUP) = has(mergeBuildx, SOUP) .
+  eq holds("arm-image-builds:D4", leg(ARCH, started) SOUP) = has(buildx(ARCH), SOUP) .
+  eq holds("arm-image-builds:D4", SOUP) = true [owise] .
+
+  *** @stmt D5 @39e00a66 stations skips pull requests; main pushes by digest and the merge fails without both
+  eq holds("arm-image-builds:D5", workflow(stations) event(pullRequest) running SOUP) = false .
+  eq holds("arm-image-builds:D5", event(pullRequest) leg(ARCH, pushed) SOUP) = false .
+  eq holds("arm-image-builds:D5", mergeFailed imageTag SOUP) = false .
+  eq holds("arm-image-builds:D5", SOUP) = true [owise] .
+
+  eq say(attempt(COUNT)) = "" .
+  eq say(streak(COUNT)) = "" .
+  eq say(heard(current)) = "The service reports the deployed build." .
+  eq say(heard(older)) = "The service reports an older build." .
+  eq say(heard(notFound)) = "lore-api answers 404." .
+  eq say(heard(noToken)) = "GitHub issues no identity token." .
+  eq say(heard(unauthorized)) = "The read is answered 401." .
+  eq say(heard(forbidden)) = "The read is answered 403." .
+  eq say(verdict(passed)) = "The verify job passes." .
+  eq say(verdict(failed)) = "The verify job fails." .
+  eq say(verdict(warned(noUrl))) = "The verify job warns there is no URL and passes." .
+  eq say(verdict(warned(noPermission))) = "The verify job warns id-token: write is missing and passes." .
+  eq say(verdict(warned(noSmokeToken))) = "The verify job warns there is no smoke token and passes." .
+  eq say(verdict(warned(refused))) = "The verify job warns the read was refused and passes." .
+  eq say(identitySent(COUNT)) = "" .
+  eq say(smokeTokenSent) = "" .
+  eq say(issueFiled) = "A deploy-failed issue is filed." .
+  eq say(smokeRan) = "The smoke job runs." .
+  eq act('verify-starts) = "The verify job starts." .
+  eq act('no-url-to-ask) = "There is no URL to ask." .
+  eq act('job-cannot-ask-for-identity) = "The job lacks the permission to ask for an identity token." .
+  eq act('no-smoke-token) = "There is no LORE_SMOKE_TOKEN." .
+  eq act('read-forbidden) = "The service forbids the read." .
+  eq act('service-refuses-token) = "The service rejects the token." .
+  eq act('deployed-build-answers) = "The verify job asks and the rollout is done." .
+  eq act('older-build-answers) = "The verify job asks and the old build answers." .
+  eq act('route-answers-not-found) = "The verify job asks and the route is not there." .
+  eq act('github-issues-no-token) = "The verify job asks GitHub for a token." .
+  eq act('identity-token-unauthorized) = "lore-api does not accept the token." .
+  eq act('smoke-job-runs) = "The smoke job follows the verify job." .
+
+  eq claim("arm-image-builds:D1") = "a pull request runs no arm64 leg." .
+  eq claim("arm-image-builds:D2") = "the GKE nodes pull the amd64 entry." .
+  eq claim("arm-image-builds:D3") = "the smoke job runs only after verify has seen the deployed build." .
+  eq claim("arm-image-builds:D4") = "every leg and the merge job set up buildx." .
+  eq claim("arm-image-builds:D5") =
+    "stations skips pull requests, which push nothing, and a failed merge publishes no tag." .
+  eq claim("arm-image-builds:D6") = "a warning files no issue and the smoke job still runs." .
+  eq claim("arm-image-builds:D7") = "a service stuck on an older build fails the job." .
+  eq claim("arm-image-builds:D8") = "lore-api is never sent the smoke token." .
+  eq claim("arm-image-builds:D9") = "a 404 on the last attempt fails the job." .
+  eq claim("arm-image-builds:D10") = "the lore-api warning names what was missing." .
+  eq claim("arm-image-builds:D11") = "never getting an identity token fails the job." .
+  eq claim("arm-image-builds:D12") = "only the third 401 in a row counts as a refused read." .
+endm

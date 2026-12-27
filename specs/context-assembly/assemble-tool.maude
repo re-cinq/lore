@@ -1,0 +1,134 @@
+*** FR-1: the tool's defaults, the store a call reads, and the repository settings that choose it.
+*** @spec context-assembly spec.md#FR-1
+mod CONTEXT-ASSEMBLY-TOOL is
+  including CONTEXT-ASSEMBLY-DEFAULT .
+
+  *** the install and the repository
+  ops reader noReader mirror noMirror refusedWrite : -> Fact [ctor] .
+  ops installLayer repoLayer contextBackend offeredContext offeredLayer offeredInstall : Backend -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars STORE VALUE REQUEST : Backend .
+  vars TEMPLATE USED : Template .
+  vars SOURCE : Source .
+  vars ASKED SHARE TOKENS : Nat .
+
+  *** @stmt F7 @33fc4c49 the request's backend, else the knowledge layers, else context_backend, else by the reader
+  ceq chosen(REQUEST, SOUP) = REQUEST if REQUEST =/= unset .
+  ceq chosen(unset, repoLayer(VALUE) SOUP) = VALUE if VALUE =/= unset .
+  ceq chosen(unset, repoLayer(unset) installLayer(VALUE) SOUP) = VALUE if VALUE =/= unset .
+  ceq chosen(unset, repoLayer(unset) installLayer(unset) contextBackend(VALUE) SOUP) = VALUE if VALUE =/= unset .
+  eq chosen(unset, repoLayer(unset) installLayer(unset) contextBackend(unset) reader SOUP) = utopia .
+  eq chosen(unset, repoLayer(unset) installLayer(unset) contextBackend(unset) noReader SOUP) = lore .
+  ceq holds("context-assembly:F7", asked(call(TEMPLATE, ASKED, REQUEST)) block(VALUE, USED, TOKENS) SOUP) = false
+    if REQUEST =/= unset /\ VALUE =/= REQUEST .
+  eq holds("context-assembly:F7", SOUP) = true [owise] .
+  eq scenario("context-assembly:F7") =
+    chosen(unset, repoLayer(unset) installLayer(unset) contextBackend(utopia) noReader) == utopia and
+    chosen(unset, repoLayer(lore) installLayer(utopia) contextBackend(both) reader) == lore .
+
+  *** @stmt F5 @7a558768 a call may name the store; under utopia six sections, none without a reader and a mirror
+  op mirrored : Source -> Bool .
+  eq mirrored(SOURCE) =
+    SOURCE == repo or SOURCE == adrs or SOURCE == memories or SOURCE == episodes or SOURCE == code
+    or SOURCE == coupling .
+  eq readable(lore, SOURCE, SOUP) = true .
+  eq readable(utopia, SOURCE, SOUP) = mirrored(SOURCE) and has(reader, SOUP) and has(mirror, SOUP) .
+  ceq holds("context-assembly:F5", given(utopia, SOURCE) SOUP) = false
+    if not (mirrored(SOURCE) and has(reader, SOUP) and has(mirror, SOUP)) .
+  ceq holds("context-assembly:F5", block(utopia, TEMPLATE, TOKENS) given(lore, SOURCE) SOUP) = false
+    if SOURCE =/= noSource .
+  eq holds("context-assembly:F5", SOUP) = true [owise] .
+  crl [agent-names-lore] : { SOUP } => { answer(call(noTemplate, 0, lore), SOUP) } if not answered(SOUP) .
+  crl [agent-names-utopia] : { SOUP } => { answer(call(noTemplate, 0, utopia), SOUP) } if not answered(SOUP) .
+  crl [agent-names-both] : { SOUP } => { answer(call(noTemplate, 0, both), SOUP) } if not answered(SOUP) .
+
+  *** @stmt F6 @5290238c under both, Lore first and Utopia second, each on half the token budget
+  eq assembly(both, TEMPLATE, TOKENS, SOUP) =
+    assembly(lore, TEMPLATE, TOKENS quo 2, SOUP) assembly(utopia, TEMPLATE, TOKENS quo 2, SOUP) .
+  ceq holds("context-assembly:F6", block(both, TEMPLATE, TOKENS) spent(STORE, SHARE) SOUP) = false
+    if SHARE =/= TOKENS quo 2 .
+  eq holds("context-assembly:F6", SOUP) = true [owise] .
+
+  *** @stmt F3 @1ee9b56f max_tokens defaults to 16000 and is at least 2000
+  eq tokensFor(0) = 16000 .
+  eq tokensFor(ASKED) = ASKED [owise] .
+  ceq holds("context-assembly:F3", block(VALUE, TEMPLATE, TOKENS) SOUP) = false if TOKENS < 2000 .
+  ceq holds("context-assembly:F3", asked(call(TEMPLATE, 0, REQUEST)) block(VALUE, USED, TOKENS) SOUP) = false
+    if TOKENS =/= 16000 .
+  eq holds("context-assembly:F3", SOUP) = true [owise] .
+
+  *** @stmt F4 @38ff4f58 template defaults to default
+  eq used(noTemplate, SOUP) = stdTemplate .
+  ceq holds("context-assembly:F4", asked(call(noTemplate, ASKED, REQUEST)) block(VALUE, TEMPLATE, TOKENS) SOUP)
+    = false if TEMPLATE =/= stdTemplate .
+  eq holds("context-assembly:F4", SOUP) = true [owise] .
+
+  *** @stmt F2 @2f66887e a structured text block with section headers comes back
+  ceq holds("context-assembly:F2", SOUP) = false if answered(SOUP) /\ not anySection(SOUP) .
+  eq holds("context-assembly:F2", SOUP) = true [owise] .
+
+  *** the install and the repository are set up before the call that reads them
+  op open : Soup -> Bool .
+  eq open(SOUP) = not answered(SOUP) and not has(refusedWrite, SOUP) .
+  crl [install-gets-utopia-reader] : { noReader SOUP } => { reader SOUP } if open(SOUP) .
+  crl [repo-gets-utopia-mirror] : { noMirror SOUP } => { mirror SOUP } if open(SOUP) .
+  crl [install-names-layer] : { offeredInstall(VALUE) installLayer(unset) SOUP } =>
+    { offeredInstall(VALUE) installLayer(VALUE) SOUP } if open(SOUP) .
+
+  *** @stmt F8 @2e14b26a the settings route refuses other values with 400 before writing
+  op allowed : Backend -> Bool .
+  eq allowed(VALUE) = VALUE == lore or VALUE == utopia or VALUE == both .
+  op putContext : Backend Soup -> Soup .
+  ceq putContext(VALUE, contextBackend(unset) SOUP) = contextBackend(VALUE) SOUP if allowed(VALUE) .
+  eq putContext(VALUE, SOUP) = refusedWrite SOUP [owise] .
+  op putLayer : Backend Soup -> Soup .
+  ceq putLayer(VALUE, repoLayer(unset) SOUP) = repoLayer(VALUE) SOUP if allowed(VALUE) /\ VALUE =/= both .
+  eq putLayer(VALUE, SOUP) = refusedWrite SOUP [owise] .
+  crl [context-backend-put] : { offeredContext(VALUE) contextBackend(unset) SOUP } =>
+    { putContext(VALUE, offeredContext(VALUE) contextBackend(unset) SOUP) } if open(SOUP) .
+  crl [knowledge-layer-put] : { offeredLayer(VALUE) repoLayer(unset) SOUP } =>
+    { putLayer(VALUE, offeredLayer(VALUE) repoLayer(unset) SOUP) } if open(SOUP) .
+  crl [knowledge-layer-cleared] : { repoLayer(VALUE) SOUP } => { repoLayer(unset) SOUP }
+    if VALUE =/= unset /\ open(SOUP) .
+  eq holds("context-assembly:F8", contextBackend(dgraph) SOUP) = false .
+  eq holds("context-assembly:F8", repoLayer(both) SOUP) = false .
+  eq holds("context-assembly:F8", SOUP) = true [owise] .
+
+  *** @stmt F1 @fc4bda1f lore_assemble_context with these arguments is the single entry point
+  op toolSaid : Soup -> Sayings .
+  eq toolSaid(SOUP) =
+    answers("context-assembly:F1", "lore_assemble_context", "arguments",
+      "query, template?, max_tokens?, repo?, agent_id?") ;;
+    answers("context-assembly:F1", "lore_assemble_context", "entry points", "one") ;;
+    answers("context-assembly:F6", "lore_assemble_context", "order under both", "lore, then utopia") ;;
+    answers("context-assembly:F8", "PUT /api/repos/{owner}/{repo}/settings", "status of another value", "400") .
+
+  eq say(reader) = "The install has a Utopia reader." .
+  eq say(noReader) = "The install has no Utopia reader." .
+  eq say(mirror) = "The repository has settings.utopia." .
+  eq say(noMirror) = "The repository has no settings.utopia." .
+  eq say(refusedWrite) = "The settings route answers 400." .
+  eq say(installLayer(VALUE)) = "The install's knowledge layer: " + named(VALUE) + "." .
+  eq say(repoLayer(VALUE)) = "The repository's knowledge_layer: " + named(VALUE) + "." .
+  eq say(contextBackend(VALUE)) = "The repository's context_backend: " + named(VALUE) + "." .
+  eq say(offeredContext(VALUE)) = "" .
+  eq say(offeredLayer(VALUE)) = "" .
+  eq say(offeredInstall(VALUE)) = "" .
+  eq act('agent-names-lore) = "An agent calls the tool naming backend lore." .
+  eq act('agent-names-utopia) = "An agent calls the tool naming backend utopia." .
+  eq act('agent-names-both) = "An agent calls the tool naming backend both." .
+  eq act('install-gets-utopia-reader) = "The install is given a Utopia reader." .
+  eq act('repo-gets-utopia-mirror) = "The repository is given settings.utopia." .
+  eq act('install-names-layer) = "The install sets LORE_KNOWLEDGE_LAYER." .
+  eq act('context-backend-put) = "Someone puts context_backend." .
+  eq act('knowledge-layer-put) = "Someone puts knowledge_layer." .
+  eq act('knowledge-layer-cleared) = "Someone puts knowledge_layer back to null." .
+  eq claim("context-assembly:F2") = "a structured text block with section headers comes back." .
+  eq claim("context-assembly:F3") = "max_tokens defaults to 16000 and is at least 2000." .
+  eq claim("context-assembly:F4") = "template defaults to default." .
+  eq claim("context-assembly:F5") = "under utopia only the named sections are read, from Utopia's side." .
+  eq claim("context-assembly:F6") = "under both each store is assembled on half the budget." .
+  eq claim("context-assembly:F7") = "a backend the request names is the one used." .
+  eq claim("context-assembly:F8") = "a setting outside the allowed values is never written." .
+endm

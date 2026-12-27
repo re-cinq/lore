@@ -1,0 +1,175 @@
+*** FR2: the repository port: inserting a batch, paging the turns back, pruning.
+*** @spec turn-level-transcript-store spec.md#FR2
+mod TURN-LEVEL-TRANSCRIPT-STORE-REPOSITORY is
+  including TURN-LEVEL-TRANSCRIPT-STORE-TABLE .
+
+  sorts Draft Drafts Ids Scope Report .
+  subsort Draft < Drafts .
+  subsort Nat < Ids .
+  op draft : Envelope Body -> Draft [ctor] .
+  op noDrafts : -> Drafts [ctor] .
+  op _,,_ : Drafts Drafts -> Drafts [ctor assoc id: noDrafts] .
+  op noIds : -> Ids [ctor] .
+  op _+>_ : Ids Ids -> Ids [ctor assoc id: noIds] .
+  ops byLine byTask : -> Scope [ctor] .
+  ops reportOne reportTwo bigReport : -> Report [ctor] .
+
+  op nodeRow : Agent Node -> Fact [ctor] .
+  *** bookkeeping: a statement was sent to Postgres with this many rows
+  op queried : Report Nat -> Fact [ctor] .
+  op returned : Report Ids -> Fact [ctor] .
+  *** a reader paging one line's turns: what it has seen and its cursor
+  op reading : Ids Nat -> Fact [ctor] .
+
+  vars ENVELOPE : Envelope .
+  vars CORR : Corr .
+  vars BODY : Body .
+  vars AGENT : Agent .
+  vars NODE : Node .
+  vars SCOPE : Scope .
+  vars REPORT : Report .
+  vars SOUP : Soup .
+  vars DRAFTS : Drafts .
+  vars IDS SEEN PAGE : Ids .
+  vars IDENT OTHER COUNT CURSOR LIMIT : Nat .
+
+  *** @stmt R1 @6f7e4f27 the CR name resolves to the newest matching node row at write time
+  op correlate : Agent Soup -> Corr .
+  eq correlate(AGENT, nodeRow(AGENT, newerNode) SOUP) = newerNode .
+  eq correlate(AGENT, nodeRow(AGENT, NODE) SOUP) = NODE [owise] .
+  eq correlate(AGENT, SOUP) = noNode [owise] .
+  eq holds("turn-level-transcript-store:R1", turn(IDENT, ENVELOPE, olderNode, BODY)
+    nodeRow(AGENT, newerNode) SOUP) = agentOf(ENVELOPE) =/= AGENT .
+  eq holds("turn-level-transcript-store:R1", SOUP) = true [owise] .
+
+  *** @stmt R2 @b9315b7d a row matching no node is still inserted, its correlated fields null
+  ceq holds("turn-level-transcript-store:R2", turn(IDENT, ENVELOPE, NODE, BODY) SOUP) = false
+    if correlate(agentOf(ENVELOPE), SOUP) == noNode .
+  eq holds("turn-level-transcript-store:R2", SOUP) = true [owise] .
+
+  *** @stmt R11 @98786d24 a stored non-null key skips its row; only inserted rows come back
+  op keyStored : Key Soup -> Bool .
+  ceq keyStored(KEY:Key, turn(IDENT, ENVELOPE, CORR, BODY) SOUP) = true if keyOf(ENVELOPE) == KEY:Key .
+  eq keyStored(KEY:Key, SOUP) = false [owise] .
+  op skips : Envelope Soup -> Bool .
+  eq skips(ENVELOPE, SOUP) = keyOf(ENVELOPE) =/= noKey and keyStored(keyOf(ENVELOPE), SOUP) .
+  op insertRows : Report Drafts Ids Soup -> Soup .
+  eq insertRows(REPORT, noDrafts, IDS, SOUP) = returned(REPORT, IDS) SOUP .
+  ceq insertRows(REPORT, draft(ENVELOPE, BODY) ,, DRAFTS, IDS, SOUP) = insertRows(REPORT, DRAFTS, IDS, SOUP)
+    if skips(ENVELOPE, SOUP) .
+  eq insertRows(REPORT, draft(ENVELOPE, BODY) ,, DRAFTS, IDS, nextId(IDENT) SOUP) =
+    insertRows(REPORT, DRAFTS, IDS +> IDENT,
+      nextId(s IDENT) turn(IDENT, ENVELOPE, correlate(agentOf(ENVELOPE), SOUP), BODY) SOUP) [owise] .
+  eq holds("turn-level-transcript-store:R11", SOUP) = not sharedKey(SOUP) .
+  eq scenario("turn-level-transcript-store:R11") =
+    insertRows(reportOne, draft(relayLine, whole) ,, draft(plainLine, whole) ,, draft(plainLine, whole), noIds,
+      nextId(2) turn(1, relayLine, noNode, whole))
+    == returned(reportOne, 2 +> 3) nextId(4) turn(1, relayLine, noNode, whole)
+      turn(2, plainLine, noNode, whole) turn(3, plainLine, noNode, whole)
+    and not skips(relayLine, pruneOld(30, turn(1, relayLine, noNode, whole) aged(1, 31))) .
+
+  *** @stmt R7 @90126cf7 an empty batch issues no query and returns an empty array
+  op insertBatch : Report Drafts Soup -> Soup .
+  eq insertBatch(REPORT, noDrafts, SOUP) = returned(REPORT, noIds) SOUP .
+  eq insertBatch(REPORT, DRAFTS, SOUP) = queried(REPORT, sizeOf(DRAFTS)) insertRows(REPORT, DRAFTS, noIds, SOUP)
+    [owise] .
+  op sizeOf : Drafts -> Nat .
+  eq sizeOf(noDrafts) = 0 .
+  eq sizeOf(draft(ENVELOPE, BODY) ,, DRAFTS) = s sizeOf(DRAFTS) .
+  eq holds("turn-level-transcript-store:R7", queried(REPORT, 0) SOUP) = false .
+  eq holds("turn-level-transcript-store:R7", SOUP) = true [owise] .
+
+  *** @stmt R3 @bc152b07 one uncorrelated row never suppresses the rest of its batch
+  op lengthOf : Ids -> Nat .
+  eq lengthOf(noIds) = 0 .
+  eq lengthOf(IDENT +> IDS) = s lengthOf(IDS) .
+  op anyKeyed : Soup -> Bool .
+  ceq anyKeyed(turn(IDENT, ENVELOPE, CORR, BODY) SOUP) = true if keyOf(ENVELOPE) =/= noKey .
+  eq anyKeyed(SOUP) = false [owise] .
+  eq holds("turn-level-transcript-store:R3", queried(REPORT, COUNT) returned(REPORT, IDS) SOUP) =
+    lengthOf(IDS) == COUNT or anyKeyed(SOUP) .
+  eq holds("turn-level-transcript-store:R3", SOUP) = true [owise] .
+
+  *** @stmt R4 @17252659 returned rows ascend by id, compared as numbers, in a total order
+  op ascending : Ids -> Bool .
+  eq ascending(IDENT +> OTHER +> IDS) = IDENT < OTHER and ascending(OTHER +> IDS) .
+  eq ascending(IDS) = true [owise] .
+  eq holds("turn-level-transcript-store:R4", returned(REPORT, IDS) SOUP) = ascending(IDS) .
+  eq holds("turn-level-transcript-store:R4", SOUP) = true [owise] .
+  eq scenario("turn-level-transcript-store:R4") =
+    ordered(9999999999 +> 10000000000) == 9999999999 +> 10000000000
+    and ordered(10000000000 +> 9999999999) == 9999999999 +> 10000000000 and ordered(7 +> 7) == 7 +> 7 .
+  op ordered : Ids -> Ids .
+  eq ordered(noIds) = noIds .
+  eq ordered(IDENT +> IDS) = place(IDENT, ordered(IDS)) .
+  op place : Nat Ids -> Ids .
+  eq place(IDENT, noIds) = IDENT .
+  eq place(IDENT, OTHER +> IDS) = if IDENT <= OTHER then IDENT +> OTHER +> IDS else OTHER +> place(IDENT, IDS) fi .
+
+  *** @stmt R8 @c5444ced listByLine: one line's turns ascending, above a cursor, capped; no gaps or repeats
+  op inScope : Scope Envelope Corr -> Bool .
+  eq inScope(byLine, ENVELOPE, NODE) = true .
+  eq inScope(byTask, ENVELOPE, CORR) = taskOf(ENVELOPE) == taskOne .
+  eq inScope(SCOPE, ENVELOPE, CORR) = false [owise] .
+  op idsIn : Scope Soup -> Ids .
+  ceq idsIn(SCOPE, turn(IDENT, ENVELOPE, CORR, BODY) SOUP) = place(IDENT, idsIn(SCOPE, SOUP))
+    if inScope(SCOPE, ENVELOPE, CORR) .
+  eq idsIn(SCOPE, SOUP) = noIds [owise] .
+  op above : Nat Ids -> Ids .
+  eq above(CURSOR, noIds) = noIds .
+  eq above(CURSOR, IDENT +> IDS) = if IDENT > CURSOR then IDENT +> above(CURSOR, IDS) else above(CURSOR, IDS) fi .
+  op firstOf : Nat Ids -> Ids .
+  eq firstOf(s LIMIT, IDENT +> IDS) = IDENT +> firstOf(LIMIT, IDS) .
+  eq firstOf(LIMIT, IDS) = noIds [owise] .
+  op lastOf : Ids -> Nat .
+  eq lastOf(IDS +> IDENT) = IDENT .
+  op listBy : Scope Nat Nat Soup -> Ids .
+  eq listBy(SCOPE, CURSOR, LIMIT, SOUP) = firstOf(LIMIT, above(CURSOR, idsIn(SCOPE, SOUP))) .
+  crl [reader-takes-next-page] : { reading(SEEN, CURSOR) SOUP } =>
+    { reading(SEEN +> PAGE, lastOf(PAGE)) SOUP }
+    if PAGE := listBy(byLine, CURSOR, 2, SOUP) /\ PAGE =/= noIds .
+  op upToCursor : Nat Ids -> Ids .
+  eq upToCursor(CURSOR, noIds) = noIds .
+  eq upToCursor(CURSOR, IDENT +> IDS) =
+    if IDENT <= CURSOR then IDENT +> upToCursor(CURSOR, IDS) else upToCursor(CURSOR, IDS) fi .
+  eq holds("turn-level-transcript-store:R8", reading(SEEN, CURSOR) SOUP) =
+    SEEN == upToCursor(CURSOR, idsIn(byLine, SOUP)) .
+  eq holds("turn-level-transcript-store:R8", SOUP) = true [owise] .
+
+  *** @stmt R9 @76d4e02f listByTask is the only way to uncorrelated rows; it has no production caller
+  ceq holds("turn-level-transcript-store:R9", turn(IDENT, ENVELOPE, noNode, BODY) SOUP) = false
+    if taskOf(ENVELOPE) == noTask .
+  eq holds("turn-level-transcript-store:R9", SOUP) = true [owise] .
+
+  *** @stmt R10 @9a0ba3a9 pruneOld deletes rows older than the horizon and returns the count
+  ceq holds("turn-level-transcript-store:R10", pruned(COUNT, LIMIT) aged(IDENT, OTHER) SOUP) = false
+    if OTHER > LIMIT .
+  eq holds("turn-level-transcript-store:R10", SOUP) = true [owise] .
+  eq scenario("turn-level-transcript-store:R10") =
+    tick(30, turn(1, plainLine, newerNode, whole) aged(1, 31) turn(2, plainLine, newerNode, whole))
+    == turn(2, plainLine, newerNode, whole) pruned(1, 30) .
+
+  *** @stmt R5 @bb6c0dd9 the batch is one bound jsonb parameter, never a string-built VALUES list
+  *** @stmt R6 @979d718d the envelope crosses as JSON text, cast inside the statement
+  op repositorySaid : Soup -> Sayings .
+  eq repositorySaid(SOUP) =
+    says("turn-level-transcript-store:R5", "insertBatch", "batch crosses as", "one bound jsonb parameter") ;;
+    says("turn-level-transcript-store:R5", "agent text", "reaches statement text", "never") ;;
+    says("turn-level-transcript-store:R6", "envelope", "crosses the port as", "JSON text") ;;
+    says("turn-level-transcript-store:R9", "listByTask", "production caller", "none") .
+
+  eq say(nodeRow(AGENT, NODE)) = "A node row carries the CR name." .
+  eq say(queried(REPORT, COUNT)) = "A statement goes to Postgres with " + string(COUNT, 10) + " rows." .
+  eq say(returned(REPORT, IDS)) = "" .
+  eq say(reading(SEEN, CURSOR)) = "A reader has paged up to id " + string(CURSOR, 10) + "." .
+  eq act('reader-takes-next-page) = "A reader takes the next page of the line." .
+  eq claim("turn-level-transcript-store:R1") = "a CR name resolves to its newest node row." .
+  eq claim("turn-level-transcript-store:R2") = "only a row matching no node has null correlation." .
+  eq claim("turn-level-transcript-store:R3") = "one uncorrelated row never suppresses the rest of its batch." .
+  eq claim("turn-level-transcript-store:R4") = "returned ids ascend." .
+  eq claim("turn-level-transcript-store:R7") = "an empty batch issues no query." .
+  eq claim("turn-level-transcript-store:R8") = "a paging reader has no gaps and no duplicates." .
+  eq claim("turn-level-transcript-store:R9") = "every uncorrelated row the store keeps can be read by its task." .
+  eq claim("turn-level-transcript-store:R10") = "a prune leaves no row older than its horizon." .
+  eq claim("turn-level-transcript-store:R11") = "a stored dedup key is never stored twice." .
+endm

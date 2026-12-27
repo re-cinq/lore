@@ -1,0 +1,66 @@
+*** What the check of the turn store spec runs: the kernel, the parts, and one small world per concern.
+load ../../kernel/all.maude
+load table.maude
+load repository.maude
+load tee.maude
+load read-api.maude
+load goals.maude
+load turn-view.maude
+load decisions.maude
+load spec.maude
+
+mod TURN-LEVEL-TRANSCRIPT-STORE-CHECK is
+  including TURN-LEVEL-TRANSCRIPT-STORE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "turn-level-transcript-store" .
+
+  op nodeRows : -> Soup .
+  eq nodeRows = nodeRow(crOne, olderNode) nodeRow(crOne, newerNode) .
+  op nodes : -> Soup .
+  eq nodes = nodeRows nextId(1) .
+  op rows : -> Soup .
+  eq rows = nodeRows turn(1, plainLine, newerNode, whole) turn(2, secretLine, newerNode, redactedWhole)
+    turn(3, plainLine, newerNode, whole) turn(4, taskOnlyLine, noNode, whole) .
+
+  eq start("ingest") = nodes report(reportOne, normal, plainLine ++ secretLine ++ pemLine ++ strayLine ++
+    taskOnlyLine) report(reportTwo, normal, noEnvelope) report(bigReport, oversized, plainLine) reading(noIds, 0) .
+  eq start("outage") = nodes storeDown report(reportOne, normal, plainLine) .
+  eq start("relay") = nodes relayReport(reportOne, relayLine) relayReport(reportTwo, relayLine) .
+  eq start("keep") = rows knob(unset) aged(1, 31) aged(2, 29) .
+  eq start("chart") = rows knob(days(365)) aged(1, 45) aged(2, 400) .
+  eq start("garbled") = rows knob(garbled) aged(1, 31) .
+  eq start("out-of-range") = rows knob(days(5000)) aged(1, 31) .
+  eq start("deploy") = lorUiRole deploy(deployOne) deploy(deployTwo) .
+  eq start("no-role") = deploy(deployOne) .
+  eq start("read-line") = rows reading(noIds, 0) asking(request(byLine, malformed, asked(500)))
+    asking(request(byLine, afterId(2), noLimit)) .
+  eq start("read-task") = rows asking(request(byTask, malformed, asked(2)))
+    asking(request(byTask, afterId(3), asked(0))) .
+
+  *** the panel's worlds: rows one walk takes whole, rows past its bounds, rows without a cursor, none
+  op short : -> Rows .
+  eq short = row(1, finishedStep, message) :: junk(2) :: row(3, finishedStep, oddKind) .
+  op long : -> Rows .
+  eq long = row(4, finishedStep, beat(1, 1)) :: row(5, finishedStep, beat(2, 2)) ::
+    row(6, finishedStep, beat(1, 3)) :: row(7, finishedStep, message) :: row(8, finishedStep, message) ::
+    row(9, finishedStep, oddKind) .
+  op reader : -> Soup .
+  eq reader = opening(runOne) live .
+
+  eq start("panel") = reader selected(finishedStep) turnsOf(runOne, short) turnsOf(runTwo, long) leavesTo(runTwo)
+    floorSends(2, true) may(remounting) may(failing) may(closing) .
+  eq start("old-floor") = reader selected(finishedStep) turnsOf(runOne, short) floorSends(2, false) .
+  eq start("no-cursor") = reader selected(finishedStep) floorSends(2, true)
+    turnsOf(runOne, row(1, finishedStep, message) :: row(2, finishedStep, message) :: junk(0) :: junk(0) ::
+      row(5, finishedStep, message)) .
+  eq start("narrow") = reader selected(finishedStep) turnsOf(runOne, long) floorSends(1, true) .
+  eq start("running") = reader selected(runningStep) turnsOf(runOne, short) floorSends(2, true) .
+  eq start("queued") = reader selected(queuedStep) turnsOf(runOne, noRows) floorSends(2, true) .
+  eq start("unknown") = reader selected(unknownStep) turnsOf(runOne, noRows) floorSends(2, true) .
+
+  eq said(SOUP) = goalsSaid(SOUP) ;; tableSaid(SOUP) ;; repositorySaid(SOUP) ;; teeSaid(SOUP) ;; readSaid(SOUP)
+    ;; viewSaid(SOUP) ;; decisionsSaid .
+endm

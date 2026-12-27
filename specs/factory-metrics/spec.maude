@@ -1,0 +1,9 @@
+*** Factory Metrics as a whole: the parts, one per section of the spec.
+*** @spec factory-metrics spec.md
+mod FACTORY-METRICS is
+  including FACTORY-METRICS-LABELLING .
+  including FACTORY-METRICS-CONTROLLER .
+  including FACTORY-METRICS-FLOOR .
+  including FACTORY-METRICS-LORE .
+  including FACTORY-METRICS-DASHBOARD .
+endm

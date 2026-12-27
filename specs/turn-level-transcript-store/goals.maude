@@ -1,0 +1,24 @@
+*** Goals & Non-Goals: what the first cut delivers, what came after it, and that there is no flag.
+*** @spec turn-level-transcript-store spec.md#Goals
+mod TURN-LEVEL-TRANSCRIPT-STORE-GOALS is
+  including TURN-LEVEL-TRANSCRIPT-STORE-TEE .
+
+  vars SOUP : Soup .
+
+  *** @stmt G1 @f4a70b2a the first cut: table, port and adapters, a flagged ingest tee, one read route
+  *** @stmt G2 @2eb44286 the turn view and the task route came later: a full-transcript panel on the run page
+  op goalsSaid : Soup -> Sayings .
+  eq goalsSaid(SOUP) =
+    says("turn-level-transcript-store:G1", "ingest tee", "flag", "behind a flag") ;;
+    answers("turn-level-transcript-store:G1", "GET /api/agent-turns/{assemblyLineId}", "exists", "yes") ;;
+    answers("turn-level-transcript-store:G2", "GET /api/agent-turns/task/{taskId}", "exists", "yes") ;;
+    shows("turn-level-transcript-store:G2", "full-transcript panel", "within", "run detail page") ;;
+    liveSaid .
+
+  *** @stmt G3 @867b92b8 live from the first deploy with no flag, so the projection working unchanged is tested
+  op liveSaid : -> Sayings .
+  eq liveSaid = says("turn-level-transcript-store:G3", "ingest tee", "flag", "no flag") .
+  eq holds("turn-level-transcript-store:G3", SOUP) = holds("turn-level-transcript-store:T2", SOUP) .
+
+  eq claim("turn-level-transcript-store:G3") = "the projection is unaffected by the turn store." .
+endm

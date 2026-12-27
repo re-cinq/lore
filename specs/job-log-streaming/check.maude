@@ -1,0 +1,42 @@
+*** What the check of the job log spec runs: the kernel, the turn store it leans on, one world per concern.
+load ../../kernel/all.maude
+load ../turn-level-transcript-store/table.maude
+load ../turn-level-transcript-store/repository.maude
+load ../turn-level-transcript-store/tee.maude
+load ../turn-level-transcript-store/read-api.maude
+load ../turn-level-transcript-store/goals.maude
+load ../turn-level-transcript-store/turn-view.maude
+load ../turn-level-transcript-store/decisions.maude
+load ../turn-level-transcript-store/spec.maude
+load source.maude
+load panel.maude
+load entries.maude
+load spec.maude
+
+mod JOB-LOG-STREAMING-CHECK is
+  including JOB-LOG-STREAMING .
+  including TURN-LEVEL-TRANSCRIPT-STORE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "job-log-streaming" .
+
+  op nodes : -> Soup .
+  eq nodes = storedNode(reviewNode, succeeded, lineOne :: lineTwo) storedNode(prunedNode, failed, noText)
+    storedNode(otherRunNode, succeeded, lineOne) visit(succeeded, lineOne) .
+  op requests : -> Soup .
+  eq requests = asks(reader, reviewNode) asks(reader, prunedNode) asks(reader, otherRunNode)
+    asks(reader, visitOne) asks(reader, otherVisit) asks(reader, podName) asks(outsider, reviewNode) .
+
+  eq start("stored") = database nodes requests .
+  eq start("no-database") = noDatabase nodes requests .
+  eq start("open") = card(transcript) floorRun mountsOpen visit(running, noText) .
+  eq start("shut") = card(podLogs) floorRun mountsShut visit(running, noText) may(denied) may(broke) .
+  eq start("odd") = card(podLogs) otherRun oddReason mountsOpen .
+  eq start("no-cr-name") = card(podLogs) noCrName .
+
+  eq said(SOUP) = goalsSaid(SOUP) ;; tableSaid(SOUP) ;; repositorySaid(SOUP) ;; teeSaid(SOUP) ;; readSaid(SOUP)
+    ;; viewSaid(SOUP) ;; decisionsSaid ;; sourceSaid ;; panelSaid(SOUP) ;; boundsSaid ;; entriesSaid
+    ;; rendererSaid .
+endm

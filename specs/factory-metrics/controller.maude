@@ -1,0 +1,91 @@
+*** FR2: what the agent controller records when a pod ends.
+*** @spec factory-metrics spec.md#FR2
+mod FACTORY-METRICS-CONTROLLER is
+  including FACTORY-METRICS-LABELLING .
+
+  ops tokensTotal agentCostTotal killedTotal failuresTotal cpuTotal memoryTotal : -> Metric [ctor] .
+  ops agentRun : -> Subject [ctor] .
+  ops byReasoningLevel byDirection : -> Label [ctor] .
+  sorts Cause .
+  ops imagePull outOfMemory eviction egress credentials : -> Cause [ctor] .
+
+  op podRunning : -> Fact [ctor] .
+  op podReported : -> Fact [ctor] .
+  op podKilled : -> Fact [ctor] .
+  op podFailed : Cause -> Fact [ctor] .
+
+  vars CAUSE : Cause .
+  vars SERVICE : Service .
+  vars LABELS : Labels .
+  vars REASON : String .
+  vars SOUP : Soup .
+
+  eq about(tokensTotal) = insidePod .
+  eq about(agentCostTotal) = insidePod .
+  eq about(killedTotal) = insidePod .
+  eq about(failuresTotal) = insidePod .
+  eq about(cpuTotal) = insidePod .
+  eq about(memoryTotal) = insidePod .
+
+  *** @stmt A5 @c8849d75 a run's CPU and memory are counted by model
+  op usePod : Soup -> Soup .
+  eq usePod(SOUP) =
+    record(cpuTotal, controller, agentRun, byModel, record(memoryTotal, controller, agentRun, byModel, SOUP))
+    [owise] .
+  ceq holds("factory-metrics:A5", SOUP) = false
+    if (has(podReported, SOUP) or has(podKilled, SOUP))
+    /\ not (seen(cpuTotal, agentRun, SOUP) and seen(memoryTotal, agentRun, SOUP)) .
+  eq holds("factory-metrics:A5", SOUP) = true [owise] .
+
+  *** @stmt A1 @975c08ec tokens are counted by model, reasoning level and direction from the final usage report
+  *** @stmt A2 @739d0c33 cost at list price is counted by model
+  op reportUsage : Soup -> Soup .
+  eq reportUsage(SOUP) =
+    record(tokensTotal, controller, agentRun, byModel & byReasoningLevel & byDirection,
+      record(agentCostTotal, controller, agentRun, byModel, SOUP)) [owise] .
+  rl [pod-ends-with-report] : { podRunning SOUP } => { podReported usePod(reportUsage(SOUP)) } .
+  ceq holds("factory-metrics:A1", podReported SOUP) = false if not seen(tokensTotal, agentRun, SOUP) .
+  eq holds("factory-metrics:A1", SOUP) = true [owise] .
+  ceq holds("factory-metrics:A2", podReported SOUP) = false if not seen(agentCostTotal, agentRun, SOUP) .
+  eq holds("factory-metrics:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @13fa0c9f a pod that ends without a usage report is counted by reason
+  op killPod : Soup -> Soup .
+  eq killPod(SOUP) =
+    record(killedTotal, controller, agentRun, byReason("killed"),
+      unknownValue(agentCostTotal, agentRun) unknownValue(tokensTotal, agentRun) SOUP) [owise] .
+  rl [pod-ends-without-report] : { podRunning SOUP } => { podKilled usePod(killPod(SOUP)) } .
+  ceq holds("factory-metrics:A3", podKilled SOUP) = false if not seen(killedTotal, agentRun, SOUP) .
+  eq holds("factory-metrics:A3", SOUP) = true [owise] .
+
+  *** @stmt A4 @8866d8b2 a run failure has a reason, and a missing precondition reads infrastructure
+  op failPod : Cause Soup -> Soup .
+  eq failPod(CAUSE, SOUP) = record(failuresTotal, controller, agentRun, byReason("infrastructure"), SOUP) [owise] .
+  rl [pod-misses-image] : { podRunning SOUP } => { podFailed(imagePull) failPod(imagePull, SOUP) } .
+  rl [pod-runs-out-of-memory] : { podRunning SOUP } => { podFailed(outOfMemory) failPod(outOfMemory, SOUP) } .
+  rl [pod-is-evicted] : { podRunning SOUP } => { podFailed(eviction) failPod(eviction, SOUP) } .
+  rl [pod-is-refused-egress] : { podRunning SOUP } => { podFailed(egress) failPod(egress, SOUP) } .
+  rl [pod-lacks-credentials] : { podRunning SOUP } => { podFailed(credentials) failPod(credentials, SOUP) } .
+  ceq holds("factory-metrics:A4",
+      podFailed(CAUSE) observed(failuresTotal, SERVICE, agentRun, byReason(REASON) & LABELS) SOUP) = false
+    if REASON =/= "infrastructure" .
+  ceq holds("factory-metrics:A4", podFailed(CAUSE) SOUP) = false if not seen(failuresTotal, agentRun, SOUP) .
+  eq holds("factory-metrics:A4", SOUP) = true [owise] .
+
+  eq say(podRunning) = "A pod is running an agent." .
+  eq say(podReported) = "The pod ends with a usage report." .
+  eq say(podKilled) = "The pod ends without a usage report." .
+  eq say(podFailed(CAUSE)) = "The run fails on a missing precondition." .
+  eq act('pod-ends-with-report) = "The pod ends and reports its usage." .
+  eq act('pod-ends-without-report) = "The pod is killed before it reports." .
+  eq act('pod-misses-image) = "The image cannot be pulled." .
+  eq act('pod-runs-out-of-memory) = "The pod runs out of memory." .
+  eq act('pod-is-evicted) = "The pod is evicted." .
+  eq act('pod-is-refused-egress) = "Egress is refused." .
+  eq act('pod-lacks-credentials) = "Credentials are missing." .
+  eq claim("factory-metrics:A1") = "a reported run's tokens are counted." .
+  eq claim("factory-metrics:A2") = "a reported run's cost is counted." .
+  eq claim("factory-metrics:A3") = "a run killed without a usage report is counted." .
+  eq claim("factory-metrics:A4") = "a failure from a missing precondition reads infrastructure." .
+  eq claim("factory-metrics:A5") = "a run's CPU and memory are counted." .
+endm

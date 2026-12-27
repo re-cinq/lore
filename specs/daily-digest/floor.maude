@@ -1,0 +1,176 @@
+*** The external floor's walk of the digest: collect, refine, post, and which engine starts it.
+*** @spec daily-digest spec.md#FR14
+mod DAILY-DIGEST-FLOOR is
+  including DAILY-DIGEST-VOICE .
+  including DAILY-DIGEST-THREAD .
+  including DAILY-DIGEST-RUNS .
+  including DAILY-DIGEST-AGENT .
+
+  sorts Node Engine Settled Message .
+  ops collectNode refineNode postNode : -> Node [ctor] .
+  ops stationsEngine ownEngine : -> Engine [ctor] .
+  ops success iterationMax : -> Settled [ctor] .
+  ops fullMessage emptyMessage : -> Message [ctor] .
+  ops visitOne visitTwo : -> Run [ctor] .
+  op byVisit : -> Source [ctor] .
+
+  *** floorRun marks a world the floor walks; noDigest a run that carries no digest
+  ops floorRun noDigest reachedPost cronTick : -> Fact [ctor] .
+  op atNode : Node -> Fact [ctor] .
+  op attempt : Node Nat -> Fact [ctor] .
+  op failedVisit : Node Nat -> Fact [ctor] .
+  op producedDraft : Text -> Fact [ctor] .
+  op left : Message -> Fact [ctor] .
+  op settledAs : Settled -> Fact [ctor] .
+  op floorSet : Bool -> Fact [ctor] .
+  op startedBy : Engine -> Fact [ctor] .
+
+  vars NODE : Node .
+  vars ENGINE : Engine .
+  vars TEXT : Text .
+  vars REPO : Repo .
+  vars RUN : Run .
+  vars COUNT SLOT LOREAT TIME : Nat .
+  vars PLANNER CONFIGURED DIGEST LORE OTHER : Bool .
+  vars CHANNEL DAY HOUR : String .
+  vars SOUP : Soup .
+
+  *** @stmt E0 @f58ee957 a deployment without an external floor runs no digest: its tick starts nothing
+  op stationsStart : Bool -> Soup .
+  eq stationsStart(true) = startedBy(stationsEngine) .
+  eq stationsStart(false) = none .
+  eq holds("daily-digest:E0", floorSet(false) startedBy(ENGINE) SOUP) = false .
+  eq holds("daily-digest:E0", SOUP) = true [owise] .
+
+  *** @stmt E19 @a4a08e59 one engine posts, never both: with a floor the Floor's own handler starts nothing
+  op ownStart : Bool -> Soup .
+  eq ownStart(CONFIGURED) = none .
+  rl [cron-ticks] : { cronTick floorSet(CONFIGURED) SOUP } =>
+    { stationsStart(CONFIGURED) ownStart(CONFIGURED) floorSet(CONFIGURED) SOUP } .
+  eq holds("daily-digest:E19", floorSet(true) startedBy(ownEngine) SOUP) = false .
+  eq holds("daily-digest:E19", SOUP) = true [owise] .
+
+  *** @stmt E1 @b5a98213 daily-digest is a floor pipeline: collect, refine, post
+  *** @stmt E6 @26a6fa7b digest-collect builds the draft of FR3 to FR6 and produces it as digest_draft
+  crl [collect-succeeds] : { floorRun atNode(collectNode) attempt(collectNode, COUNT) rendered draft(TEXT) SOUP } =>
+    { floorRun atNode(refineNode) producedDraft(TEXT) rendered draft(TEXT) SOUP } if not has(noDigest, SOUP) .
+  eq holds("daily-digest:E6", floorRun atNode(refineNode) producedDraft(TEXT) SOUP) =
+    has(rendered, SOUP) and has(draft(TEXT), SOUP) .
+  eq holds("daily-digest:E6", SOUP) = true [owise] .
+
+  *** @stmt E2 @ad8cace4 every outcome of refine reaches post
+  op toPost : -> Soup .
+  eq toPost = atNode(postNode) attempt(postNode, 1) reachedPost .
+  crl [floor-pod-downloads] : { atNode(refineNode) producedDraft(TEXT) SOUP } =>
+    { atNode(refineNode) producedDraft(TEXT) draftStored(TEXT) SOUP } if not hasDraft(SOUP) .
+  crl [refine-uploads] : { atNode(refineNode) SOUP } => { toPost left(fullMessage) SOUP } if hasDraft(SOUP) .
+  crl [refine-uploads-empty] : { atNode(refineNode) SOUP } => { toPost left(emptyMessage) SOUP } if hasDraft(SOUP) .
+  rl [refine-fails] : { atNode(refineNode) SOUP } => { toPost SOUP } .
+  eq promise("daily-digest:E2") = [] (there(atNode(refineNode)) -> <> there(reachedPost)) .
+
+  *** @stmt E3 @d0dcbc17 a failed collect or post is retried once; a second failure settles as iteration_max
+  op afterFailure : Node Nat -> Soup .
+  eq afterFailure(NODE, 1) = failedVisit(NODE, 1) atNode(NODE) attempt(NODE, 2) .
+  eq afterFailure(NODE, 2) = failedVisit(NODE, 2) settledAs(iterationMax) .
+  op failedTwice : Soup -> Bool .
+  eq failedTwice(failedVisit(NODE, 1) failedVisit(NODE, 2) SOUP) = true .
+  eq failedTwice(SOUP) = false [owise] .
+  eq holds("daily-digest:E3", floorRun settledAs(success) SOUP) = not failedTwice(SOUP) .
+  eq holds("daily-digest:E3", floorRun settledAs(iterationMax) SOUP) = failedTwice(SOUP) .
+  eq holds("daily-digest:E3", SOUP) = true [owise] .
+
+  *** @stmt E4 @68d94bf2 keyed on channel, local day and slot; the draft goes in, digest.md comes back optional
+  op digestKey : String String String -> String .
+  eq digestKey(CHANNEL, DAY, HOUR) = CHANNEL + ":" + DAY + ":" + HOUR .
+  eq scenario("daily-digest:E4") = digestKey("C1", "2026-09-25", "09:00") == "C1:2026-09-25:09:00" .
+
+  *** @stmt E5 @417cd4e5 the prompt names the draft and message paths, and no repository clone
+  op floorSaid : Soup -> Sayings .
+  eq floorSaid(SOUP) =
+    says("daily-digest:E4", "refine agent", "input file", "digest-draft.md") ;;
+    says("daily-digest:E4", "digest-post need digest.md", "required", "optional") ;;
+    says("daily-digest:E5", "refine prompt", "repository clone", "not named") .
+
+  *** @stmt E7 @c284b9a7 a repo whose GitHub read fails is a line of the draft, and the visit succeeds
+  eq holds("daily-digest:E7", floorRun unreadable(REPO) producedDraft(TEXT) SOUP) = has(failureLine(REPO), SOUP) .
+  eq holds("daily-digest:E7", SOUP) = true [owise] .
+
+  *** @stmt E8 @d33ed1a6 collect reports failed when the run carries no digest or the draft cannot be built
+  crl [collect-fails] : { floorRun atNode(collectNode) attempt(collectNode, COUNT) SOUP } =>
+    { floorRun afterFailure(collectNode, COUNT) SOUP } if not has(rendered, SOUP) .
+  eq holds("daily-digest:E8", noDigest producedDraft(TEXT) SOUP) = false .
+  eq holds("daily-digest:E8", SOUP) = true [owise] .
+
+  *** @stmt E9 @5c87aac4 a station reads the run's facts it is handed; repos, voice and draft are optional
+  op reads : Bool -> Bool .
+  eq reads(DIGEST) = DIGEST .
+  eq scenario("daily-digest:E9") = reads(true) and not reads(false) .
+
+  *** @stmt E10 @661f519d digest-post posts the agent's message into the week's thread and records the repos
+  op visitRun : Nat -> Run .
+  eq visitRun(1) = visitOne .
+  eq visitRun(2) = visitTwo .
+  op postedFor : Soup -> Soup .
+  eq postedFor(carried(REPO) SOUP) = postedToday(REPO) postedFor(SOUP) .
+  eq postedFor(SOUP) = none [owise] .
+  op anyReply : Soup -> Bool .
+  eq anyReply(reply(RUN) SOUP) = true .
+  eq anyReply(SOUP) = false [owise] .
+  crl [post-visit-starts] : { atNode(postNode) attempt(postNode, COUNT) SOUP } =>
+    { atNode(postNode) attempt(postNode, COUNT) arrived(visitRun(COUNT), byVisit) SOUP }
+    if not has(arrived(visitRun(COUNT), byVisit), SOUP) .
+  crl [post-succeeds] : { atNode(postNode) attempt(postNode, COUNT) producedDraft(TEXT) SOUP } =>
+    { atExit settledAs(success) contentOf(TEXT, SOUP) postedFor(SOUP) producedDraft(TEXT) SOUP }
+    if has(recorded(visitRun(COUNT), runPosted), SOUP) .
+  eq holds("daily-digest:E10", floorRun settledAs(success) carried(REPO) SOUP) =
+    anyReply(SOUP) and has(postedToday(REPO), SOUP) .
+  eq holds("daily-digest:E10", SOUP) = true [owise] .
+
+  *** @stmt E11 @bb4c2d4c with no message from the agent, or an empty one, digest-post posts the draft
+  op contentOf : Text Soup -> Soup .
+  eq contentOf(TEXT, SOUP) = if has(left(fullMessage), SOUP) then gotUpload else gotDraft(stripped(TEXT)) fi .
+  eq holds("daily-digest:E11", floorRun gotUpload SOUP) = has(left(fullMessage), SOUP) .
+  eq holds("daily-digest:E11", floorRun left(fullMessage) gotDraft(TEXT) SOUP) = false .
+  eq holds("daily-digest:E11", SOUP) = true [owise] .
+
+  *** @stmt E12 @e90a9f2b when Slack refuses, post reports failed and the repos stay unposted
+  crl [post-fails] : { atNode(postNode) attempt(postNode, COUNT) SOUP } => { afterFailure(postNode, COUNT) SOUP }
+    if has(recorded(visitRun(COUNT), runFailed), SOUP) .
+  eq holds("daily-digest:E12", floorRun postedToday(REPO) SOUP) = anyReply(SOUP) .
+  eq holds("daily-digest:E12", SOUP) = true [owise] .
+
+  *** @stmt E13 @47cb4563 claimed under the visit's id, so the retried visit claims afresh and posts
+  eq promise("daily-digest:E13") = [] (there(recorded(visitOne, runFailed)) -> <> there(claimed(visitTwo))) .
+
+  *** @stmt E21 @d046030e refused after a part is out: settled as posted, post reports success, never twice
+  eq holds("daily-digest:E21", floorRun failedVisit(postNode, 1) reply(visitOne) SOUP) = false .
+  eq holds("daily-digest:E21", floorRun reply(visitOne) reply(visitTwo) SOUP) = false .
+  eq holds("daily-digest:E21", SOUP) = true [owise] .
+
+  *** @stmt E14 @33f3077a digest-post reports failed for a run that carries no digest
+  op postReports : Bool -> String .
+  eq postReports(DIGEST) = if reads(DIGEST) then "success" else "failed" fi .
+  eq scenario("daily-digest:E14") = postReports(false) == "failed" .
+
+  *** @stmt E15 @c3d265e3 the stations tick starts one run per due channel carrying the run's facts
+  eq holds("daily-digest:E15", inFlight(SLOT, false, false) SOUP) = false .
+  eq holds("daily-digest:E15", SOUP) = true [owise] .
+  eq scenario("daily-digest:E15") =
+    startRun(1, optIn(lore) slot(lore, 1) optIn(planner) slot(planner, 1) now(1))
+    == inFlight(1, true, true) ran(1, 1) optIn(lore) slot(lore, 1) optIn(planner) slot(planner, 1) now(1) .
+
+  *** @stmt E16 @7ea039a7 an empty voice is not sent: a missing voice already means a plain tone
+  eq holds("daily-digest:E16", voiceNamed(noVoice) SOUP) = false .
+  eq holds("daily-digest:E16", SOUP) = true [owise] .
+
+  *** @stmt E17 @8688c6fd nothing starts while a run of the slot is open, or once it has had three
+  eq holds("daily-digest:E17", inFlight(SLOT, LORE, PLANNER) inFlight(SLOT, DIGEST, OTHER) SOUP) = false .
+  eq holds("daily-digest:E17", ran(SLOT, COUNT) SOUP) = COUNT <= 3 .
+  eq holds("daily-digest:E17", SOUP) = true [owise] .
+
+  *** @stmt E18 @88ff80b4 what is due is decided as in FR2, whichever engine walks the run
+  eq holds("daily-digest:E18", inFlight(SLOT, true, PLANNER) slot(lore, LOREAT) now(TIME) SOUP) = TIME >= LOREAT .
+  eq holds("daily-digest:E18", SOUP) = true [owise] .
+
+  *** @skip @b58e90b4 which port the override is read through is code structure; F2 states what the override does
+endm

@@ -1,0 +1,183 @@
+*** The pod-log panel: when it fetches, what it draws, and what it leaves out.
+*** @spec job-log-streaming spec.md#Out+of,Acceptance+Criteria,Readable+transcript
+mod JOB-LOG-STREAMING-PANEL is
+  including JOB-LOG-STREAMING-SOURCE .
+  including PROMISE .
+
+  sorts Show Format Failure .
+  ops transcript podLogs : -> Show [ctor] .
+  ops formatted raw : -> Format [ctor] .
+  ops denied broke : -> Failure [ctor] .
+  op card : Show -> Fact [ctor] .
+  ops noCrName floorRun otherRun oddReason : -> Fact [ctor] .
+  ops mountsOpen mountsShut collapsed opened atNewest : -> Fact [ctor] .
+  op got : Answer -> Fact [ctor] .
+  op format : Format -> Fact [ctor] .
+  op failedWith : Failure -> Fact [ctor] .
+  op may : Failure -> Fact [ctor] .
+  *** bookkeeping for A3: the answer a timer fetch followed
+  op polledAfter : Answer -> Fact [ctor] .
+
+  vars SHOWN : Show .
+  vars ANSWER OLD : Answer .
+  vars PHASE : Phase .
+  vars TEXT : Text .
+  vars KIND : Failure .
+  vars SOUP : Soup .
+
+  eq polledAfter(ANSWER) polledAfter(ANSWER) = polledAfter(ANSWER) .
+
+  op available : Answer -> Bool .
+  eq available(archived(PHASE, TEXT)) = true .
+  eq available(live(PHASE, TEXT)) = true .
+  eq available(ANSWER) = false [owise] .
+  op isRunning : Answer -> Bool .
+  eq isRunning(archived(running, TEXT)) = true .
+  eq isRunning(live(running, TEXT)) = true .
+  eq isRunning(ANSWER) = false [owise] .
+  op emptyLog : Answer -> Bool .
+  eq emptyLog(live(PHASE, noText)) = true .
+  eq emptyLog(ANSWER) = false [owise] .
+
+  op fetched : Soup -> Answer .
+  eq fetched(oddReason SOUP) = unknownWhy .
+  eq fetched(SOUP) = readNode(visitOne, SOUP) [owise] .
+
+  *** @stmt A6 @4b3afa7f the panel polls, and scrolls to the newest line on every answer
+  op receive : Answer Soup -> Soup .
+  eq receive(ANSWER, got(OLD) SOUP) = receive(ANSWER, SOUP) .
+  eq receive(ANSWER, atNewest SOUP) = receive(ANSWER, SOUP) .
+  eq receive(ANSWER, SOUP) = got(ANSWER) atNewest SOUP [owise] .
+  eq holds("job-log-streaming:A6", got(ANSWER) SOUP) = has(atNewest, SOUP) .
+  eq holds("job-log-streaming:A6", SOUP) = true [owise] .
+
+  *** @stmt A1 @d5faeb73 a panel open on mount fetches at once and renders formatted entries
+  rl [panel-mounts-open] : { card(podLogs) mountsOpen SOUP } =>
+    { receive(fetched(SOUP), card(podLogs) opened format(formatted) SOUP) } .
+  eq holds("job-log-streaming:A1", opened SOUP) = has(atNewest, SOUP) .
+  eq holds("job-log-streaming:A1", SOUP) = true [owise] .
+
+  *** @stmt A2 @ced57940 a collapsed panel shows its label and fetches nothing until opened
+  rl [panel-mounts-collapsed] : { card(podLogs) mountsShut SOUP } => { card(podLogs) collapsed SOUP } .
+  rl [reader-opens-panel] : { collapsed SOUP } => { receive(fetched(SOUP), opened format(formatted) SOUP) } .
+  eq holds("job-log-streaming:A2", collapsed got(ANSWER) SOUP) = false .
+  eq holds("job-log-streaming:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @9ed81784 fetches again on a timer only while the last answer is available and Running
+  crl [panel-polls] : { opened got(OLD) SOUP } =>
+    { receive(fetched(SOUP), opened polledAfter(OLD) got(OLD) SOUP) }
+    if available(OLD) /\ isRunning(OLD) /\ fetched(SOUP) =/= OLD .
+  eq holds("job-log-streaming:A3", polledAfter(ANSWER) SOUP) = available(ANSWER) and isRunning(ANSWER) .
+  eq holds("job-log-streaming:A3", SOUP) = true [owise] .
+
+  *** the visit goes on while the reader watches
+  rl [visit-logs-a-line] : { visit(running, noText) opened SOUP } => { visit(running, lineOne) opened SOUP } .
+  rl [visit-succeeds] : { visit(running, TEXT) opened SOUP } => { visit(succeeded, TEXT) opened SOUP } .
+  rl [visit-fails] : { visit(running, TEXT) opened SOUP } => { visit(failed, TEXT) opened SOUP } .
+
+  *** S11 says why the empty answer is available: the panel keeps polling until the visit's end reaches it
+  eq promise("job-log-streaming:S11") =
+    [] (there(got(live(running, noText))) -> <> ~ there(got(live(running, noText)))) .
+
+  *** @stmt A7 @f2a1324b a 403 is shown as access denied, any other failed fetch as a load failure
+  rl [fetch-is-refused] : { may(denied) collapsed SOUP } => { failedWith(denied) SOUP } .
+  rl [fetch-breaks] : { may(broke) collapsed SOUP } => { failedWith(broke) SOUP } .
+
+  *** @stmt A4 @58372c11 the card shows the transcript or the pod logs as Show asks, the panel labelled with the attempt
+  crl [reader-asks-for-logs] : { card(transcript) SOUP } => { card(podLogs) SOUP } if not has(noCrName, SOUP) .
+
+  *** @stmt C2 @1f4a4571 formatted by default; the toggle switches to the text exactly as answered
+  crl [reader-picks-raw] : { got(ANSWER) format(formatted) SOUP } => { got(ANSWER) format(raw) SOUP }
+    if available(ANSWER) /\ not emptyLog(ANSWER) .
+  crl [reader-picks-formatted] : { got(ANSWER) format(raw) SOUP } => { got(ANSWER) format(formatted) SOUP }
+    if available(ANSWER) .
+
+  op panelSaid : Soup -> Sayings .
+  eq panelSaid(card(podLogs) noCrName SOUP) = noCrSaid .
+  eq panelSaid(card(podLogs) SOUP) = logsSaid ;; bodySaid(SOUP) [owise] .
+  eq panelSaid(card(transcript) SOUP) =
+    says("job-log-streaming:A4", "agent attempt card", "shows", "the transcript") ;;
+    hides("job-log-streaming:A4", "pod log panel") .
+  eq panelSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt A5 @17bf400f an attempt with no agent CR name shows a sentence instead of a panel
+  op noCrSaid : -> Sayings .
+  eq noCrSaid = shows("job-log-streaming:A5", "no-logs sentence", "slot", "attempt log") ;;
+    hides("job-log-streaming:A5", "pod log panel") .
+  op logsSaid : -> Sayings .
+  eq logsSaid = shows("job-log-streaming:A4", "pod log panel", "label", "Pod logs · attempt N") ;;
+    shows("job-log-streaming:A4", "pod log panel", "slot", "attempt log") ;;
+    says("job-log-streaming:A4", "agent attempt card", "shows", "the pod logs") .
+
+  *** @stmt C1 @b1434110 the panel renders typed entries in place of the raw JSON
+  *** @stmt C3 @b10c817e an available but empty log shows the placeholder and no toggle
+  *** @stmt C4 @f926b983 a floor node whose visit kept no log says so
+  *** @stmt C5 @1a9d28f0 any other node with an unknown reason says logs are not available
+  op bodySaid : Soup -> Sayings .
+  eq bodySaid(failedWith(denied) SOUP) =
+    shows("job-log-streaming:A7", "pod log message", "says", "access denied") .
+  eq bodySaid(failedWith(broke) SOUP) =
+    shows("job-log-streaming:A7", "pod log message", "says", "Failed to load logs: <error>") .
+  ceq bodySaid(got(ANSWER) SOUP) = shows("job-log-streaming:C3", "pod log body", "says", "(no output yet)") ;;
+    hides("job-log-streaming:C3", "pod log format toggle") if emptyLog(ANSWER) .
+  ceq bodySaid(got(ANSWER) format(formatted) SOUP) =
+    shows("job-log-streaming:C1", "pod log body", "says", "typed entries") ;;
+    shows("job-log-streaming:C2", "pod log format toggle", "action", "reader-picks-raw")
+    if available(ANSWER) /\ not emptyLog(ANSWER) .
+  ceq bodySaid(got(ANSWER) format(raw) SOUP) =
+    shows("job-log-streaming:C2", "pod log body", "says", "the text as answered") ;;
+    shows("job-log-streaming:C2", "pod log format toggle", "action", "reader-picks-formatted")
+    if available(ANSWER) /\ not emptyLog(ANSWER) .
+  eq bodySaid(floorRun got(noRecords(PHASE)) SOUP) = shows("job-log-streaming:C4", "pod log message", "says",
+    "The floor kept no log for this node; its transcript is above.") .
+  eq bodySaid(otherRun got(unknownWhy) SOUP) =
+    shows("job-log-streaming:C5", "pod log message", "says", "Logs are not available for this node.") .
+  eq bodySaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt O1 @921bc75b the pod-log panel polls; the transcript follows the live socket
+  *** @stmt O2 @004543e1 no searching or filtering a log
+  *** @stmt O3 @179a724d logs are not stored; the stored stdout is history the prune sweep removes
+  op boundsSaid : -> Sayings .
+  eq boundsSaid =
+    says("job-log-streaming:O1", "pod log panel", "updates by", "polling") ;;
+    says("job-log-streaming:O1", "full-transcript panel", "updates by", "following the live socket") ;;
+    hides("job-log-streaming:O2", "pod log search") ;;
+    says("job-log-streaming:O3", "pipeline.pod_log_chunks", "written by", "nothing") .
+
+  *** @stmt C6 @a51d79cb the transcript panel draws stored turns with the same renderer and has no Raw toggle
+  op rendererSaid : -> Sayings .
+  eq rendererSaid = hides("job-log-streaming:C6", "raw toggle") .
+
+  eq say(card(SHOWN)) = "The attempt card is up." .
+  eq say(noCrName) = "The attempt has no agent CR name." .
+  eq say(floorRun) = "The run is on the floor." .
+  eq say(otherRun) = "The run is of another kind." .
+  eq say(oddReason) = "The log is unavailable for an unknown reason." .
+  eq say(mountsOpen) = "The panel is to open on mount." .
+  eq say(mountsShut) = "The panel is to mount collapsed." .
+  eq say(collapsed) = "The panel is collapsed." .
+  eq say(opened) = "The panel is open." .
+  eq say(atNewest) = "" .
+  eq say(got(ANSWER)) = "The panel has an answer." .
+  eq say(format(FORMAT:Format)) = "" .
+  eq say(failedWith(KIND)) = "The fetch failed." .
+  eq say(may(KIND)) = "" .
+  eq say(polledAfter(ANSWER)) = "The timer fetched again." .
+  eq act('panel-mounts-open) = "The panel mounts open." .
+  eq act('panel-mounts-collapsed) = "The panel mounts collapsed." .
+  eq act('reader-opens-panel) = "The reader opens the panel." .
+  eq act('panel-polls) = "The timer fetches again." .
+  eq act('visit-logs-a-line) = "The visit logs a line." .
+  eq act('visit-succeeds) = "The visit reports success." .
+  eq act('visit-fails) = "The visit reports failure." .
+  eq act('fetch-is-refused) = "lore-api refuses the fetch." .
+  eq act('fetch-breaks) = "The fetch fails." .
+  eq act('reader-asks-for-logs) = "The reader chooses pod logs." .
+  eq act('reader-picks-raw) = "The reader picks Raw." .
+  eq act('reader-picks-formatted) = "The reader picks Formatted." .
+  eq claim("job-log-streaming:A1") = "a panel open on mount has its log at once." .
+  eq claim("job-log-streaming:A2") = "a collapsed panel has fetched nothing." .
+  eq claim("job-log-streaming:A3") = "a timer fetch follows only an available, Running answer." .
+  eq claim("job-log-streaming:A6") = "every answer is scrolled to the newest line." .
+  eq claim("job-log-streaming:S11") = "an open visit's empty log gives way to a later answer." .
+endm

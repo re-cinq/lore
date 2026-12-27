@@ -1,0 +1,200 @@
+*** FR5: the transcript panel on the run page: its one walk over the turns, its bounds and what it says.
+*** @spec turn-level-transcript-store spec.md#FR5
+mod TURN-LEVEL-TRANSCRIPT-STORE-TURN-VIEW is
+  including TURN-LEVEL-TRANSCRIPT-STORE-READ-API .
+
+  sorts Run Step Line Row Rows Walk Notice Chance .
+  subsort Row < Rows .
+  ops runOne runTwo : -> Run [ctor] .
+  *** a step is named by the status the page knows for it; beat: whose cumulative report, and its newest total
+  ops finishedStep runningStep queuedStep unknownStep : -> Step [ctor] .
+  ops message oddKind : -> Line [ctor] .
+  op beat : Nat Nat -> Line [ctor] .
+  op row : Nat Step Line -> Row [ctor] .
+  op junk : Nat -> Row [ctor] .
+  op noRows : -> Rows [ctor] .
+  op _::_ : Rows Rows -> Rows [ctor assoc id: noRows] .
+  op flying : Nat Nat Rows -> Walk [ctor] .
+  op done : Rows Notice -> Walk [ctor] .
+  op broken : -> Walk [ctor] .
+  ops complete capped : -> Notice [ctor] .
+  ops failing closing remounting : -> Chance [ctor] .
+  op may : Chance -> Fact [ctor] .
+  op walk : Run Walk -> Fact [ctor] .
+  ops opening onPage leavesTo : Run -> Fact [ctor] .
+  op turnsOf : Run Rows -> Fact [ctor] .
+  op floorSends : Nat Bool -> Fact [ctor] .
+  op selected : Step -> Fact [ctor] .
+  ops panelOpen panelShut live justReopened : -> Fact [ctor] .
+
+  vars RUN OTHER : Run .
+  vars STEP : Step .
+  vars KIND : Line .
+  vars WALK : Walk .
+  vars NOTICE : Notice .
+  vars ITEM : Row .
+  vars ROWS KEPT PAGE REST TAIL : Rows .
+  vars CURSOR PAGES IDENT SIZE HOOK TIME LATER : Nat .
+  vars FLAG MORE : Bool .
+  vars SOUP : Soup .
+
+  op parsed : Rows -> Rows .
+  eq parsed(row(IDENT, STEP, KIND) :: ROWS) = row(IDENT, STEP, KIND) :: parsed(ROWS) .
+  eq parsed(junk(IDENT) :: ROWS) = parsed(ROWS) .
+  eq parsed(noRows) = noRows .
+  op count : Rows -> Nat .
+  eq count(ITEM :: ROWS) = s count(ROWS) .
+  eq count(noRows) = 0 .
+  op front : Nat Rows -> Rows .
+  eq front(s SIZE, ITEM :: ROWS) = ITEM :: front(SIZE, ROWS) .
+  eq front(SIZE, ROWS) = noRows [owise] .
+  op idOf : Row -> Nat .
+  eq idOf(row(IDENT, STEP, KIND)) = IDENT .
+  eq idOf(junk(IDENT)) = IDENT .
+  op after : Nat Rows -> Rows .
+  eq after(0, ROWS) = ROWS .
+  ceq after(CURSOR, REST :: ITEM :: ROWS) = ROWS if CURSOR > 0 /\ idOf(ITEM) == CURSOR .
+  op rawCursor : Rows -> Nat .
+  eq rawCursor(ITEM :: ROWS) = max(idOf(ITEM), rawCursor(ROWS)) .
+  eq rawCursor(noRows) = 0 .
+  op arrive : Rows Bool Nat Rows -> Walk .
+  eq arrive(PAGE, MORE, PAGES, KEPT) =
+    if count(KEPT :: parsed(PAGE)) > 5 then done(front(5, KEPT :: parsed(PAGE)), capped)
+    else if not MORE then done(KEPT :: parsed(PAGE), complete)
+    else if rawCursor(PAGE) == 0 or s PAGES >= 3 or count(KEPT :: parsed(PAGE)) >= 5
+    then done(KEPT :: parsed(PAGE), capped)
+    else flying(rawCursor(PAGE), s PAGES, KEPT :: parsed(PAGE)) fi fi fi .
+  op reopened : Walk -> Walk .
+  eq reopened(broken) = flying(0, 0, noRows) .
+  eq reopened(WALK) = WALK [owise] .
+
+  rl [panel-mounts] : { opening(RUN) SOUP } => { onPage(RUN) panelOpen walk(RUN, flying(0, 0, noRows)) SOUP } .
+  crl [panel-fetches-page] :
+    { live walk(RUN, flying(CURSOR, PAGES, KEPT)) turnsOf(RUN, ROWS) floorSends(SIZE, FLAG) SOUP }
+    => { live walk(RUN, arrive(PAGE, MORE, PAGES, KEPT)) turnsOf(RUN, ROWS) floorSends(SIZE, FLAG) SOUP }
+    if PAGE := front(SIZE, after(CURSOR, ROWS))
+    /\ MORE := (if FLAG then count(after(CURSOR, ROWS)) > SIZE else count(PAGE) == pageMax fi) .
+  rl [fetch-fails] : { may(failing) may(closing) walk(RUN, flying(CURSOR, PAGES, KEPT)) SOUP } =>
+    { may(closing) walk(RUN, broken) SOUP } .
+  rl [panel-closes] : { may(closing) panelOpen SOUP } => { panelShut SOUP } .
+  rl [panel-reopens] : { panelShut walk(RUN, WALK) SOUP } => { panelOpen walk(RUN, reopened(WALK)) justReopened SOUP } .
+  rl [reader-opens-run] :{ leavesTo(OTHER) onPage(RUN) walk(RUN, WALK) panelOpen SOUP } => { opening(OTHER) SOUP } .
+  rl [strict-mode-remounts] : { may(remounting) live SOUP } => { live SOUP } .
+
+  *** @stmt U1 @014f0802 the turns are read over the live socket as the signed-in person, on lore-api's ladder
+  *** @stmt U3 @706df29e open and walking from mount, never two walks, keyed on the run id
+  *** @stmt U5 @b48a6ec7 bounded by a turn cap and a page bound, asking the maximum page, with a notice of the count
+  *** @stmt U6 @b40e2904 the selected step's turns as one formatted conversation, refiltered without refetching
+  *** @stmt U8 @99cfb39b a call's heartbeats fold to one line with the newest total, or none without a clock
+  op viewSaid : Soup -> Sayings .
+  eq viewSaid(SOUP) =
+    answersTo("turn-level-transcript-store:U1", "an unknown session", "GET /api/assembly-runs/{id}/turns",
+      "status", "401") ;;
+    answersTo("turn-level-transcript-store:U1", "no such run", "GET /api/assembly-runs/{id}/turns", "status", "404") ;;
+    answersTo("turn-level-transcript-store:U1", "no repo access", "GET /api/assembly-runs/{id}/turns",
+      "status", "403") ;;
+    says("turn-level-transcript-store:U1", "run page", "reads turns over", "the live socket") ;;
+    says("turn-level-transcript-store:U3", "page URL and cursor", "computed by", "pure presenter functions") ;;
+    says("turn-level-transcript-store:U5", "page request", "size", "the route's maximum") ;;
+    shows("turn-level-transcript-store:U5", "cap notice", "carries", "the loaded count") ;;
+    shows("turn-level-transcript-store:U6", "full-transcript panel", "rendering", "formatted conversation") ;;
+    shows("turn-level-transcript-store:U6", "turn without a type", "reads as", "a sentence") ;;
+    hides("turn-level-transcript-store:U6", "raw toggle") ;;
+    says("turn-level-transcript-store:U6", "step switch", "refetches", "no") ;;
+    says("turn-level-transcript-store:U8", "heartbeats of a call", "read as", "one line with the newest total") ;;
+    says("turn-level-transcript-store:U8", "heartbeat without a clock", "elapsed time", "left out") ;;
+    says("turn-level-transcript-store:U10", "agent attempt card", "status of an open attempt", "running") ;;
+    says("turn-level-transcript-store:U12", "web-ui", "surfaces the task route", "no") ;; saidPanel(SOUP) .
+  eq holds("turn-level-transcript-store:U3", walk(RUN, WALK) walk(OTHER, WALK:Walk) SOUP) = false .
+  ceq holds("turn-level-transcript-store:U3", onPage(RUN) walk(OTHER, WALK) SOUP) = false if RUN =/= OTHER .
+  eq holds("turn-level-transcript-store:U3", SOUP) = true [owise] .
+  ceq holds("turn-level-transcript-store:U5", walk(RUN, done(KEPT, NOTICE)) turnsOf(RUN, ROWS) SOUP) = false
+    if count(KEPT) > 5 or (KEPT =/= parsed(ROWS) and NOTICE =/= capped) .
+  eq holds("turn-level-transcript-store:U5", SOUP) = true [owise] .
+
+  *** @stmt U9 @f9ec4d79 an empty step and a failed fetch each say so; a failed walk retries on reopen
+  *** @stmt U10 @f473a4e7 a running or queued step says it has no turns yet, others keep the retention message
+  op saidPanel : Soup -> Sayings .
+  eq saidPanel(panelOpen SOUP) =
+    shows("turn-level-transcript-store:U3", "full-transcript panel", "state", "open") ;; saidBody(SOUP) .
+  eq saidPanel(panelShut SOUP) = shows("turn-level-transcript-store:U9", "panel toggle", "action", "panel-reopens") .
+  eq saidPanel(SOUP) = nothingSaid [owise] .
+  op saidBody : Soup -> Sayings .
+  eq saidBody(walk(RUN, flying(CURSOR, PAGES, KEPT)) SOUP) =
+    shows("turn-level-transcript-store:U9", "panel body", "state", "loading") ;;
+    hides("turn-level-transcript-store:U9", "error message") .
+  eq saidBody(walk(RUN, broken) SOUP) =
+    shows("turn-level-transcript-store:U9", "error message", "says", "the fetch failed") .
+  ceq saidBody(walk(RUN, done(KEPT, NOTICE)) selected(STEP) SOUP) =
+    shows("turn-level-transcript-store:U9", "empty message", "kind", "no stored turns") ;;
+    shows("turn-level-transcript-store:U10", "empty message", "says",
+      if STEP == runningStep or STEP == queuedStep then "No turns yet: this step is still running or queued"
+      else "the retention explanation" fi)
+    if ofStep(STEP, KEPT) == noRows .
+  eq saidBody(SOUP) = nothingSaid [owise] .
+  op ofStep : Step Rows -> Rows .
+  eq ofStep(STEP, row(IDENT, STEP, KIND) :: ROWS) = row(IDENT, STEP, KIND) :: ofStep(STEP, ROWS) .
+  eq ofStep(STEP, ITEM :: ROWS) = ofStep(STEP, ROWS) [owise] .
+  eq ofStep(STEP, noRows) = noRows .
+  eq holds("turn-level-transcript-store:U9", justReopened walk(RUN, broken) SOUP) = false .
+  eq holds("turn-level-transcript-store:U9", SOUP) = true [owise] .
+  eq scenario("turn-level-transcript-store:U9") = reopened(broken) == flying(0, 0, noRows) .
+
+  *** @stmt U4 @12aba817 pages by cursor until hasMore is false, or a short page without it; no usable cursor ends it
+  ceq holds("turn-level-transcript-store:U4", walk(RUN, done(KEPT, complete)) turnsOf(RUN, ROWS) SOUP) = false
+    if KEPT =/= parsed(ROWS) .
+  eq holds("turn-level-transcript-store:U4", SOUP) = true [owise] .
+
+  *** @stmt U2 @12c9dff9 the parser keeps identity, nullable correlation and unknown kinds, and never throws
+  ceq holds("turn-level-transcript-store:U2", walk(RUN, done(KEPT, NOTICE)) SOUP) = false if parsed(KEPT) =/= KEPT .
+  eq holds("turn-level-transcript-store:U2", SOUP) = true [owise] .
+  eq scenario("turn-level-transcript-store:U2") =
+    parsed(row(1, finishedStep, oddKind) :: junk(2) :: junk(0)) == row(1, finishedStep, oddKind) .
+
+  *** @stmt U7 @17847980 a hook's cumulative turns fold to one line keeping the last
+  op fold : Rows -> Rows .
+  eq fold(REST :: row(IDENT, STEP, beat(HOOK, TIME)) :: PAGE :: row(SIZE, STEP, beat(HOOK, LATER)) :: TAIL) =
+    fold(REST :: row(SIZE, STEP, beat(HOOK, LATER)) :: PAGE :: TAIL) .
+  eq fold(ROWS) = ROWS [owise] .
+  eq scenario("turn-level-transcript-store:U7") =
+    fold(row(1, finishedStep, beat(1, 1)) :: row(2, finishedStep, beat(2, 2)) :: row(3, finishedStep, beat(1, 3)))
+    == row(3, finishedStep, beat(1, 3)) :: row(2, finishedStep, beat(2, 2)) .
+
+  *** @stmt U11 @3efaf36e the walk survives the double mount and still delivers
+  eq holds("turn-level-transcript-store:U11", walk(RUN, flying(CURSOR, PAGES, KEPT)) SOUP) = has(live, SOUP) .
+  eq holds("turn-level-transcript-store:U11", SOUP) = true [owise] .
+
+  *** @stmt U12 @13508786 the line-keyed read never returns a node-less row; the panel shows only correlated turns
+  eq holds("turn-level-transcript-store:U12", turn(IDENT, ENVELOPE:Envelope, noNode, BODY:Body)
+    served(request(byLine, CURSOR:Cursor, ASKED:Asked), IDS:Ids +> IDENT +> IDS':Ids, MORE) SOUP) = false .
+  eq holds("turn-level-transcript-store:U12", SOUP) = true [owise] .
+
+  eq say(walk(RUN, flying(CURSOR, PAGES, KEPT))) = "The walk fetches past row " + string(CURSOR, 10) + "." .
+  eq say(walk(RUN, done(KEPT, NOTICE))) = "The walk ends with " + string(count(KEPT), 10) + " turns." .
+  eq say(walk(RUN, broken)) = "The fetch failed." .
+  eq say(opening(RUN)) = "A run page is opening." .
+  eq say(onPage(RUN)) = "" .
+  eq say(leavesTo(RUN)) = "" .
+  eq say(turnsOf(RUN, ROWS)) = "" .
+  eq say(floorSends(SIZE, FLAG)) = "The Floor sends at most " + string(SIZE, 10) + " rows a page." .
+  eq say(selected(STEP)) = "A step is selected." .
+  eq say(may(CHANCE:Chance)) = "" .
+  eq say(panelOpen) = "The panel is open." .
+  eq say(panelShut) = "The panel is closed." .
+  eq say(live) = "" .
+  eq say(justReopened) = "The panel was reopened." .
+  eq act('panel-mounts) = "The panel mounts." .
+  eq act('panel-fetches-page) = "The panel fetches a page." .
+  eq act('fetch-fails) = "A fetch fails." .
+  eq act('panel-closes) = "The reader closes the panel." .
+  eq act('panel-reopens) = "The reader reopens the panel." .
+  eq act('reader-opens-run) = "The reader opens another run." .
+  eq act('strict-mode-remounts) = "Strict Mode mounts the panel again." .
+  eq claim("turn-level-transcript-store:U2") = "the panel keeps only rows with identity fields." .
+  eq claim("turn-level-transcript-store:U3") = "one walk at most, for the run on the page." .
+  eq claim("turn-level-transcript-store:U4") = "a walk that ends without notice holds every turn." .
+  eq claim("turn-level-transcript-store:U5") = "the walk is bounded and says when it stops short." .
+  eq claim("turn-level-transcript-store:U9") = "a failed walk is retried on reopen." .
+  eq claim("turn-level-transcript-store:U11") = "a walk in flight can still deliver." .
+  eq claim("turn-level-transcript-store:U12") = "the line-keyed read returns no node-less row." .
+endm

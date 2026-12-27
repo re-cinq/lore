@@ -1,0 +1,43 @@
+*** One entry per person across the channel's repos.
+*** @spec daily-digest spec.md#FR5
+mod DAILY-DIGEST-ENTRIES is
+  including DAILY-DIGEST-COLLECTED .
+  protecting SCREEN .
+
+  op sectionOff : Repo Column -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars AUTHOR ONE TWO : Person .
+  vars OWNER : Owner .
+  vars COLUMN : Column .
+  vars STATUS : Status .
+  vars NUMBER REF : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt P1 @53bddd2d one entry per person; a PR under its author, an issue under each assignee; by login
+  op entriesSaid : Soup -> Sayings .
+  eq entriesSaid(SOUP) =
+    says("daily-digest:P1", "digest people", "sorted by", "GitHub login") ;;
+    says("daily-digest:P2", "a person's next", "leads with", "open pull requests") .
+  eq holds("daily-digest:P1", gathered onGithub(REPO, issue(NUMBER, openNow, both(ONE, TWO))) SOUP) =
+    referenced(NUMBER, SOUP) or not keeps(REPO, nextList, SOUP)
+    or (has(line(nextList, ONE, NUMBER), SOUP) and has(line(nextList, TWO, NUMBER), SOUP)) .
+  eq holds("daily-digest:P1", gathered onGithub(REPO, pull(NUMBER, mergedInWindow, AUTHOR, REF)) SOUP) =
+    not keeps(REPO, didList, SOUP) or has(line(didList, AUTHOR, NUMBER), SOUP) .
+  eq holds("daily-digest:P1", SOUP) = true [owise] .
+
+  *** @stmt P2 @863f7f85 did is merged or closed, next leads with open PRs; only a closed issue goes under unassigned
+  eq holds("daily-digest:P2", line(nextList, unassigned, NUMBER) SOUP) = false .
+  eq holds("daily-digest:P2", SOUP) = true [owise] .
+
+  *** @stmt P3 @b38c714e a repo adds nothing to a list whose section it did not enable
+  eq keeps(REPO, COLUMN, sectionOff(REPO, COLUMN) SOUP) = false .
+  eq holds("daily-digest:P3", sectionOff(REPO, COLUMN) onGithub(REPO, pull(NUMBER, STATUS, AUTHOR, REF))
+    line(COLUMN, OWNER, NUMBER) SOUP) = false .
+  eq holds("daily-digest:P3", SOUP) = true [owise] .
+
+  eq say(sectionOff(REPO, COLUMN)) = repoName(REPO) + " did not enable the section of " + columnName(COLUMN) + "." .
+  eq claim("daily-digest:P1") = "a PR is listed under its author and an issue under each of its assignees." .
+  eq claim("daily-digest:P2") = "an open issue nobody is assigned to is left out." .
+  eq claim("daily-digest:P3") = "a repo adds nothing to a list whose section it did not enable." .
+endm

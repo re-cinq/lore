@@ -1,0 +1,62 @@
+*** The Daily digest card of the repo settings page.
+*** @spec daily-digest spec.md#FR10+—
+mod DAILY-DIGEST-PAGE is
+  including DAILY-DIGEST-LOOPS-TAB .
+
+  ops noChannel settingsPage : -> Fact [ctor] .
+
+  vars OLD BLOCK : Block .
+  vars SWITCH : Switch .
+  vars HOUR : Hour .
+  vars SOUP : Soup .
+
+  op timeText : Hour -> String .
+  eq timeText(nine) = "09:00" .
+  eq timeText(ten) = "10:00" .
+  eq timeText(hourUnsaid) = "" .
+  op hourOf : Block -> Hour .
+  eq hourOf(block(SWITCH, HOUR)) = HOUR .
+  eq hourOf(noBlock) = hourUnsaid .
+  op switchOf : Block -> Switch .
+  eq switchOf(block(SWITCH, HOUR)) = SWITCH .
+  eq switchOf(noBlock) = switchUnsaid .
+
+  *** @stmt T1 @081f5f9f the section follows the cross-repo field, prefilled from the stored block or the defaults
+  *** @stmt T2 @81f05026 it offers time, weekdays, timezones and sections, hints at a channel, has no switch
+  op pageSaid : Soup -> Sayings .
+  eq pageSaid(settingsPage stored(BLOCK) SOUP) =
+    shows("daily-digest:T1", "daily digest section", "after", "cross-repo field") ;;
+    shows("daily-digest:T1", "digest time field", "value", timeText(hourOf(resolved(BLOCK)))) ;;
+    shows("daily-digest:T2", "digest weekdays field", "offers", "the weekdays") ;;
+    shows("daily-digest:T2", "digest timezone field", "offers", "every zone the browser knows, and the stored one") ;;
+    shows("daily-digest:T2", "digest sections field", "offers", "the sections") ;;
+    hides("daily-digest:T2", "digest switch on the settings page") ;;
+    channelHint(SOUP) .
+  eq pageSaid(SOUP) = nothingSaid [owise] .
+  op channelHint : Soup -> Sayings .
+  eq channelHint(noChannel SOUP) = shows("daily-digest:T2", "slack channel hint", "text", "a Slack channel is needed") .
+  eq channelHint(SOUP) = hides("daily-digest:T2", "slack channel hint") [owise] .
+
+  *** @stmt T3 @6df0336f the card sends no enabled, merging keeps the switch; null clears and a later save starts afresh
+  rl [card-saved] : { settingsPage stored(OLD) SOUP } =>
+    { settingsPage stored(mergeBlock(block(switchUnsaid, ten), OLD)) SOUP } .
+  crl [digest-block-cleared] : { stored(OLD) tabLeft(SWITCH) SOUP } => { stored(noBlock) tabLeft(switchOff) SOUP }
+    if OLD =/= noBlock .
+  eq holds("daily-digest:T3", stored(BLOCK) tabLeft(SWITCH) SOUP) = switchOf(resolved(BLOCK)) == SWITCH .
+  eq holds("daily-digest:T3", SOUP) = true [owise] .
+
+  *** @stmt T4 @935ffb2a the page shows the same defaults the library resolves
+  op paritySaid : Soup -> Sayings .
+  eq paritySaid(settingsPage SOUP) =
+    says("daily-digest:T4", "digest default time", "value", "09:00") ;;
+    says("daily-digest:T4", "digest default days", "value", "Monday to Friday") ;;
+    says("daily-digest:T4", "digest default timezone", "value", "Europe/Berlin") ;;
+    says("daily-digest:T4", "digest default sections", "value", "every section") .
+  eq paritySaid(SOUP) = nothingSaid [owise] .
+
+  eq say(noChannel) = "The repo has no Slack channel." .
+  eq say(settingsPage) = "" .
+  eq act('card-saved) = "The settings card is saved with the time 10:00." .
+  eq act('digest-block-cleared) = "The digest block is cleared with digest null." .
+  eq claim("daily-digest:T3") = "saving the card keeps the switch as the Loops tab left it." .
+endm

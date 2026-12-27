@@ -1,0 +1,82 @@
+*** NFR-2: the debug trace, the audit log, and the health of the embedder.
+*** @spec context-assembly spec.md#NFR-2
+mod CONTEXT-ASSEMBLY-OBSERVABILITY is
+  including CONTEXT-ASSEMBLY-TRACE .
+
+  *** a provider with something to call with (Vertex always), or one without
+  ops embedderKeyed embedderKeyless : -> Fact [ctor] .
+  *** how many embedding calls in a row have failed
+  op failures : Nat -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars COUNT : Nat .
+
+  *** @stmt O3 @57763d10 embedder health is a value; three failures in a row is degraded and the block says so
+  op degraded : Soup -> Bool .
+  eq degraded(failures(3) SOUP) = true .
+  eq degraded(SOUP) = false [owise] .
+  op failed : Soup -> Soup .
+  ceq failed(embedderKeyed failures(COUNT) SOUP) = embedderKeyed failures(COUNT + 1) SOUP if COUNT < 3 .
+  eq failed(SOUP) = SOUP [owise] .
+  crl [embedding-gets-no-vector] : { failures(COUNT) SOUP } => { failed(failures(COUNT) SOUP) }
+    if COUNT < 3 /\ open(SOUP) .
+  crl [embedding-call-succeeds] : { embedderKeyed failures(COUNT) SOUP } => { embedderKeyed failures(0) SOUP }
+    if COUNT > 0 /\ open(SOUP) .
+  eq scenario("context-assembly:O3") =
+    degraded(failed(failed(failed(embedderKeyed failures(0))))) and
+    not degraded(failed(failed(embedderKeyed failures(0)))) .
+
+  *** @stmt O4 @454823ed no embedder configured is a mode: no failure counted, never degraded, no warning
+  ceq holds("context-assembly:O4", embedderKeyless failures(COUNT) SOUP) = false if COUNT > 0 .
+  eq holds("context-assembly:O4", SOUP) = true [owise] .
+
+  *** @stmt O1 @e733d6c8 debug=1 returns a full trace of every section
+  *** @stmt O2 @b5086085 the audit log records each call
+  op observabilitySaid : Soup -> Sayings .
+  eq observabilitySaid(SOUP) =
+    answers("context-assembly:O2", "lore_assemble_context", "audit log records",
+      "query, template used, sources hit, total tokens returned") ;;
+    answers("context-assembly:O3", "embedding service", "keeps",
+      "lastOkAt, lastFailureAt, lastStatus, consecutiveFailures") ;;
+    answers("context-assembly:O3", "embedding service", "status of a refused call", "its HTTP status") ;;
+    answers("context-assembly:O3", "embedding service", "status of a call that never left", "null") ;;
+    traceMore(SOUP) ;; warning(SOUP) ;; health(SOUP) .
+
+  op traceMore : Soup -> Sayings .
+  eq traceMore(traced SOUP) =
+    answers("context-assembly:O1", "GET /api/context?debug=1", "trace of each section's tokens",
+      "allocated budget, raw and final, truncation") ;;
+    answers("context-assembly:O1", "GET /api/context?debug=1", "trace of each section's documents",
+      "with provenance") ;;
+    degradedTrace(SOUP) .
+  eq traceMore(SOUP) = nothingSaid [owise] .
+  op degradedTrace : Soup -> Sayings .
+  eq degradedTrace(failures(3) SOUP) =
+    answers("context-assembly:O3", "GET /api/context?debug=1", "trace carries", "embedderDegraded") .
+  eq degradedTrace(SOUP) = nothingSaid [owise] .
+
+  op warning : Soup -> Sayings .
+  ceq warning(SOUP) =
+    answers("context-assembly:O3", "lore_assemble_context", "keyword-only warning", "prepended to the block")
+    if answered(SOUP) /\ degraded(SOUP) .
+  ceq warning(embedderKeyless SOUP) =
+    answers("context-assembly:O4", "lore_assemble_context", "keyword-only warning", "none")
+    if answered(SOUP) .
+  eq warning(SOUP) = nothingSaid [owise] .
+
+  op health : Soup -> Sayings .
+  eq health(embedderKeyless SOUP) =
+    answers("context-assembly:O4", "GET /healthz", "configured", "false") ;;
+    answers("context-assembly:O4", "GET /healthz", "mode", "keyword") ;;
+    answers("context-assembly:O4", "embedding service", "start line says the mode", "once") .
+  eq health(embedderKeyed SOUP) =
+    answers("context-assembly:O4", "GET /healthz", "mode", "hybrid") .
+  eq health(SOUP) = nothingSaid [owise] .
+
+  eq say(embedderKeyed) = "The embedding provider has something to call with." .
+  eq say(embedderKeyless) = "The embedding provider was given no key." .
+  eq say(failures(COUNT)) = string(COUNT, 10) + " embedding calls in a row have failed." .
+  eq act('embedding-gets-no-vector) = "An embedding is asked for and no vector comes back." .
+  eq act('embedding-call-succeeds) = "An embedding call succeeds." .
+  eq claim("context-assembly:O4") = "an install with no embedder configured counts no failure." .
+endm

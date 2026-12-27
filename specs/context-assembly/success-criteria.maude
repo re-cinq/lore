@@ -1,0 +1,30 @@
+*** Success Criteria: what the finished tool is measured by.
+*** @spec context-assembly spec.md#Success+Criteria
+mod CONTEXT-ASSEMBLY-SUCCESS is
+  including CONTEXT-ASSEMBLY-BUDGET .
+  including CONTEXT-ASSEMBLY-TEMPLATES .
+
+  vars SOUP : Soup .
+
+  *** @stmt U1 @10389b6c one call replaces three or more separate tool calls
+  eq holds("context-assembly:U1", SOUP) = holds("context-assembly:A5", SOUP) .
+
+  *** @stmt U3 @bfd0397c the output never exceeds the requested limit
+  eq holds("context-assembly:U3", SOUP) = holds("context-assembly:C4", SOUP) .
+
+  *** @stmt U4 @eaa47fc0 adding or modifying a template takes a YAML file change and no code
+  eq holds("context-assembly:U4", SOUP) = holds("context-assembly:B5", SOUP) .
+
+  *** @stmt U2 @169a12b5 the review template is measurably more relevant for review than get_context
+  *** @stmt U5 @2103e765 latency stays under 500ms despite multiple sources
+  op successSaid : Soup -> Sayings .
+  eq successSaid(SOUP) =
+    answers("context-assembly:U2", "lore_assemble_context", "review template against get_context",
+      "measurably more relevant") ;;
+    answers("context-assembly:U4", "template files", "adding or modifying one takes", "a YAML file, no code") ;;
+    answers("context-assembly:U5", "lore_assemble_context", "returns within", "500ms") .
+
+  eq claim("context-assembly:U1") = "one call replaces the separate calls." .
+  eq claim("context-assembly:U3") = "the output never exceeds the requested limit." .
+  eq claim("context-assembly:U4") = "a new YAML template is used without a code change." .
+endm

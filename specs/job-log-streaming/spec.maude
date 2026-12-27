@@ -1,0 +1,7 @@
+*** Job log streaming: a node's log read through lore-api and drawn by the run page. The whole of its parts.
+*** @spec job-log-streaming spec.md
+mod JOB-LOG-STREAMING is
+  including JOB-LOG-STREAMING-SOURCE .
+  including JOB-LOG-STREAMING-PANEL .
+  including JOB-LOG-STREAMING-ENTRIES .
+endm

@@ -1,0 +1,146 @@
+*** Where a node's log comes from, and the web-ui read of lore-api's route.
+*** @spec job-log-streaming spec.md#Where+a,The+web-ui
+mod JOB-LOG-STREAMING-SOURCE is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+
+  sorts Name Caller Phase Text Answer .
+  *** names asked of run-1: two stored nodes of it, a stored node of run-2, a floor visit of each run, a pod name
+  ops reviewNode prunedNode otherRunNode visitOne otherVisit podName : -> Name [ctor] .
+  ops reader outsider : -> Caller [ctor] .
+  ops running succeeded failed : -> Phase [ctor] .
+  ops noText lineOne lineTwo : -> Text [ctor] .
+  op _::_ : Text Text -> Text [ctor assoc id: noText] .
+  op archived : Phase Text -> Answer [ctor] .
+  op live : Phase Text -> Answer [ctor] .
+  op noRecords : Phase -> Answer [ctor] .
+  ops notFound forbidden unknownWhy : -> Answer [ctor] .
+
+  ops database noDatabase : -> Fact [ctor] .
+  op storedNode : Name Phase Text -> Fact [ctor] .
+  op visit : Phase Text -> Fact [ctor] .
+  op asks : Caller Name -> Fact [ctor] .
+  op answered : Caller Name Answer -> Fact [ctor] .
+  *** bookkeeping: which reads were made for a name
+  op askedFloor : Name -> Fact [ctor] .
+  op readLog : Caller Name -> Fact [ctor] .
+
+  vars NAME : Name .
+  vars CALLER : Caller .
+  vars PHASE : Phase .
+  vars TEXT LINE REST : Text .
+  vars ANSWER : Answer .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  op route : -> String .
+  eq route = "GET /api/assembly-runs/{id}/nodes/{name}/logs" .
+
+  op floorName : Name -> Bool .
+  eq floorName(NAME) = NAME == visitOne or NAME == otherVisit .
+
+  op stored : Name Soup -> Bool .
+  eq stored(NAME, database storedNode(NAME, PHASE, TEXT) SOUP) = true .
+  eq stored(NAME, SOUP) = false [owise] .
+
+  op lineCount : Text -> Nat .
+  eq lineCount(noText) = 0 .
+  ceq lineCount(LINE :: REST) = s lineCount(REST) if LINE =/= noText /\ REST =/= noText .
+  eq lineCount(lineOne) = 1 .
+  eq lineCount(lineTwo) = 1 .
+
+  *** @stmt S4 @f43aaaf4 a tail keeps the last N lines of the stored log
+  op lastLines : Nat Text -> Text .
+  ceq lastLines(COUNT, LINE :: REST) = lastLines(COUNT, REST)
+    if lineCount(LINE) == 1 /\ REST =/= noText /\ lineCount(LINE :: REST) > COUNT .
+  eq lastLines(COUNT, TEXT) = TEXT [owise] .
+  eq scenario("job-log-streaming:S4") = lastLines(1, lineOne :: lineTwo) == lineTwo .
+
+  *** @stmt S3 @61fb8399 a stored node's chunks are joined, marked archived, with its outcome as phase
+  *** @stmt S5 @a0640587 a node whose stdout was pruned or never stored answers no-records
+  op storedAnswer : Name Soup -> Answer .
+  eq storedAnswer(otherRunNode, SOUP) = notFound .
+  eq storedAnswer(NAME, storedNode(NAME, PHASE, noText) SOUP) = noRecords(PHASE) [owise] .
+  eq storedAnswer(NAME, storedNode(NAME, PHASE, TEXT) SOUP) = archived(PHASE, TEXT) [owise] .
+  eq scenario("job-log-streaming:S3") =
+    storedAnswer(reviewNode, storedNode(reviewNode, succeeded, lineOne :: lineTwo))
+    == archived(succeeded, lineOne :: lineTwo) .
+  eq scenario("job-log-streaming:S5") =
+    storedAnswer(prunedNode, storedNode(prunedNode, failed, noText)) == noRecords(failed) .
+
+  *** @stmt S9 @1d888066 each log record is one line, and the phase is Succeeded once the visit reported success
+  *** @stmt S10 @b6bb754e the last tail lines, Running while the visit has no report
+  *** @stmt S11 @19f9a779 an open visit with no record answers an available, empty log
+  *** @stmt S12 @2974c7d6 an ended visit with no record answers no-records and its phase
+  op visitAnswer : Phase Text -> Answer .
+  eq visitAnswer(running, TEXT) = live(running, TEXT) .
+  eq visitAnswer(PHASE, noText) = noRecords(PHASE) [owise] .
+  eq visitAnswer(PHASE, TEXT) = live(PHASE, TEXT) [owise] .
+  eq scenario("job-log-streaming:S9") = visitAnswer(succeeded, lineOne) == live(succeeded, lineOne) .
+  eq scenario("job-log-streaming:S10") =
+    visitAnswer(running, lastLines(1, lineOne :: lineTwo)) == live(running, lineTwo) .
+  eq scenario("job-log-streaming:S11") = visitAnswer(running, noText) == live(running, noText) .
+  eq scenario("job-log-streaming:S12") = visitAnswer(failed, noText) == noRecords(failed) .
+
+  *** @stmt S2 @b684532d Postgres is asked first, the floor only for a name it has no node for or with no database
+  *** @stmt S7 @e3935815 for a floor- name the visit's log records are read from the floor
+  *** @stmt S8 @441fd53f nothing for another run's visit; without the floor- prefix nothing, and the floor is not asked
+  op readNode : Name Soup -> Answer .
+  ceq readNode(NAME, SOUP) = storedAnswer(NAME, SOUP) if stored(NAME, SOUP) .
+  ceq readNode(visitOne, visit(PHASE, TEXT) SOUP) = visitAnswer(PHASE, TEXT)
+    if not stored(visitOne, SOUP) .
+  eq readNode(NAME, SOUP) = notFound [owise] .
+  op floorReads : Name Soup -> Soup .
+  ceq floorReads(NAME, SOUP) = askedFloor(NAME) if floorName(NAME) /\ not stored(NAME, SOUP) .
+  eq floorReads(NAME, SOUP) = none [owise] .
+
+  eq holds("job-log-streaming:S2", database storedNode(NAME, PHASE, TEXT) askedFloor(NAME) SOUP) = false .
+  eq holds("job-log-streaming:S2", SOUP) = true [owise] .
+  ceq holds("job-log-streaming:S8", askedFloor(NAME) SOUP) = false if not floorName(NAME) .
+  ceq holds("job-log-streaming:S8", answered(CALLER, otherVisit, ANSWER) SOUP) = false
+    if ANSWER =/= notFound /\ ANSWER =/= forbidden .
+  eq holds("job-log-streaming:S8", SOUP) = true [owise] .
+
+  *** @stmt S1 @f6a7a371 lore-api serves the route and answers 404 for a name that is no node of the run
+  *** @stmt S14 @a29d5865 a person who cannot read the repository gets 403 before the log is read
+  *** @stmt S15 @c7d29472 404 for a floor node name that is no visit of the run
+  crl [route-serves-reader] : { asks(reader, NAME) SOUP } =>
+    { answered(reader, NAME, readNode(NAME, SOUP)) readLog(reader, NAME) floorReads(NAME, SOUP) SOUP }
+    if not has(askedFloor(NAME), SOUP) .
+  rl [route-refuses-outsider] : { asks(outsider, NAME) SOUP } => { answered(outsider, NAME, forbidden) SOUP } .
+
+  eq holds("job-log-streaming:S14", answered(outsider, NAME, ANSWER) readLog(outsider, NAME) SOUP) = false .
+  eq holds("job-log-streaming:S14", SOUP) = true [owise] .
+
+  *** @stmt S6 @4aa4b081 the stored read answers nothing for another run's node or a name Postgres lacks
+  eq scenario("job-log-streaming:S6") =
+    storedAnswer(otherRunNode, storedNode(otherRunNode, succeeded, lineOne)) == notFound .
+  ceq holds("job-log-streaming:S6", answered(CALLER, otherRunNode, ANSWER) SOUP) = false
+    if ANSWER =/= notFound /\ ANSWER =/= forbidden .
+  eq holds("job-log-streaming:S6", SOUP) = true [owise] .
+
+  *** @stmt S13 @3b022e88 the browser reads the log over the live socket from lore-api's route
+  op sourceSaid : -> Sayings .
+  eq sourceSaid =
+    answersTo("job-log-streaming:S14", "no repo access", route, "status", "403") ;;
+    answersTo("job-log-streaming:S1", "a name of no node of the run", route, "status", "404") ;;
+    answersTo("job-log-streaming:S15", "a floor name of no visit of the run", route, "status", "404") ;;
+    says("job-log-streaming:S9", "floor log line", "reads as", "its time then its body") ;;
+    says("job-log-streaming:S13", "run page", "reads pod logs over", "the live socket") .
+
+  eq say(database) = "lore-api has a database." .
+  eq say(noDatabase) = "lore-api has no database." .
+  eq say(storedNode(NAME, PHASE, TEXT)) = "Postgres holds a node." .
+  eq say(visit(PHASE, TEXT)) = "The floor holds the visit." .
+  eq say(asks(CALLER, NAME)) = "Someone asks for a node's log." .
+  eq say(answered(CALLER, NAME, ANSWER)) = "lore-api answers." .
+  eq say(askedFloor(NAME)) = "The floor is asked." .
+  eq say(readLog(CALLER, NAME)) = "The log is read." .
+  eq act('route-serves-reader) = "lore-api serves a reader." .
+  eq act('route-refuses-outsider) = "lore-api refuses a person without access." .
+  eq claim("job-log-streaming:S2") = "the floor is not asked for a node Postgres has." .
+  eq claim("job-log-streaming:S6") = "one run's name cannot read another run's log." .
+  eq claim("job-log-streaming:S8") = "the floor is asked only for floor- names and answers only the run's own." .
+  eq claim("job-log-streaming:S14") = "nothing is read for a person without access." .
+endm

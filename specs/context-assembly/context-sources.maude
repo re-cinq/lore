@@ -1,0 +1,132 @@
+*** FR-2: the sources a call reads, how their hits are ranked, and the linked repositories.
+*** @spec context-assembly spec.md#FR-2
+mod CONTEXT-ASSEMBLY-SOURCES is
+  including CONTEXT-ASSEMBLY-TOOL .
+
+  op crossRepo : -> Source [ctor] .
+  op disabled : -> Reason [ctor] .
+  *** bookkeeping: cross-repo context was asked for; the block holds a linked repository's chunks
+  ops askedAcross linkedChunks : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars STORE : Backend .
+  vars SOURCE : Source .
+  vars REASON : Reason .
+  vars SHARE TOKENS : Nat .
+
+  op taken : Backend Source Soup -> Bool .
+  eq taken(STORE, SOURCE, given(STORE, SOURCE) SOUP) = true .
+  eq taken(STORE, SOURCE, omitted(STORE, SOURCE, REASON) SOUP) = true .
+  eq taken(STORE, SOURCE, SOUP) = false [owise] .
+
+  *** @stmt G1 @d974ea05 repo context is retrieved
+  ceq holds("context-assembly:G1", block(lore, stdTemplate, TOKENS) SOUP) = false if not taken(lore, repo, SOUP) .
+  eq holds("context-assembly:G1", SOUP) = true [owise] .
+
+  *** @stmt G2 @4c3dcdd0 ADRs are retrieved
+  ceq holds("context-assembly:G2", block(lore, stdTemplate, TOKENS) SOUP) = false if not taken(lore, adrs, SOUP) .
+  eq holds("context-assembly:G2", SOUP) = true [owise] .
+
+  *** @stmt G3 @6aaf2465 agent and shared pool memories are retrieved
+  ceq holds("context-assembly:G3", block(lore, stdTemplate, TOKENS) SOUP) = false
+    if not taken(lore, memories, SOUP) .
+  eq holds("context-assembly:G3", SOUP) = true [owise] .
+
+  *** @stmt G4 @b6b798c6 facts come from fact search, under utopia too from the hits of Utopia's memory search
+  ceq holds("context-assembly:G4", block(lore, stdTemplate, TOKENS) SOUP) = false if not taken(lore, facts, SOUP) .
+  eq holds("context-assembly:G4", SOUP) = true [owise] .
+  op factHits : Soup -> Soup .
+  eq factHits(omitted(utopia, facts, storeNotRead) SOUP) = given(utopia, facts) SOUP .
+  eq factHits(SOUP) = SOUP [owise] .
+  crl [utopia-search-finds-a-fact] : { reader mirror SOUP } =>
+    { factHits(answer(call(noTemplate, 0, utopia), reader mirror SOUP)) } if not answered(SOUP) .
+
+  *** @stmt G5 @7a2b77c1 graph entities one hop out, looked up by the query's three most distinctive terms
+  ceq holds("context-assembly:G5", block(lore, stdTemplate, TOKENS) SOUP) = false if not taken(lore, graph, SOUP) .
+  eq holds("context-assembly:G5", SOUP) = true [owise] .
+
+  *** @stmt G6 @2793e92a Recent Episodes asks memory search for episodes as such
+  ceq holds("context-assembly:G6", block(lore, stdTemplate, TOKENS) SOUP) = false
+    if not taken(lore, episodes, SOUP) .
+  eq holds("context-assembly:G6", SOUP) = true [owise] .
+
+  *** @stmt G18 @fd79e05a every source read is bound to the queried repo, so only its own context is assembled
+  eq holds("context-assembly:G18", linkedChunks SOUP) = false .
+  eq holds("context-assembly:G18", SOUP) = true [owise] .
+
+  *** @stmt G20 @613ffd79 a request for cross-repo context yields a Linked Repos section
+  op hasLore : Soup -> Bool .
+  eq hasLore(spent(lore, SHARE) SOUP) = true .
+  eq hasLore(SOUP) = false [owise] .
+  op across : Soup -> Soup .
+  ceq across(SOUP) = askedAcross linkedChunks given(lore, crossRepo) SOUP if hasLore(SOUP) .
+  eq across(SOUP) = askedAcross omitted(utopia, crossRepo, storeNotRead) SOUP [owise] .
+  crl [agent-asks-across-linked-repos] : { SOUP } => { across(answer(call(noTemplate, 0, unset), SOUP)) }
+    if not answered(SOUP) .
+  ceq holds("context-assembly:G20", askedAcross SOUP) = false
+    if not (taken(lore, crossRepo, SOUP) or taken(utopia, crossRepo, SOUP)) .
+  eq holds("context-assembly:G20", SOUP) = true [owise] .
+
+  *** @stmt G21 @6354939f with no linked repo the section is disabled and nothing else is searched
+  op alone : Soup -> Soup .
+  ceq alone(SOUP) = askedAcross omitted(lore, crossRepo, disabled) SOUP if hasLore(SOUP) .
+  eq alone(SOUP) = askedAcross omitted(utopia, crossRepo, storeNotRead) SOUP [owise] .
+  crl [agent-asks-across-with-none-linked] : { SOUP } => { alone(answer(call(noTemplate, 0, unset), SOUP)) }
+    if not answered(SOUP) .
+  ceq holds("context-assembly:G21", omitted(STORE, crossRepo, disabled) SOUP) = false
+    if has(linkedChunks, SOUP) or has(given(STORE, crossRepo), SOUP) .
+  eq holds("context-assembly:G21", SOUP) = true [owise] .
+
+  *** @stmt G7 @2da81073 sources are retrieved in parallel
+  *** @stmt G8 @e76f3de3 repo, code and adrs rank by a hybrid, keyword only without an embedding
+  *** @stmt G9 @2eafbed1 chunks of one path or hash are de-duplicated, keeping the best copy
+  *** @stmt G10 @2fa1f102 a code source gives implementation and review tasks the source files
+  *** @stmt G11 @679b594d the keyword leg searches distinctive terms, one helper with memory search
+  *** @stmt G12 @586e63a5 scores are rescaled so the top result is 1.00
+  *** @stmt G13 @9b0d48af a hybrid hit carries its cosine similarity
+  *** @stmt G14 @aa686c5b chunks of one source path merge into one document of at most three
+  *** @stmt G15 @38e1277a memory hits are measured too
+  *** @stmt G16 @c47a2d4a a document is emitted in its highest-priority emitted section only
+  *** @stmt G17 @e36b3d81 the graph source returns the queried repo's entities only
+  *** @stmt G19 @e6807cdf chunk reads resolve the repo's chunk schema, cross_repo one per linked repo
+  *** @stmt G22 @500662e8 the vector leg survives a sparse content type and reports its rows
+  op sourcesSaid : Soup -> Sayings .
+  eq sourcesSaid(SOUP) =
+    answers("context-assembly:G4", "lore_assemble_context", "facts asked of memory search as", "fact") ;;
+    answers("context-assembly:G5", "lore_assemble_context", "graph terms", "the three most distinctive") ;;
+    answers("context-assembly:G6", "lore_assemble_context", "episodes asked of memory search as", "episode") ;;
+    answers("context-assembly:G7", "lore_assemble_context", "retrieval", "parallel") ;;
+    answers("context-assembly:G8", "lore_assemble_context", "ranking with an embedding", "vector and BM25 fused") ;;
+    answers("context-assembly:G8", "lore_assemble_context", "ranking without one", "keyword, matches only") ;;
+    answers("context-assembly:G9", "lore_assemble_context", "kept of the chunks of one path", "the best copy") ;;
+    answers("context-assembly:G9", "lore_assemble_context", "kept of twins by content hash", "the best copy") ;;
+    answers("context-assembly:G10", "lore_assemble_context", "code for implementation and review", "source files") ;;
+    answers("context-assembly:G11", "lore_assemble_context", "keyword leg terms", "distinctive, capped") ;;
+    answers("context-assembly:G12", "lore_assemble_context", "top relevance", "1.00") ;;
+    answers("context-assembly:G13", "lore_assemble_context", "similarity of a fallback hit", "none") ;;
+    answers("context-assembly:G14", "lore_assemble_context", "kept of the chunks of one path", "best three, merged") ;;
+    answers("context-assembly:G14", "lore_assemble_context", "document tags for one path", "one") ;;
+    answers("context-assembly:G15", "lore_assemble_context", "keyword-only memory, full vector leg",
+      "the leg's lowest similarity") ;;
+    answers("context-assembly:G16", "lore_assemble_context", "sections a document is in", "its highest only") ;;
+    answers("context-assembly:G17", "lore_assemble_context", "graph entities", "the queried repo's only") ;;
+    answers("context-assembly:G19", "lore_assemble_context", "chunk schema", "team schema, else org_shared") ;;
+    answers("context-assembly:G22", "lore_assemble_context", "trace of the vector leg", "vectorLegRows") .
+
+  eq titled(crossRepo) = "Linked Repos" .
+  eq say(askedAcross) = "Cross-repo context was asked for." .
+  eq say(linkedChunks) = "The block holds chunks of a linked repository." .
+  eq say(omitted(STORE, SOURCE, disabled)) = "The " + titled(SOURCE) + " section is disabled." .
+  eq act('utopia-search-finds-a-fact) = "An agent calls naming utopia, and Utopia's memory search finds a fact." .
+  eq act('agent-asks-across-linked-repos) = "An agent asks for cross-repo context where a repo is linked." .
+  eq act('agent-asks-across-with-none-linked) = "An agent asks for cross-repo context where no repo is linked." .
+  eq claim("context-assembly:G1") = "repo context is retrieved." .
+  eq claim("context-assembly:G2") = "ADRs are retrieved." .
+  eq claim("context-assembly:G3") = "memories are retrieved." .
+  eq claim("context-assembly:G4") = "facts are retrieved." .
+  eq claim("context-assembly:G5") = "the graph is retrieved." .
+  eq claim("context-assembly:G6") = "episodes are retrieved." .
+  eq claim("context-assembly:G18") = "a task assembles only its own repo's context." .
+  eq claim("context-assembly:G20") = "a cross-repo request yields the Linked Repos section." .
+  eq claim("context-assembly:G21") = "with no linked repo no other repo is read." .
+endm

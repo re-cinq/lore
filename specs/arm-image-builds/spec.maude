@@ -1,0 +1,7 @@
+*** The ARM image builds spec as a whole: its parts by section of the spec.
+*** @spec arm-image-builds spec.md
+mod ARM-IMAGE-BUILDS is
+  including ARM-IMAGE-BUILDS-REQUIREMENTS .
+  including ARM-IMAGE-BUILDS-OUTCOMES .
+  including ARM-IMAGE-BUILDS-DELIVERY .
+endm

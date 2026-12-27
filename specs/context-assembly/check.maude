@@ -1,0 +1,39 @@
+*** What the check of the context assembly spec runs: the kernel, the parts, where a search starts.
+load ../../kernel/all.maude
+load default-assembly.maude
+load assemble-tool.maude
+load task-templates.maude
+load token-budget.maude
+load traceable-assembly.maude
+load context-sources.maude
+load template-system.maude
+load budget-allocation.maude
+load output-format.maude
+load performance.maude
+load observability.maude
+load scope.maude
+load success-criteria.maude
+load spec.maude
+
+mod CONTEXT-ASSEMBLY-CHECK is
+  including CONTEXT-ASSEMBLY .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "context-assembly" .
+  eq start("install") =
+    noReader noMirror notInConfig bestIn(utopia)
+    installLayer(unset) repoLayer(unset) contextBackend(unset)
+    offeredInstall(utopia) offeredContext(both) offeredContext(dgraph) offeredLayer(lore) offeredLayer(both) .
+  *** the embedder's health is walked in worlds of its own, to keep the first one small
+  eq start("embedder") =
+    noReader noMirror notInConfig bestIn(utopia)
+    installLayer(unset) repoLayer(unset) contextBackend(unset) embedderKeyed failures(0) .
+  eq start("keyless") =
+    noReader noMirror notInConfig bestIn(utopia)
+    installLayer(unset) repoLayer(unset) contextBackend(unset) embedderKeyless failures(0) .
+  eq said(SOUP) = toolSaid(SOUP) ;; defaultSaid(SOUP) ;; traceSaid(SOUP) ;; sourcesSaid(SOUP)
+    ;; templateSaid(SOUP) ;; allocationSaid(SOUP) ;; formatSaid(SOUP) ;; performanceSaid(SOUP)
+    ;; observabilitySaid(SOUP) ;; scopeSaid(SOUP) ;; successSaid(SOUP) .
+endm

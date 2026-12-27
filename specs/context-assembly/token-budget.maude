@@ -1,0 +1,53 @@
+*** Scenario 3: a call that gives a token budget, and what is trimmed to fit it.
+*** @spec context-assembly spec.md#Scenario+3
+mod CONTEXT-ASSEMBLY-BUDGET is
+  including CONTEXT-ASSEMBLY-TOOL .
+
+  vars SOUP : Soup .
+  vars STORE REQUEST : Backend .
+  vars TEMPLATE : Template .
+  vars SOURCE : Source .
+  vars ASKED : Nat .
+
+  *** @stmt C1 @ad321673 an agent calls the tool with max_tokens
+  crl [agent-calls-with-budget] : { SOUP } => { answer(call(noTemplate, 8000, unset), SOUP) }
+    if not answered(SOUP) .
+  crl [agent-calls-with-smallest-budget] : { SOUP } => { answer(call(noTemplate, 2000, unset), SOUP) }
+    if not answered(SOUP) .
+
+  *** @stmt C2 @15ca3dd6 the most relevant context is assembled within the budget
+  eq holds("context-assembly:C2", SOUP) = holds("context-assembly:A7", SOUP) .
+
+  *** @stmt C3 @7c7f6a38 lower-priority sections are truncated or omitted to fit
+  ceq holds("context-assembly:C3", trimmed(STORE, SOURCE) SOUP) = false if essential(SOURCE) .
+  ceq holds("context-assembly:C3", omitted(STORE, SOURCE, exhausted) SOUP) = false if essential(SOURCE) .
+  eq holds("context-assembly:C3", SOUP) = true [owise] .
+
+  *** @stmt C4 @f48ced14 the output never exceeds max_tokens
+  ceq holds("context-assembly:C4", asked(call(TEMPLATE, ASKED, REQUEST)) SOUP) = false
+    if ASKED > 0 /\ total(SOUP) > ASKED .
+  eq holds("context-assembly:C4", SOUP) = true [owise] .
+
+  *** @stmt C5 @b9dd9f96 higher-priority sections are preserved and lower ones trimmed
+  op cutHigh : Soup -> Bool .
+  eq cutHigh(trimmed(STORE, repo) SOUP) = true .
+  eq cutHigh(trimmed(STORE, adrs) SOUP) = true .
+  eq cutHigh(omitted(STORE, repo, exhausted) SOUP) = true .
+  eq cutHigh(omitted(STORE, adrs, exhausted) SOUP) = true .
+  eq cutHigh(SOUP) = false [owise] .
+  ceq holds("context-assembly:C5", SOUP) = false if cutHigh(SOUP) .
+  eq holds("context-assembly:C5", SOUP) = true [owise] .
+
+  *** @stmt C6 @98451a87 a very small budget returns only the most essential context
+  ceq holds("context-assembly:C6", block(STORE, TEMPLATE, 2000) given(REQUEST, SOURCE) SOUP) = false
+    if not essential(SOURCE) .
+  eq holds("context-assembly:C6", SOUP) = true [owise] .
+
+  eq act('agent-calls-with-budget) = "An agent calls the tool with max_tokens 8000." .
+  eq act('agent-calls-with-smallest-budget) = "An agent calls the tool with max_tokens 2000." .
+  eq claim("context-assembly:C2") = "the most relevant context is assembled within the budget." .
+  eq claim("context-assembly:C3") = "only lower-priority sections are cut to fit." .
+  eq claim("context-assembly:C4") = "the output never exceeds max_tokens." .
+  eq claim("context-assembly:C5") = "higher-priority sections are preserved." .
+  eq claim("context-assembly:C6") = "a very small budget returns only the most essential context." .
+endm

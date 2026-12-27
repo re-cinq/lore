@@ -1,0 +1,83 @@
+*** The week's thread, the record of posts, and the claim that lets one run post once.
+*** @spec daily-digest spec.md#FR7
+mod DAILY-DIGEST-THREAD is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Run Source Outcome Answer .
+  ops runOne runTwo : -> Run [ctor] .
+  ops byUpload byRunClosed : -> Source [ctor] .
+  ops runPosted runFailed : -> Outcome [ctor] .
+  op okAnswer : -> Answer [ctor] .
+  ops refusedWith failedWith : String -> Answer [ctor] .
+
+  op arrived : Run Source -> Fact [ctor] .
+  ops claimed sending reply : Run -> Fact [ctor] .
+  op weekParent : -> Fact [ctor] .
+  op recorded : Run Outcome -> Fact [ctor] .
+
+  vars RUN : Run .
+  vars SOURCE : Source .
+  vars ERROR : String .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt W1 @5b8b6065 one thread per channel per ISO week, its parent naming the week and the repos
+  eq holds("daily-digest:W1", weekParent weekParent SOUP) = false .
+  eq holds("daily-digest:W1", SOUP) = true [owise] .
+
+  *** @stmt W2 @b1867842 the first digest of a week posts the parent, every digest replies inside without broadcast
+  crl [week-parent-posted] : { sending(RUN) SOUP } => { weekParent sending(RUN) SOUP } if not has(weekParent, SOUP) .
+  rl [digest-replied] : { sending(RUN) weekParent SOUP } =>
+    { reply(RUN) recorded(RUN, runPosted) weekParent SOUP } .
+  eq holds("daily-digest:W2", reply(RUN) SOUP) = has(weekParent, SOUP) .
+  eq holds("daily-digest:W2", SOUP) = true [owise] .
+  op threadSaid : Soup -> Sayings .
+  eq threadSaid(weekParent SOUP) = says("daily-digest:W2", "channel", "digest messages a week", "one") .
+  eq threadSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt W3 @96541159 every post is recorded; the last finished one is the watermark, the last 14 ride on
+  eq holds("daily-digest:W3", reply(RUN) SOUP) = has(recorded(RUN, runPosted), SOUP) .
+  eq holds("daily-digest:W3", SOUP) = true [owise] .
+  op ridden : Nat -> Nat .
+  eq ridden(COUNT) = if COUNT > 14 then 14 else COUNT fi .
+  eq scenario("daily-digest:W3") = ridden(20) == 14 and ridden(3) == 3 .
+
+  *** @stmt W4 @9259c0d7 claimed before Slack; refused early keeps the thread, once partly out it counts as posted
+  crl [delivery-claimed] : { arrived(RUN, SOURCE) SOUP } => { claimed(RUN) sending(RUN) SOUP }
+    if not has(claimed(RUN), SOUP) .
+  rl [slack-refuses] : { sending(RUN) SOUP } => { recorded(RUN, runFailed) SOUP } .
+  rl [slack-refuses-midway] : { sending(RUN) weekParent SOUP } =>
+    { reply(RUN) recorded(RUN, runPosted) weekParent SOUP } .
+  eq holds("daily-digest:W4", reply(RUN) reply(RUN) SOUP) = false .
+  eq holds("daily-digest:W4", recorded(RUN, runFailed) reply(RUN) SOUP) = false .
+  eq holds("daily-digest:W4", SOUP) = true [owise] .
+
+  *** @stmt W5 @0e39b4a2 one poster reads Slack's ok and fails with Slack's own error
+  op posterReads : Answer -> Answer .
+  eq posterReads(okAnswer) = okAnswer .
+  eq posterReads(refusedWith(ERROR)) = failedWith(ERROR) .
+  eq scenario("daily-digest:W5") = posterReads(refusedWith("not_in_channel")) == failedWith("not_in_channel") .
+
+  op runName : Run -> String .
+  eq runName(runOne) = "the first run" .
+  eq runName(runTwo) = "the second run" .
+  eq say(arrived(RUN, SOURCE)) = "" .
+  eq say(claimed(RUN)) = "The delivery of " + runName(RUN) + " is claimed." .
+  eq say(sending(RUN)) = "" .
+  eq say(reply(RUN)) = "The digest of " + runName(RUN) + " is in the thread." .
+  eq say(weekParent) = "The week's thread is opened." .
+  eq say(recorded(RUN, runPosted)) = "It is recorded as posted." .
+  eq say(recorded(RUN, runFailed)) = "Slack refuses and " + runName(RUN) + " is marked failed." .
+  eq act('week-parent-posted) = "The week's thread parent is posted." .
+  eq act('digest-replied) = "The digest is posted as a reply." .
+  eq act('delivery-claimed) = "A delivery claims its run." .
+  eq act('slack-refuses) = "Slack refuses before any reply is out." .
+  eq act('slack-refuses-midway) = "Slack refuses after part of the digest is out." .
+  eq claim("daily-digest:W1") = "a channel has one thread a week." .
+  eq claim("daily-digest:W2") = "every digest is a reply inside the week's thread." .
+  eq claim("daily-digest:W3") = "every post is recorded." .
+  eq claim("daily-digest:W4") = "a run posts once, and a failed one has nothing in the channel." .
+endm

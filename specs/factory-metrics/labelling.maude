@@ -1,0 +1,106 @@
+*** FR1: what a recorded series is, who records it, which labels it has, and what is never recorded.
+*** @spec factory-metrics spec.md#FR1
+mod FACTORY-METRICS-LABELLING is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+  protecting CONVERSION .
+
+  sorts Service Source Metric Subject Label Labels .
+  subsort Label < Labels .
+  ops controller floor lore : -> Service [ctor] .
+  ops insidePod runsAndVisits ticketsAndReviews : -> Source [ctor] .
+  ops loopTicketsTotal firstPassTotal leadTimeSeconds changeCostUsd : -> Metric [ctor] .
+  op noLabels : -> Labels [ctor] .
+  op _&_ : Labels Labels -> Labels [ctor assoc comm id: noLabels] .
+  ops byLine byStation byModel byRepo byRunId byTicketNumber bySubtaskId : -> Label [ctor] .
+  ops byOutcome byReason byVersion byKind : String -> Label [ctor] .
+
+  *** a series a service has recorded; the subject is bookkeeping and is no label
+  op observed : Metric Service Subject Labels -> Fact [ctor] .
+  *** bookkeeping: the line hash of the run behind a subject, absent when the run is not known
+  op lineHash : Subject String -> Fact [ctor] .
+  *** bookkeeping: the value this series would take for the subject is not known
+  op unknownValue : Metric Subject -> Fact [ctor] .
+
+  vars METRIC : Metric .
+  vars SERVICE : Service .
+  vars SUBJECT : Subject .
+  vars LABELS : Labels .
+  vars HASH : String .
+  vars SOUP : Soup .
+
+  eq observed(METRIC, SERVICE, SUBJECT, LABELS) observed(METRIC, SERVICE, SUBJECT, LABELS) =
+    observed(METRIC, SERVICE, SUBJECT, LABELS) .
+
+  op about : Metric -> Source .
+  eq about(loopTicketsTotal) = ticketsAndReviews .
+  eq about(firstPassTotal) = ticketsAndReviews .
+  eq about(leadTimeSeconds) = ticketsAndReviews .
+  eq about(changeCostUsd) = ticketsAndReviews .
+
+  op record : Metric Service Subject Labels Soup -> Soup .
+  eq record(METRIC, SERVICE, SUBJECT, LABELS, SOUP) = observed(METRIC, SERVICE, SUBJECT, LABELS) SOUP [owise] .
+
+  op seen : Metric Subject Soup -> Bool .
+  eq seen(METRIC, SUBJECT, observed(METRIC, SERVICE, SUBJECT, LABELS) SOUP) = true .
+  eq seen(METRIC, SUBJECT, SOUP) = false [owise] .
+
+  *** @stmt M1 @4cf104bf every factory metric is Prometheus text on the metrics port, scraped by the cluster
+  op labellingSaid : -> Sayings .
+  eq labellingSaid =
+    answers("factory-metrics:M1", "GET /metrics", "format", "Prometheus text") ;;
+    answers("factory-metrics:M1", "GET /metrics", "scraped by", "kube-prometheus-stack") .
+
+  *** @stmt M2 @8d65008f a metric is recorded by the service that first learns its fact
+  op learner : Source -> Service .
+  eq learner(insidePod) = controller .
+  eq learner(runsAndVisits) = floor .
+  eq learner(ticketsAndReviews) = lore .
+  ceq holds("factory-metrics:M2", observed(METRIC, SERVICE, SUBJECT, LABELS) SOUP) = false
+    if SERVICE =/= learner(about(METRIC)) .
+  eq holds("factory-metrics:M2", SOUP) = true [owise] .
+
+  *** @stmt M3 @a136aad8 labels stay low-cardinality; no series carries a run id, ticket number or subtask id
+  op identifies : Labels -> Bool .
+  eq identifies(byRunId & LABELS) = true .
+  eq identifies(byTicketNumber & LABELS) = true .
+  eq identifies(bySubtaskId & LABELS) = true .
+  eq identifies(LABELS) = false [owise] .
+  ceq holds("factory-metrics:M3", observed(METRIC, SERVICE, SUBJECT, LABELS) SOUP) = false
+    if identifies(LABELS) .
+  eq holds("factory-metrics:M3", SOUP) = true [owise] .
+
+  *** @stmt M4 @1506a70f a Lore loop series has the first 12 characters of the line hash, or no label if unknown
+  op tied : Metric -> Bool .
+  eq tied(loopTicketsTotal) = true .
+  eq tied(firstPassTotal) = true .
+  eq tied(leadTimeSeconds) = true .
+  eq tied(changeCostUsd) = true .
+  eq tied(METRIC) = false [owise] .
+  op versionOf : String -> Label .
+  eq versionOf(HASH) = byVersion(substr(HASH, 0, 12)) .
+  op versioned : Subject Soup -> Labels .
+  eq versioned(SUBJECT, lineHash(SUBJECT, HASH) SOUP) = versionOf(HASH) .
+  eq versioned(SUBJECT, SOUP) = noLabels [owise] .
+  op versionOn : Labels -> Labels .
+  eq versionOn(byVersion(HASH) & LABELS) = byVersion(HASH) .
+  eq versionOn(LABELS) = noLabels [owise] .
+  ceq holds("factory-metrics:M4", observed(METRIC, SERVICE, SUBJECT, LABELS) SOUP) = false
+    if tied(METRIC) /\ versionOn(LABELS) =/= versioned(SUBJECT, SOUP) .
+  eq holds("factory-metrics:M4", SOUP) = true [owise] .
+
+  *** @stmt M5 @750ba44e a value that is not known is not recorded, so it never reads as zero
+  eq holds("factory-metrics:M5", unknownValue(METRIC, SUBJECT) observed(METRIC, SERVICE, SUBJECT, LABELS) SOUP)
+    = false .
+  eq holds("factory-metrics:M5", SOUP) = true [owise] .
+
+  eq say(observed(METRIC, SERVICE, SUBJECT, LABELS)) = "A series is recorded." .
+  eq say(lineHash(SUBJECT, HASH)) = "The run behind the ticket is known." .
+  eq say(unknownValue(METRIC, SUBJECT)) = "A value is not known." .
+  eq claim("factory-metrics:M2") = "a metric is recorded by the service that first learns its fact." .
+  eq claim("factory-metrics:M3") = "no series carries a run id, ticket number or subtask id." .
+  eq claim("factory-metrics:M4") = "a Lore loop series carries the run's pipeline version, or none if unknown." .
+  eq claim("factory-metrics:M5") = "a value that is not known is not recorded." .
+endm

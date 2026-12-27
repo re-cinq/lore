@@ -1,0 +1,17 @@
+*** The daily digest: one part per section of the spec.
+*** @spec daily-digest spec.md
+mod DAILY-DIGEST is
+  including DAILY-DIGEST-SETTINGS .
+  including DAILY-DIGEST-DUE .
+  including DAILY-DIGEST-COLLECTED .
+  including DAILY-DIGEST-ENTRIES .
+  including DAILY-DIGEST-MESSAGE .
+  including DAILY-DIGEST-THREAD .
+  including DAILY-DIGEST-RUNS .
+  including DAILY-DIGEST-AGENT .
+  including DAILY-DIGEST-LOOPS-TAB .
+  including DAILY-DIGEST-PAGE .
+  including DAILY-DIGEST-PEOPLE .
+  including DAILY-DIGEST-VOICE .
+  including DAILY-DIGEST-FLOOR-WORDS .
+endm

@@ -1,0 +1,73 @@
+*** The voice a repo may set for the intro, and where the draft names it.
+*** @spec daily-digest spec.md#FR13
+mod DAILY-DIGEST-VOICE is
+  including DAILY-DIGEST-MESSAGE .
+  protecting SERVICE .
+  including PROMISE .
+
+  sorts Voice .
+  ops noVoice michael toby : -> Voice [ctor] .
+
+  op voiceSet : Repo Voice -> Fact [ctor] .
+  *** the repo is one of the due repos of the run being drafted
+  op carried : Repo -> Fact [ctor] .
+  op voiceNamed : Voice -> Fact [ctor] .
+  op voiceDue : Voice -> Prop [ctor] .
+
+  vars REPO : Repo .
+  vars VOICE OTHER : Voice .
+  vars TEXT : Text .
+  vars LENGTH : Nat .
+  vars SOUP : Soup .
+
+  op voiceFrom : Repo Soup -> Voice .
+  eq voiceFrom(REPO, carried(REPO) voiceSet(REPO, VOICE) SOUP) = VOICE .
+  eq voiceFrom(REPO, SOUP) = noVoice [owise] .
+  op chosenVoice : Soup -> Voice .
+  eq chosenVoice(SOUP) = if voiceFrom(lore, SOUP) == noVoice then voiceFrom(planner, SOUP)
+    else voiceFrom(lore, SOUP) fi .
+  eq { SOUP } |= voiceDue(VOICE) = chosenVoice(SOUP) == VOICE .
+
+  op hasNamed : Soup -> Bool .
+  eq hasNamed(voiceNamed(VOICE) SOUP) = true .
+  eq hasNamed(SOUP) = false [owise] .
+
+  *** @stmt V1 @764f6adc a voice of up to 200 characters, unset is empty; one voice, the first due repo's by name
+  op voiceFits : Nat -> Bool .
+  eq voiceFits(LENGTH) = LENGTH <= 200 .
+  eq holds("daily-digest:V1", voiceNamed(VOICE) voiceNamed(OTHER) SOUP) = false .
+  eq holds("daily-digest:V1", voiceNamed(VOICE) SOUP) = VOICE == chosenVoice(SOUP) .
+  eq holds("daily-digest:V1", SOUP) = true [owise] .
+  eq scenario("daily-digest:V1") = voiceFits(200) and not voiceFits(201)
+    and chosenVoice(carried(lore) carried(planner) voiceSet(lore, michael) voiceSet(planner, toby)) == michael
+    and chosenVoice(carried(planner) voiceSet(lore, michael) voiceSet(planner, toby)) == toby
+    and chosenVoice(carried(lore) carried(planner) voiceSet(planner, toby)) == toby
+    and chosenVoice(carried(lore)) == noVoice .
+
+  *** @stmt V2 @4f5be436 with a voice, the draft names it in the appendix
+  crl [voice-named] : { draft(TEXT) SOUP } => { draft(TEXT) voiceNamed(chosenVoice(SOUP)) SOUP }
+    if chosenVoice(SOUP) =/= noVoice /\ not hasNamed(SOUP) .
+  eq promise("daily-digest:V2") = [] ((voiceDue(michael) /\ there(rendered)) -> <> there(voiceNamed(michael)))
+    /\ [] ((voiceDue(toby) /\ there(rendered)) -> <> there(voiceNamed(toby))) .
+
+  *** @stmt V3 @7363d11f Gemini 3 Flash; the voice shapes only the intro; the asides and closing speech are gone
+  op voiceSaid : Soup -> Sayings .
+  eq voiceSaid(SOUP) =
+    says("daily-digest:V1", "digest default voice", "value", "empty") ;;
+    says("daily-digest:V3", "refine agent", "model", "Gemini 3 Flash") ;;
+    says("daily-digest:V3", "digest voice", "shapes", "the one-sentence intro only") ;;
+    hides("daily-digest:V3", "aside after each section") ;;
+    hides("daily-digest:V3", "closing speech") .
+
+  op voiceName : Voice -> String .
+  eq voiceName(noVoice) = "no voice" .
+  eq voiceName(michael) = "Michael Scott" .
+  eq voiceName(toby) = "Toby" .
+
+  eq say(voiceSet(REPO, VOICE)) = repoName(REPO) + " sets the voice " + voiceName(VOICE) + "." .
+  eq say(carried(REPO)) = repoName(REPO) + " is due in this run." .
+  eq say(voiceNamed(VOICE)) = "The draft's appendix names " + voiceName(VOICE) + "." .
+  eq act('voice-named) = "The draft names the voice." .
+  eq claim("daily-digest:V1") = "a message has one voice, the first due repo's by name that sets one." .
+  eq claim("daily-digest:V2") = "with a voice, the draft names it in the appendix." .
+endm

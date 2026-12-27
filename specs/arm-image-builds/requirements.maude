@@ -1,0 +1,164 @@
+*** One run of an image workflow: trigger, matrix legs, manifest merge, deploy and pulls.
+*** @spec arm-image-builds spec.md#Functional
+mod ARM-IMAGE-BUILDS-REQUIREMENTS is
+  including SOUP .
+  including PROMISE .
+
+  sorts Image Event Change Arch Progress .
+  ops api mcp stations webUi agent : -> Image [ctor] .
+  ops mainPush pullRequest : -> Event [ctor] .
+  ops sharedBuild elsewhere : -> Change [ctor] .
+  ops amd64 arm64 : -> Arch [ctor] .
+  ops started built pushed broken : -> Progress [ctor] .
+
+  op workflow : Image -> Fact [ctor] .
+  op event : Event -> Fact [ctor] .
+  op change : Change -> Fact [ctor] .
+  ops running skipped relevant packagesWrite merging mergeFailed imageTag deployed : -> Fact [ctor] .
+  op leg : Arch Progress -> Fact [ctor] .
+  ops legOn buildx smoked listed clusterPulled devPulled : Arch -> Fact [ctor] .
+  ops mergeBuildx devEmulated : -> Fact [ctor] .
+  *** legOn(ARCH): the leg of that architecture runs on its native runner; goStage(target, compiler)
+  op goStage : Arch Arch -> Fact [ctor] .
+
+  vars IMAGE : Image .
+  vars EVENT : Event .
+  vars ARCH OTHER : Arch .
+  vars PROGRESS : Progress .
+  vars SOUP : Soup .
+
+  *** @stmt F12 @49186a1e every caller lists the shared build in its path filters, so a change to it runs the workflow
+  crl [workflow-triggers] : { workflow(IMAGE) event(EVENT) change(sharedBuild) SOUP } =>
+    { running workflow(IMAGE) event(EVENT) change(sharedBuild) SOUP }
+    if not (IMAGE == stations and EVENT == pullRequest) /\ not has(running, SOUP) .
+  crl [workflow-does-not-trigger] : { workflow(stations) event(pullRequest) SOUP } =>
+    { skipped workflow(stations) event(pullRequest) SOUP } if not has(skipped, SOUP) .
+  eq holds("arm-image-builds:F12", skipped change(sharedBuild) SOUP) = false .
+  eq holds("arm-image-builds:F12", SOUP) = true [owise] .
+
+  op mayBuild : Image Soup -> Bool .
+  eq mayBuild(IMAGE, SOUP) = has(running, SOUP) and (IMAGE =/= webUi or has(relevant, SOUP)) .
+
+  op startLeg : Image Arch -> Soup .
+  eq startLeg(api, ARCH) = leg(ARCH, started) legOn(ARCH) buildx(ARCH) goStage(ARCH, ARCH) .
+  eq startLeg(IMAGE, ARCH) = leg(ARCH, started) legOn(ARCH) buildx(ARCH) [owise] .
+
+  op absent : Arch Soup -> Bool .
+  eq absent(ARCH, leg(ARCH, PROGRESS) SOUP) = false .
+  eq absent(ARCH, SOUP) = true [owise] .
+
+  *** @stmt F1 @3b8eeb74 an amd64 and an arm64 leg each push by digest, then the merge lists both or fails
+  *** @stmt F3 @b897a4ad each leg sets up buildx and runs natively, without qemu
+  crl [amd-leg-starts] : { workflow(IMAGE) SOUP } => { startLeg(IMAGE, amd64) workflow(IMAGE) SOUP }
+    if mayBuild(IMAGE, SOUP) /\ absent(amd64, SOUP) .
+  crl [arm-leg-starts] : { workflow(IMAGE) event(mainPush) SOUP } =>
+    { startLeg(IMAGE, arm64) workflow(IMAGE) event(mainPush) SOUP }
+    if mayBuild(IMAGE, SOUP) /\ absent(arm64, SOUP) .
+  rl [leg-builds] : { leg(ARCH, started) SOUP } => { leg(ARCH, built) SOUP } .
+  rl [leg-breaks] : { leg(ARCH, started) SOUP } => { leg(ARCH, broken) SOUP } .
+  crl [leg-pushes-digest] : { workflow(IMAGE) event(mainPush) leg(ARCH, built) SOUP } =>
+    { workflow(IMAGE) event(mainPush) leg(ARCH, pushed) SOUP }
+    if has(packagesWrite, SOUP) /\ (IMAGE =/= agent or has(smoked(ARCH), SOUP)) .
+  crl [merge-job-starts] : { SOUP } => { merging mergeBuildx SOUP }
+    if has(leg(amd64, pushed), SOUP) /\ has(leg(arm64, pushed), SOUP) /\ not has(mergeBuildx, SOUP) .
+  rl [merge-creates-index] : { merging SOUP } => { listed(amd64) listed(arm64) imageTag SOUP } .
+  rl [merge-finds-no-arm] : { merging SOUP } => { listed(amd64) mergeFailed SOUP } .
+  eq holds("arm-image-builds:F1", imageTag SOUP) = has(listed(amd64), SOUP) and has(listed(arm64), SOUP) .
+  eq holds("arm-image-builds:F1", SOUP) = true [owise] .
+  eq holds("arm-image-builds:F3", leg(ARCH, PROGRESS) SOUP) =
+    has(buildx(ARCH), SOUP) and has(legOn(ARCH), SOUP) .
+  eq holds("arm-image-builds:F3", SOUP) = true [owise] .
+
+  *** @stmt F11 @e6c66e8a the agent image is an index of both; its smoke test runs on every leg before the push
+  crl [agent-smoke-test-passes] : { workflow(agent) leg(ARCH, built) SOUP } =>
+    { smoked(ARCH) workflow(agent) leg(ARCH, built) SOUP } if not has(smoked(ARCH), SOUP) .
+  crl [agent-smoke-test-fails] : { workflow(agent) leg(ARCH, built) SOUP } =>
+    { workflow(agent) leg(ARCH, broken) SOUP } if not has(smoked(ARCH), SOUP) .
+  eq holds("arm-image-builds:F11", workflow(agent) leg(ARCH, pushed) SOUP) = has(smoked(ARCH), SOUP) .
+  eq holds("arm-image-builds:F11", SOUP) = true [owise] .
+
+  *** @stmt F5 @fde4b627 the lore-api Go stage runs on the build platform, so its compiler is native on both legs
+  eq holds("arm-image-builds:F5", goStage(ARCH, OTHER) SOUP) = ARCH == OTHER and has(legOn(ARCH), SOUP) .
+  eq holds("arm-image-builds:F5", SOUP) = true [owise] .
+
+  *** @stmt F6 @4f7de61b the shared build holds legs and merge, and its image_tag comes from the merge job
+  eq holds("arm-image-builds:F6", imageTag SOUP) = has(mergeBuildx, SOUP) .
+  eq holds("arm-image-builds:F6", SOUP) = true [owise] .
+
+  *** @stmt F7 @d5054da3 deploy needs the merge job and pins its image_tag
+  crl [service-deploys] : { workflow(IMAGE) imageTag SOUP } => { deployed workflow(IMAGE) imageTag SOUP }
+    if IMAGE =/= agent /\ not has(deployed, SOUP) .
+  eq holds("arm-image-builds:F7", deployed SOUP) = has(imageTag, SOUP) .
+  eq holds("arm-image-builds:F7", SOUP) = true [owise] .
+
+  *** @stmt F2 @1b3415ad the cluster keeps resolving the amd64 entry of the index
+  *** @stmt F8 @eb736608 production stays on amd64 and never sees the arm64 entry
+  crl [cluster-pulls] : { deployed SOUP } => { clusterPulled(amd64) deployed SOUP }
+    if not has(clusterPulled(amd64), SOUP) .
+  eq holds("arm-image-builds:F2", clusterPulled(arm64) SOUP) = false .
+  eq holds("arm-image-builds:F2", SOUP) = true [owise] .
+  eq holds("arm-image-builds:F8", clusterPulled(arm64) SOUP) = false .
+  eq holds("arm-image-builds:F8", SOUP) = true [owise] .
+
+  *** @skip @25353811 which Dockerfiles the change leaves alone is about the diff, not about a run
+  *** @skip @5e91394d which local-dev services the change leaves alone is about the diff, not about a run
+  *** @skip @355df79f which cluster files the change leaves alone is about the diff, not about a run
+  *** @skip @ace39327 the pinned Next.js version is a fact of a manifest file that no run changes
+
+  eq say(workflow(IMAGE)) = "" .
+  eq say(event(mainPush)) = "A push lands on main." .
+  eq say(event(pullRequest)) = "A pull request is opened." .
+  eq say(change(sharedBuild)) = "It changes the shared build." .
+  eq say(change(elsewhere)) = "It changes nothing the web UI is built from." .
+  eq say(running) = "The workflow runs." .
+  eq say(skipped) = "The stations workflow does not run." .
+  eq say(relevant) = "The changes job finds the UI affected." .
+  eq say(packagesWrite) = "" .
+  eq say(leg(ARCH, started)) = "The " + archName(ARCH) + " leg starts." .
+  eq say(leg(ARCH, built)) = "The " + archName(ARCH) + " leg builds." .
+  eq say(leg(ARCH, pushed)) = "The " + archName(ARCH) + " leg pushes its digest." .
+  eq say(leg(ARCH, broken)) = "The " + archName(ARCH) + " leg fails." .
+  eq say(legOn(ARCH)) = "" .
+  eq say(buildx(ARCH)) = "" .
+  eq say(goStage(ARCH, OTHER)) = "" .
+  eq say(smoked(ARCH)) = "The smoke test passes on the " + archName(ARCH) + " leg." .
+  eq say(merging) = "The merge job starts." .
+  eq say(mergeBuildx) = "" .
+  eq say(listed(ARCH)) = "The index lists " + archName(ARCH) + "." .
+  eq say(mergeFailed) = "The merge job fails." .
+  eq say(imageTag) = "The image tag is published." .
+  eq say(deployed) = "The deploy pins the tag." .
+  eq say(clusterPulled(ARCH)) = "The cluster pulls " + archName(ARCH) + "." .
+  eq say(devPulled(ARCH)) = "A developer pulls " + archName(ARCH) + "." .
+  eq say(devEmulated) = "A developer gets an emulated image." .
+
+  op archName : Arch -> String .
+  eq archName(amd64) = "amd64" .
+  eq archName(arm64) = "arm64" .
+
+  eq act('workflow-triggers) = "The path filters match." .
+  eq act('workflow-does-not-trigger) = "Stations has no pull request trigger." .
+  eq act('amd-leg-starts) = "The amd64 leg is started." .
+  eq act('arm-leg-starts) = "The arm64 leg is started." .
+  eq act('leg-builds) = "A leg finishes building." .
+  eq act('leg-breaks) = "A leg breaks." .
+  eq act('leg-pushes-digest) = "A leg pushes by digest." .
+  eq act('merge-job-starts) = "Both legs are complete." .
+  eq act('merge-creates-index) = "The merge job creates the index." .
+  eq act('merge-finds-no-arm) = "The inspection finds no arm64 entry." .
+  eq act('agent-smoke-test-passes) = "The agent smoke test passes." .
+  eq act('agent-smoke-test-fails) = "The agent smoke test fails." .
+  eq act('service-deploys) = "The deploy job runs." .
+  eq act('cluster-pulls) = "The cluster pulls the image." .
+
+  eq claim("arm-image-builds:F1") = "a published tag lists both linux/amd64 and linux/arm64." .
+  eq claim("arm-image-builds:F2") = "the cluster resolves the amd64 entry." .
+  eq claim("arm-image-builds:F3") = "every leg has buildx and runs natively." .
+  eq claim("arm-image-builds:F5") = "the Go compiler runs natively on both legs." .
+  eq claim("arm-image-builds:F6") = "the image tag comes from the merge job." .
+  eq claim("arm-image-builds:F7") = "a deploy pins only a tag the merge job made." .
+  eq claim("arm-image-builds:F8") = "production never sees the arm64 entry." .
+  eq claim("arm-image-builds:F11") = "the agent image is pushed only after its smoke test." .
+  eq claim("arm-image-builds:F12") =
+    "every workflow calling the shared build lists it in its push and pull_request filters." .
+endm

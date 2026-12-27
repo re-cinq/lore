@@ -1,0 +1,11 @@
+*** What the parsed entries say about things the transcript of the turn store also draws.
+*** @spec job-log-streaming spec.md#Parsing
+mod JOB-LOG-STREAMING-ENTRIES is
+  protecting SCREEN .
+
+  *** @stmt P1 @93102dd6 heartbeats of one tool call fold into the latest; one without a time carries none
+  op entriesSaid : -> Sayings .
+  eq entriesSaid =
+    says("job-log-streaming:P1", "heartbeats of a call", "read as", "one line with the newest total") ;;
+    says("job-log-streaming:P1", "heartbeat without a clock", "elapsed time", "left out") .
+endm

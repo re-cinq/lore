@@ -1,0 +1,31 @@
+*** What the check of the factory metrics spec runs: the kernel, the parts, where each search starts.
+load ../../kernel/all.maude
+load labelling.maude
+load controller.maude
+load floor.maude
+load lore.maude
+load dashboard.maude
+load spec.maude
+
+mod FACTORY-METRICS-CHECK is
+  including FACTORY-METRICS .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "factory-metrics" .
+  eq start("pod") = podRunning .
+  eq start("visits") = visitOpen gateWaiting stationVisited visitOnModel .
+  eq start("run") = runRunning lineHash(theRun, "0123456789abcdef") .
+  eq start("ticket") = event("queued") event("open gaps") lineHash(theTicket, "0123456789abcdef")
+    canHappen("second run") canHappen("test-review send-back") canHappen("CI fix") canHappen("review fix")
+    canHappen("request for changes") ticketRun("upkeep", 1) ticketRun("failed", 2) ticketRun("succeeded", 3) .
+  eq start("unknown run") = event("open") ticketRun("upkeep", 1) .
+  eq start("review") = event("review asked") .
+  eq start("parked") = event("at definition") event("parked waiting")
+    canEndAs("story unclear") canEndAs("rule unclear") canEndAs("decision needed")
+    canEndAs("resolved") canEndAs("deferred") canEndAs("something else") .
+  eq start("sweep") = mergedFix("recent") fixAge("recent", 3) mergedFix("old") fixAge("old", 20)
+    event("awaits deploy") .
+  eq said(SOUP) = labellingSaid ;; dashboardSaid .
+endm

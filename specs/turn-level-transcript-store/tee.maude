@@ -1,0 +1,200 @@
+*** FR3: the ingest tee: one pass over a report, redaction, the cap, the size gate and what gets counted.
+*** @spec turn-level-transcript-store spec.md#FR3
+mod TURN-LEVEL-TRANSCRIPT-STORE-TEE is
+  including TURN-LEVEL-TRANSCRIPT-STORE-REPOSITORY .
+
+  sorts Batch Size Reason .
+  subsort Envelope < Batch .
+  op noEnvelope : -> Batch [ctor] .
+  op _++_ : Batch Batch -> Batch [ctor assoc id: noEnvelope] .
+  ops normal oversized : -> Size [ctor] .
+  ops byRedaction byCap byFailure asDuplicate : -> Reason [ctor] .
+
+  *** a POST to /api/agent-events waiting for the Floor, and one from the local runner's relay
+  op report : Report Size Batch -> Fact [ctor] .
+  op relayReport : Report Batch -> Fact [ctor] .
+  op storeDown : -> Fact [ctor] .
+  *** bookkeeping: what the sink read, finished, collected turns from, parsed a second time, or failed on
+  op taken : Report Envelope -> Fact [ctor] .
+  op handled : Report Size -> Fact [ctor] .
+  op collected : Report -> Fact [ctor] .
+  op reparsed : Envelope -> Fact [ctor] .
+  op sinkFailed : Report -> Fact [ctor] .
+  op counted : Reason Report Envelope -> Fact [ctor] .
+  ops costRow vizRow : Report Envelope -> Fact [ctor] .
+
+  vars ENVELOPE : Envelope .
+  vars BATCH : Batch .
+  vars REPORT : Report .
+  vars SIZE : Size .
+  vars BODY : Body .
+  vars CORR : Corr .
+  vars REASON : Reason .
+  vars SOUP : Soup .
+  vars DRAFTS : Drafts .
+  vars IDENT ROOM : Nat .
+
+  *** the spec's 10 000 turns per POST, kept small so the model can exceed it
+  op turnCap : -> Nat .
+  eq turnCap = 3 .
+  *** each line read gets its cost row; the projection's rows sit behind the same size gate as the turns
+  op readAll : Report Batch -> Soup .
+  eq readAll(REPORT, noEnvelope) = none .
+  eq readAll(REPORT, ENVELOPE ++ BATCH) = taken(REPORT, ENVELOPE) costRow(REPORT, ENVELOPE) readAll(REPORT, BATCH) .
+  op views : Report Batch -> Soup .
+  eq views(REPORT, noEnvelope) = none .
+  eq views(REPORT, ENVELOPE ++ BATCH) = vizRow(REPORT, ENVELOPE) views(REPORT, BATCH) .
+  *** a redacted line has to be parsed to know it still parses
+  op parses : Batch -> Soup .
+  eq parses(noEnvelope) = none .
+  eq parses(ENVELOPE ++ BATCH) = if secretive(ENVELOPE) then reparsed(ENVELOPE) parses(BATCH) else parses(BATCH) fi .
+
+  *** the turns kept, up to the room left, and what is counted for the rest
+  op drafted : Batch Nat -> Drafts .
+  eq drafted(noEnvelope, ROOM) = noDrafts .
+  eq drafted(ENVELOPE ++ BATCH, 0) = noDrafts .
+  eq drafted(ENVELOPE ++ BATCH, s ROOM) = if breaksJson(ENVELOPE) then drafted(BATCH, s ROOM)
+    else draft(ENVELOPE, stored(ENVELOPE)) ,, drafted(BATCH, ROOM) fi .
+  op losses : Report Batch Nat -> Soup .
+  eq losses(REPORT, noEnvelope, ROOM) = none .
+  eq losses(REPORT, ENVELOPE ++ BATCH, ROOM) =
+    if breaksJson(ENVELOPE) then counted(byRedaction, REPORT, ENVELOPE) losses(REPORT, BATCH, ROOM)
+    else if ROOM == 0 then counted(byCap, REPORT, ENVELOPE) losses(REPORT, BATCH, 0)
+    else losses(REPORT, BATCH, sd(ROOM, 1)) fi fi .
+  op failed : Report Drafts -> Soup .
+  eq failed(REPORT, noDrafts) = none .
+  eq failed(REPORT, draft(ENVELOPE, BODY) ,, DRAFTS) = counted(byFailure, REPORT, ENVELOPE) failed(REPORT, DRAFTS) .
+  op duplicates : Report Batch Soup -> Soup .
+  eq duplicates(REPORT, noEnvelope, SOUP) = none .
+  eq duplicates(REPORT, ENVELOPE ++ BATCH, SOUP) = if skips(ENVELOPE, SOUP)
+    then counted(asDuplicate, REPORT, ENVELOPE) duplicates(REPORT, BATCH, SOUP)
+    else duplicates(REPORT, BATCH, SOUP) fi .
+
+  op persist : Report Drafts Soup -> Soup .
+  eq persist(REPORT, DRAFTS, storeDown SOUP) = storeDown failed(REPORT, DRAFTS) SOUP .
+  eq persist(REPORT, DRAFTS, SOUP) = insertBatch(REPORT, DRAFTS, SOUP) [owise] .
+
+  op sink : Report Size Batch Soup -> Soup .
+  eq sink(REPORT, oversized, BATCH, SOUP) =
+    readAll(REPORT, BATCH) handled(REPORT, oversized) SOUP .
+  eq sink(REPORT, normal, BATCH, SOUP) = persist(REPORT, drafted(BATCH, turnCap),
+    readAll(REPORT, BATCH) views(REPORT, BATCH) parses(BATCH) losses(REPORT, BATCH, turnCap)
+    collected(REPORT) handled(REPORT, normal) SOUP) .
+  rl [floor-takes-report] : { report(REPORT, SIZE, BATCH) SOUP } => { sink(REPORT, SIZE, BATCH, SOUP) } .
+  op drafts : Batch -> Drafts .
+  eq drafts(noEnvelope) = noDrafts .
+  eq drafts(ENVELOPE ++ BATCH) = draft(ENVELOPE, whole) ,, drafts(BATCH) .
+  rl [relay-posts-task-turns] : { relayReport(REPORT, BATCH) SOUP } =>
+    { insertBatch(REPORT, drafts(BATCH), readAll(REPORT, BATCH) duplicates(REPORT, BATCH, SOUP) SOUP) } .
+
+  *** a line the sink read and neither stored nor counted
+  op isStored : Envelope Soup -> Bool .
+  eq isStored(ENVELOPE, turn(IDENT, ENVELOPE, CORR, BODY) SOUP) = true .
+  eq isStored(ENVELOPE, SOUP) = false [owise] .
+  op isCounted : Report Envelope Soup -> Bool .
+  eq isCounted(REPORT, ENVELOPE, counted(REASON, REPORT, ENVELOPE) SOUP) = true .
+  eq isCounted(REPORT, ENVELOPE, SOUP) = false [owise] .
+  op lost : Report Envelope Soup -> Bool .
+  eq lost(REPORT, ENVELOPE, SOUP) = not isStored(ENVELOPE, SOUP) and not isCounted(REPORT, ENVELOPE, SOUP) .
+  op silentlyLost : Report Envelope Soup -> Bool .
+  eq silentlyLost(REPORT, ENVELOPE, handled(REPORT, normal) SOUP) = lost(REPORT, ENVELOPE, SOUP) .
+  eq silentlyLost(REPORT, ENVELOPE, SOUP) = false [owise] .
+
+  *** @stmt T1 @ae298740 collection is unconditional: every agent-events POST collects turns
+  eq holds("turn-level-transcript-store:T1", handled(REPORT, SIZE) SOUP) = has(collected(REPORT), SOUP) .
+  eq holds("turn-level-transcript-store:T1", SOUP) = true [owise] .
+
+  *** @stmt T2 @4a64aadc cost and view rows are what they would be without the turn store
+  ceq holds("turn-level-transcript-store:T2", taken(REPORT, ENVELOPE) handled(REPORT, SIZE) SOUP) = false
+    if not has(costRow(REPORT, ENVELOPE), SOUP) or (SIZE == normal and not has(vizRow(REPORT, ENVELOPE), SOUP)) .
+  eq holds("turn-level-transcript-store:T2", SOUP) = true [owise] .
+
+  *** @stmt T3 @72d2c373 the collector re-parses nothing; the raw line is the stored envelope
+  eq holds("turn-level-transcript-store:T3", reparsed(ENVELOPE) SOUP) = false .
+  eq holds("turn-level-transcript-store:T3", SOUP) = true [owise] .
+
+  *** @stmt T4 @ac26aa5f the envelope is redacted before it reaches the database
+  ceq holds("turn-level-transcript-store:T4", turn(IDENT, ENVELOPE, CORR, BODY) SOUP) = false
+    if secretive(ENVELOPE) /\ BODY =/= redactedWhole .
+  eq holds("turn-level-transcript-store:T4", SOUP) = true [owise] .
+
+  *** @stmt T5 @5dc422c4 an unchanged line is kept as is; a redacted line that no longer parses is dropped
+  ceq holds("turn-level-transcript-store:T5", turn(IDENT, ENVELOPE, CORR, BODY) SOUP) = false
+    if breaksJson(ENVELOPE) or (not secretive(ENVELOPE) and BODY =/= whole) .
+  eq holds("turn-level-transcript-store:T5", SOUP) = true [owise] .
+
+  *** @stmt T6 @a7c8da99 a line dropped by redaction is counted and warned about, never silent
+  ceq holds("turn-level-transcript-store:T6", taken(REPORT, ENVELOPE) handled(REPORT, normal) SOUP) = false
+    if breaksJson(ENVELOPE) /\ not has(counted(byRedaction, REPORT, ENVELOPE), SOUP) .
+  eq holds("turn-level-transcript-store:T6", SOUP) = true [owise] .
+
+  *** @stmt T7 @e1053ab8 the cap's drops are counted; every way the sink can lose a turn is visible
+  ceq holds("turn-level-transcript-store:T7", taken(REPORT, ENVELOPE) SOUP) = false
+    if lost(REPORT, ENVELOPE, SOUP) .
+  eq holds("turn-level-transcript-store:T7", SOUP) = true [owise] .
+
+  *** @stmt T8 @2fbe782e a line of an unknown kind or with no task is still collected
+  ceq holds("turn-level-transcript-store:T8", taken(REPORT, strayLine) SOUP) = false
+    if silentlyLost(REPORT, strayLine, SOUP) .
+  eq holds("turn-level-transcript-store:T8", SOUP) = true [owise] .
+
+  *** @stmt T9 @2f35a8ce collection is capped per POST
+  op keptFrom : Report Soup -> Nat .
+  eq keptFrom(REPORT, returned(REPORT, IDS:Ids) SOUP) = lengthOf(IDS:Ids) .
+  eq keptFrom(REPORT, SOUP) = 0 [owise] .
+  ceq holds("turn-level-transcript-store:T9", handled(REPORT, SIZE) SOUP) = false
+    if keptFrom(REPORT, SOUP) > turnCap .
+  eq holds("turn-level-transcript-store:T9", SOUP) = true [owise] .
+
+  *** @stmt T10 @07f52d19 an oversized body collects no turns at all
+  eq holds("turn-level-transcript-store:T10", handled(REPORT, oversized) collected(REPORT) SOUP) = false .
+  eq holds("turn-level-transcript-store:T10", SOUP) = true [owise] .
+
+  *** @stmt T11 @eab7fdba a failure to persist turns is counted and logged, never propagated
+  eq holds("turn-level-transcript-store:T11", sinkFailed(REPORT) SOUP) = false .
+  ceq holds("turn-level-transcript-store:T11", storeDown taken(REPORT, ENVELOPE) SOUP) = false
+    if silentlyLost(REPORT, ENVELOPE, SOUP) .
+  eq holds("turn-level-transcript-store:T11", SOUP) = true [owise] .
+
+  *** @stmt T12 @87bdf9e9 a turn skipped as a stored duplicate is counted and warned
+  ceq holds("turn-level-transcript-store:T12",
+    taken(REPORT, relayLine) taken(OTHER:Report, relayLine) SOUP) = false
+    if not has(counted(asDuplicate, REPORT, relayLine), SOUP)
+    /\ not has(counted(asDuplicate, OTHER:Report, relayLine), SOUP) .
+  eq holds("turn-level-transcript-store:T12", SOUP) = true [owise] .
+
+  op teeSaid : Soup -> Sayings .
+  eq teeSaid(SOUP) =
+    says("turn-level-transcript-store:T1", "ingest tee", "flag", "no flag") ;;
+    says("turn-level-transcript-store:T12", "dedup key", "read from", "source.turn_key") .
+
+  eq say(report(REPORT, SIZE, BATCH)) = "A report is posted to the Floor." .
+  eq say(relayReport(REPORT, BATCH)) = "The local runner posts a relayed line." .
+  eq say(storeDown) = "The turn store fails every write." .
+  eq say(taken(REPORT, ENVELOPE)) = "The sink reads " + named(ENVELOPE) + "." .
+  eq say(handled(REPORT, normal)) = "The report is done." .
+  eq say(handled(REPORT, oversized)) = "The oversized report is done." .
+  eq say(collected(REPORT)) = "Turns are collected from it." .
+  eq say(reparsed(ENVELOPE)) = "The collector parses again " + named(ENVELOPE) + "." .
+  eq say(sinkFailed(REPORT)) = "The sink fails." .
+  eq say(counted(byRedaction, REPORT, ENVELOPE)) = "A redaction drop is counted." .
+  eq say(counted(byCap, REPORT, ENVELOPE)) = "A cap drop is counted: " + named(ENVELOPE) + "." .
+  eq say(counted(byFailure, REPORT, ENVELOPE)) = "A failed write is counted." .
+  eq say(counted(asDuplicate, REPORT, ENVELOPE)) = "A duplicate is counted." .
+  eq say(costRow(REPORT, ENVELOPE)) = "" .
+  eq say(vizRow(REPORT, ENVELOPE)) = "" .
+  eq act('floor-takes-report) = "The Floor takes the report." .
+  eq act('relay-posts-task-turns) = "The relay's lines reach lore-api." .
+  eq claim("turn-level-transcript-store:T1") = "every agent-events POST collects turns." .
+  eq claim("turn-level-transcript-store:T2") = "cost and view rows are unaffected by the turn store." .
+  eq claim("turn-level-transcript-store:T3") = "the collector re-parses nothing." .
+  eq claim("turn-level-transcript-store:T4") = "no secret reaches the database unredacted." .
+  eq claim("turn-level-transcript-store:T5") = "a stored line still parses, and an unchanged one is as it was." .
+  eq claim("turn-level-transcript-store:T6") = "a redaction drop is counted." .
+  eq claim("turn-level-transcript-store:T7") = "every line the sink loses is counted." .
+  eq claim("turn-level-transcript-store:T8") = "a line with no task or an unknown kind is collected." .
+  eq claim("turn-level-transcript-store:T9") = "one POST stores no more turns than the cap." .
+  eq claim("turn-level-transcript-store:T10") = "an oversized body collects no turns." .
+  eq claim("turn-level-transcript-store:T11") = "a failed write is counted and does not fail the sink." .
+  eq claim("turn-level-transcript-store:T12") = "a skipped duplicate is counted." .
+endm

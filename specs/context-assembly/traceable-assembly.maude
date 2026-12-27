@@ -1,0 +1,51 @@
+*** Scenario 4: the web-ui Assembled tab asks for a debug assembly and shows its trace.
+*** @spec context-assembly spec.md#Scenario+4
+mod CONTEXT-ASSEMBLY-TRACE is
+  including CONTEXT-ASSEMBLY-TOOL .
+  protecting SCREEN .
+
+  vars SOUP : Soup .
+  vars STORE : Backend .
+  vars SOURCE : Source .
+
+  op traced : -> Fact [ctor] .
+
+  *** @stmt D1 @96297927 the Assembled tab calls /api/context with debug=1
+  crl [developer-opens-assembled-tab] : { SOUP } => { traced answer(call(noTemplate, 0, unset), SOUP) }
+    if not answered(SOUP) .
+
+  *** @stmt D4 @181f9656 the trace gives each omitted section one of three reasons
+  eq holds("context-assembly:D4", traced omitted(STORE, SOURCE, storeNotRead) SOUP) = false .
+  eq holds("context-assembly:D4", SOUP) = true [owise] .
+
+  *** @stmt D2 @deec5248 assembly returns the prompt and a per-section trace
+  *** @stmt D3 @4b62ad22 the tab renders inputs, budget summary, section cards and the tag tree
+  *** @stmt D5 @cdb3e612 the trace maps one to one to the tag tree
+  *** @stmt D6 @515e7898 the view renders included and omitted cards, document links and the tree
+  op traceSaid : Soup -> Sayings .
+  eq traceSaid(traced SOUP) =
+    answers("context-assembly:D2", "GET /api/context?debug=1", "returns", "the prompt and a trace") ;;
+    answers("context-assembly:D2", "GET /api/context?debug=1", "trace per section",
+      "status, budget, documents, omit reason") ;;
+    answers("context-assembly:D2", "GET /api/context?debug=1", "trace per document",
+      "path, type, tokens, relevance, ingested date") ;;
+    shows("context-assembly:D3", "inputs", "slot", "assembled.inputs") ;;
+    shows("context-assembly:D3", "budget summary", "slot", "assembled.summary") ;;
+    shows("context-assembly:D3", "section trace cards", "slot", "assembled.cards") ;;
+    shows("context-assembly:D3", "tag tree", "slot", "assembled.prompt") ;;
+    shows("context-assembly:D3", "tag tree", "nesting", "context, section, document") ;;
+    shows("context-assembly:D5", "tag tree", "omitted sections", "dropped") ;;
+    shows("context-assembly:D5", "tag tree", "truncation mark", "last document of a truncated section") ;;
+    shows("context-assembly:D6", "included source card", "within", "section trace cards") ;;
+    shows("context-assembly:D6", "omitted source card", "within", "section trace cards") ;;
+    shows("context-assembly:D6", "omitted source card", "carries", "the reason") ;;
+    shows("context-assembly:D6", "contributing document", "opens", "its context detail page") ;;
+    shows("context-assembly:D6", "tag tree", "shows", "the prompt") .
+  ceq traceSaid(SOUP) = shows("context-assembly:D1", "assembled tab", "action", "developer-opens-assembled-tab")
+    if not answered(SOUP) .
+  eq traceSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(traced) = "The Assembled tab gets the block with its trace." .
+  eq act('developer-opens-assembled-tab) = "A developer opens the Assembled tab, which calls with debug=1." .
+  eq claim("context-assembly:D4") = "an omitted section says no results, no rule matched or budget exhausted." .
+endm

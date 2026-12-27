@@ -1,0 +1,11 @@
+*** The turn-level transcript store: the whole, made of one part per section.
+*** @spec turn-level-transcript-store spec.md
+mod TURN-LEVEL-TRANSCRIPT-STORE is
+  including TURN-LEVEL-TRANSCRIPT-STORE-TABLE .
+  including TURN-LEVEL-TRANSCRIPT-STORE-REPOSITORY .
+  including TURN-LEVEL-TRANSCRIPT-STORE-TEE .
+  including TURN-LEVEL-TRANSCRIPT-STORE-READ-API .
+  including TURN-LEVEL-TRANSCRIPT-STORE-GOALS .
+  including TURN-LEVEL-TRANSCRIPT-STORE-TURN-VIEW .
+  including TURN-LEVEL-TRANSCRIPT-STORE-DECISIONS .
+endm

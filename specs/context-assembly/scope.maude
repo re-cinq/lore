@@ -1,0 +1,52 @@
+*** What is in and out of scope, and what the tool depends on.
+*** @spec context-assembly spec.md#In+Scope,Out+of+Scope,Dependencies
+mod CONTEXT-ASSEMBLY-SCOPE is
+  including CONTEXT-ASSEMBLY-DEFAULT .
+  protecting SCREEN .
+
+  vars SOUP : Soup .
+  vars STORE REQUEST : Backend .
+  vars TEMPLATE USED : Template .
+  vars ASKED TOKENS : Nat .
+
+  *** @stmt X2 @85d82eb1 no selection by query analysis; callers choose no template, the argument is ignored
+  ceq holds("context-assembly:X2", asked(call(TEMPLATE, ASKED, REQUEST)) block(STORE, USED, TOKENS) SOUP)
+    = false if USED =/= stdTemplate .
+  eq holds("context-assembly:X2", SOUP) = true [owise] .
+
+  *** @stmt S1 @cbb52c18 the lore_assemble_context MCP tool is in scope
+  *** @stmt S2 @1970218f the template YAML format and built-in templates are in scope
+  *** @stmt S3 @dbd88e32 token budget allocation is in scope
+  *** @stmt S4 @921dfd03 parallel retrieval from existing sources is in scope
+  *** @stmt X1 @5650da02 the engine makes no model call; only lore-v2 gets the context builder
+  *** @stmt X3 @ea0dcd40 no template management UI
+  *** @stmt X4 @72278602 no template versioning
+  *** @stmt P1 @34767d45 episode ingestion feeds episodes
+  *** @stmt P2 @fa7a68f2 a live knowledge graph feeds the graph source
+  *** @stmt P3 @9bad5e83 the existing get_context, get_adrs and search logic is reused, not replaced
+  *** @stmt P4 @e8d696b5 coverage link groups are stripped before ranking and embedding, kept in the stored chunk
+  op scopeSaid : Soup -> Sayings .
+  eq scopeSaid(SOUP) =
+    answers("context-assembly:S1", "lore_assemble_context", "kind", "MCP tool") ;;
+    answers("context-assembly:S2", "template files", "format", "YAML") ;;
+    answers("context-assembly:S2", "template files", "built-in templates", "shipped") ;;
+    answers("context-assembly:S3", "lore_assemble_context", "token budget", "allocated") ;;
+    answers("context-assembly:S4", "lore_assemble_context", "retrieval", "parallel") ;;
+    answers("context-assembly:S4", "lore_assemble_context", "retrieves from", "existing sources") ;;
+    answers("context-assembly:X1", "lore_assemble_context", "model calls by the engine", "none") ;;
+    answers("context-assembly:X1", "lore_assemble_context naming backend lore-v2", "answered by",
+      "the context builder, which asks a model") ;;
+    answers("context-assembly:X1", "lore_assemble_context naming backend lore-v2", "when the builder cannot run",
+      "this engine's output") ;;
+    answers("context-assembly:X2", "lore_assemble_context", "template argument", "accepted and ignored") ;;
+    hides("context-assembly:X3", "template management UI") ;;
+    answers("context-assembly:X4", "template files", "versioning", "none") ;;
+    answers("context-assembly:P1", "lore_assemble_context", "episodes come from", "episode ingestion") ;;
+    answers("context-assembly:P2", "lore_assemble_context", "graph comes from", "the live knowledge graph") ;;
+    answers("context-assembly:P3", "get_context, get_adrs, lore_search_memory", "logic", "reused, not replaced") ;;
+    answers("context-assembly:P4", "lore_assemble_context", "coverage link groups in a ranked chunk", "removed") ;;
+    answers("context-assembly:P4", "ingest", "coverage link groups in the embedded text", "removed") ;;
+    answers("context-assembly:P4", "ingest", "coverage link groups in the stored chunk", "kept") .
+
+  eq claim("context-assembly:X2") = "no caller chooses the template." .
+endm

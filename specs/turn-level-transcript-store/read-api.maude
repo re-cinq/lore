@@ -1,0 +1,124 @@
+*** FR4: the two read routes, how they clamp a limit, read a cursor and say whether more follows.
+*** @spec turn-level-transcript-store spec.md#FR4
+mod TURN-LEVEL-TRANSCRIPT-STORE-READ-API is
+  including TURN-LEVEL-TRANSCRIPT-STORE-REPOSITORY .
+
+  sorts Cursor Asked Request .
+  op afterId : Nat -> Cursor [ctor] .
+  op malformed : -> Cursor [ctor] .
+  op asked : Int -> Asked [ctor] .
+  ops noLimit notNumber : -> Asked [ctor] .
+  op request : Scope Cursor Asked -> Request [ctor] .
+
+  op asking : Request -> Fact [ctor] .
+  *** what a route answered: the page and the hasMore flag
+  op served : Request Ids Bool -> Fact [ctor] .
+
+  vars SCOPE : Scope .
+  vars CURSOR : Cursor .
+  vars ASKED : Asked .
+  vars SOUP : Soup .
+  vars PAGE : Ids .
+  vars MORE : Bool .
+  vars COUNT : Nat .
+  vars NUMBER : Int .
+
+  *** the route's default and maximum page size, kept small so the model can exceed them
+  ops pageDefault pageMax : -> Nat .
+  eq pageDefault = 1 .
+  eq pageMax = 2 .
+
+  op clamped : Asked -> Nat .
+  ceq clamped(asked(NUMBER)) = if NUMBER > pageMax then pageMax else NUMBER fi if NUMBER > 0 .
+  eq clamped(ASKED) = pageDefault [owise] .
+  op from : Cursor -> Nat .
+  eq from(afterId(COUNT)) = COUNT .
+  eq from(malformed) = 0 .
+
+  op respond : Request Ids Nat -> Fact .
+  eq respond(request(SCOPE, CURSOR, ASKED), PAGE, COUNT) =
+    served(request(SCOPE, CURSOR, ASKED), firstOf(COUNT, PAGE), lengthOf(PAGE) > COUNT) .
+  op answerTo : Request Soup -> Fact .
+  eq answerTo(request(SCOPE, CURSOR, ASKED), SOUP) = respond(request(SCOPE, CURSOR, ASKED),
+    listBy(SCOPE, from(CURSOR), s clamped(ASKED), SOUP), clamped(ASKED)) .
+  rl [floor-serves-turns] : { asking(REQUEST:Request) SOUP } => { answerTo(REQUEST:Request, SOUP) SOUP } .
+
+  *** the page a route owes: the scope's rows past the cursor, up to the clamped limit
+  op rightPage : Request Ids Soup -> Bool .
+  eq rightPage(request(SCOPE, CURSOR, ASKED), PAGE, SOUP) =
+    PAGE == firstOf(clamped(ASKED), above(from(CURSOR), idsIn(SCOPE, SOUP))) .
+  op rightFlag : Request Bool Soup -> Bool .
+  eq rightFlag(request(SCOPE, CURSOR, ASKED), MORE, SOUP) =
+    MORE == (lengthOf(above(from(CURSOR), idsIn(SCOPE, SOUP))) > clamped(ASKED)) .
+  op scopeOf : Request -> Scope .
+  eq scopeOf(request(SCOPE, CURSOR, ASKED)) = SCOPE .
+  op cursorOf : Request -> Cursor .
+  eq cursorOf(request(SCOPE, CURSOR, ASKED)) = CURSOR .
+
+  *** @stmt A2 @85e8aadd the line route reads through listByLine, by line and cursor
+  ceq holds("turn-level-transcript-store:A2", served(REQUEST:Request, PAGE, MORE) SOUP) = false
+    if scopeOf(REQUEST:Request) == byLine /\ not rightPage(REQUEST:Request, PAGE, SOUP) .
+  eq holds("turn-level-transcript-store:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @4e77c049 the limit is clamped, with a default, and one lookahead row is read
+  eq holds("turn-level-transcript-store:A3", served(REQUEST:Request, PAGE, MORE) SOUP) =
+    lengthOf(PAGE) <= pageMax .
+  eq holds("turn-level-transcript-store:A3", SOUP) = true [owise] .
+  eq scenario("turn-level-transcript-store:A3") = clamped(noLimit) == pageDefault
+    and clamped(notNumber) == pageDefault and clamped(asked(0)) == pageDefault
+    and clamped(asked(-1)) == pageDefault and clamped(asked(500)) == pageMax .
+
+  *** @stmt A4 @1c8bfec6 hasMore is true only when a row exists past the page, and always present
+  ceq holds("turn-level-transcript-store:A4", served(REQUEST:Request, PAGE, MORE) SOUP) = false
+    if scopeOf(REQUEST:Request) == byLine /\ not rightFlag(REQUEST:Request, MORE, SOUP) .
+  eq holds("turn-level-transcript-store:A4", SOUP) = true [owise] .
+
+  *** @stmt A5 @31584fe9 a malformed cursor reads the line from its start
+  ceq holds("turn-level-transcript-store:A5", served(REQUEST:Request, PAGE, MORE) SOUP) = false
+    if scopeOf(REQUEST:Request) == byLine /\ cursorOf(REQUEST:Request) == malformed
+    /\ PAGE =/= firstOf(lengthOf(PAGE), idsIn(byLine, SOUP)) .
+  eq holds("turn-level-transcript-store:A5", SOUP) = true [owise] .
+
+  *** @stmt A7 @6fad3ab8 the task route reads through listByTask, by task and cursor, on its own path
+  ceq holds("turn-level-transcript-store:A7", served(REQUEST:Request, PAGE, MORE) SOUP) = false
+    if scopeOf(REQUEST:Request) == byTask /\ not rightPage(REQUEST:Request, PAGE, SOUP) .
+  eq holds("turn-level-transcript-store:A7", SOUP) = true [owise] .
+
+  *** @stmt A8 @5fcc0a08 the task route's clamp, default, lookahead and hasMore are the line route's
+  ceq holds("turn-level-transcript-store:A8", served(REQUEST:Request, PAGE, MORE) SOUP) = false
+    if scopeOf(REQUEST:Request) == byTask /\ not rightFlag(REQUEST:Request, MORE, SOUP) .
+  eq holds("turn-level-transcript-store:A8", SOUP) = true [owise] .
+
+  *** @stmt A9 @ca4cf458 a malformed cursor on the task route reads from the start
+  ceq holds("turn-level-transcript-store:A9", served(REQUEST:Request, PAGE, MORE) SOUP) = false
+    if scopeOf(REQUEST:Request) == byTask /\ cursorOf(REQUEST:Request) == malformed
+    /\ PAGE =/= firstOf(lengthOf(PAGE), idsIn(byTask, SOUP)) .
+  eq holds("turn-level-transcript-store:A9", SOUP) = true [owise] .
+
+  *** @stmt A1 @7db3484c the line route hands one line's turns untruncated, behind the ingest token
+  *** @stmt A6 @4b3725c2 the task route hands one task's turns, uncorrelated ones too, behind the token
+  op lineRoute : -> String .
+  eq lineRoute = "GET /api/agent-turns/{assemblyLineId}" .
+  op taskRoute : -> String .
+  eq taskRoute = "GET /api/agent-turns/task/{taskId}" .
+  op readSaid : Soup -> Sayings .
+  eq readSaid(SOUP) =
+    answers("turn-level-transcript-store:A1", lineRoute, "envelopes", "untruncated") ;;
+    answersTo("turn-level-transcript-store:A1", "the ingest token", lineRoute, "turns", "served") ;;
+    answersTo("turn-level-transcript-store:A1", "no token", lineRoute, "turns", "refused") ;;
+    answersTo("turn-level-transcript-store:A6", "the ingest token", taskRoute, "turns", "served") ;;
+    answersTo("turn-level-transcript-store:A6", "no token", taskRoute, "turns", "refused") ;;
+    answers("turn-level-transcript-store:A6", taskRoute, "uncorrelated rows", "included") ;;
+    says("turn-level-transcript-store:A7", "listByTask", "production caller", "the task route") .
+
+  eq say(asking(REQUEST:Request)) = "A request for turns arrives." .
+  eq say(served(REQUEST:Request, PAGE, MORE)) = "A page of turns is answered." .
+  eq act('floor-serves-turns) = "The Floor answers the request." .
+  eq claim("turn-level-transcript-store:A2") = "the line route pages the line past the cursor." .
+  eq claim("turn-level-transcript-store:A3") = "no page is larger than the maximum." .
+  eq claim("turn-level-transcript-store:A4") = "hasMore is true only when a row follows the page." .
+  eq claim("turn-level-transcript-store:A5") = "a malformed cursor reads the line from its start." .
+  eq claim("turn-level-transcript-store:A7") = "the task route pages the task past the cursor." .
+  eq claim("turn-level-transcript-store:A8") = "the task route's hasMore works as the line route's." .
+  eq claim("turn-level-transcript-store:A9") = "a malformed cursor reads the task from its start." .
+endm

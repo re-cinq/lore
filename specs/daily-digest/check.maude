@@ -1,0 +1,58 @@
+*** What the check of the daily digest spec runs: the kernel, the parts, and one small world per concern.
+load ../../kernel/all.maude
+load settings.maude
+load due.maude
+load collected.maude
+load entries.maude
+load message.maude
+load thread.maude
+load runs.maude
+load agent.maude
+load loops-tab.maude
+load page.maude
+load people.maude
+load voice.maude
+load floor.maude
+load floor-words.maude
+load spec.maude
+
+mod DAILY-DIGEST-CHECK is
+  including DAILY-DIGEST .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "daily-digest" .
+  eq horizon = 3 .
+
+  eq start("settings") = stored(noBlock) writing(weekdayNine) writing(notATime) writing(notAZone)
+    writing(wellFormed(block(switchUnsaid, ten))) writing(nullDigest) .
+  eq start("collect") = collecting sectionOff(planner, nextList)
+    onGithub(lore, pull(1, mergedInWindow, ben, 3)) onGithub(lore, issue(3, closedInWindow, anna))
+    onGithub(lore, issue(4, closedInWindow, nobody)) onGithub(lore, pull(5, openNow, anna, 6))
+    onGithub(lore, issue(6, openNow, ben)) onGithub(lore, issue(7, openNow, nobody))
+    onGithub(lore, pull(8, mergedEarlier, anna, 0)) onGithub(lore, issue(9, openNow, both(anna, ben)))
+    onGithub(planner, pull(2, mergedInWindow, ben, 0)) onGithub(planner, issue(10, openNow, anna)) .
+  eq start("message") = rendering wantsSummary unreadable(planner) work(anna, 5, 5) work(ben, 1, 0) .
+  eq start("quiet") = rendering unreadable(lore) .
+  eq start("delivery") = arrived(runOne, byUpload) arrived(runOne, byRunClosed) arrived(runTwo, byUpload) .
+  *** the tick world opens after lore's first run for step 1 has failed: the tick itself never misses a step there
+  eq start("tick") = now(1) ran(1, 1) optIn(lore) slot(lore, 1) optIn(planner) slot(planner, 2) .
+  eq start("agent") = atRefine .
+  eq start("page") = settingsPage noChannel stored(noBlock) tabLeft(switchOff)
+    post(1, postedPost) post(2, failedPost) post(3, claimedPost) .
+  eq start("people") = nameless(anna) override(anna) commitMail(anna, noreplyMail)
+    nameless(ben) commitMail(ben, realMail) nameless(helperBot) commitMail(helperBot, realMail) .
+
+  *** the voice world has only planner due, so lore's voice is not the message's
+  eq start("voice") = rendering voiceSet(lore, michael) voiceSet(planner, toby) carried(planner) .
+  eq start("floor") = floorRun atNode(collectNode) attempt(collectNode, 1) rendering wantsSummary unreadable(planner)
+    work(anna, 1, 0) carried(lore) carried(planner) voiceSet(lore, michael) voiceSet(planner, toby) .
+  eq start("no-digest") = floorRun noDigest atNode(collectNode) attempt(collectNode, 1) .
+  eq start("floor-tick") = cronTick floorSet(true) .
+  eq start("no-floor-tick") = cronTick floorSet(false) .
+
+  eq said(SOUP) = settingsSaid(SOUP) ;; entriesSaid(SOUP) ;; messageSaid(SOUP) ;; threadSaid(SOUP) ;;
+    runsSaid(SOUP) ;; agentSaid(SOUP) ;; loopsSaid(SOUP) ;; pageSaid(SOUP) ;; paritySaid(SOUP) ;;
+    peopleSaid(SOUP) ;; orgSaid(SOUP) ;; voiceSaid(SOUP) ;; floorSaid(SOUP) .
+endm

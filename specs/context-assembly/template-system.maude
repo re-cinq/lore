@@ -1,0 +1,42 @@
+*** FR-3: what a template file defines, and the built-in templates.
+*** @spec context-assembly spec.md#FR-3
+mod CONTEXT-ASSEMBLY-TEMPLATE-SYSTEM is
+  including CONTEXT-ASSEMBLY-SOURCES .
+  including CONTEXT-ASSEMBLY-BUDGET .
+
+  vars SOUP : Soup .
+  vars TOKENS : Nat .
+
+  *** @stmt H5 @f739141e priority determines the order of truncation when the budget is tight
+  eq holds("context-assembly:H5", SOUP) = holds("context-assembly:C5", SOUP) .
+
+  *** @stmt H8 @e2b7916b the default template includes all sources
+  op everySource : Soup -> Bool .
+  eq everySource(SOUP) =
+    taken(lore, repo, SOUP) and taken(lore, adrs, SOUP) and taken(lore, memories, SOUP)
+    and taken(lore, facts, SOUP) and taken(lore, graph, SOUP) and taken(lore, episodes, SOUP)
+    and taken(lore, code, SOUP) .
+  ceq holds("context-assembly:H8", block(lore, stdTemplate, TOKENS) SOUP) = false if not everySource(SOUP) .
+  eq holds("context-assembly:H8", SOUP) = true [owise] .
+
+  *** @stmt H1 @0d884f74 templates are YAML files in a configurable directory
+  *** @stmt H2 @f7d4d5a4 a template defines what follows
+  *** @stmt H3 @e4c8f03a its sections are an ordered list
+  *** @stmt H4 @66f004ad each section names the source it pulls from
+  *** @stmt H6 @178e0ab0 a section may have its own token budget
+  *** @stmt H7 @c4fc58cd a section has the header it gets in the output
+  *** @stmt H9 @a6fd1237 default, review, implementation and research are built in
+  op templateSaid : Soup -> Sayings .
+  eq templateSaid(SOUP) =
+    answers("context-assembly:H1", "template files", "format", "YAML") ;;
+    answers("context-assembly:H1", "template files", "default directory", "mcp-server/templates/") ;;
+    answers("context-assembly:H2", "template files", "define", "sections") ;;
+    answers("context-assembly:H3", "template files", "sections", "an ordered list") ;;
+    answers("context-assembly:H4", "template files", "section source", "repo, adrs, memories, facts, graph") ;;
+    answers("context-assembly:H6", "template files", "section max_tokens", "optional") ;;
+    answers("context-assembly:H7", "template files", "section header", "the header in the output") ;;
+    answers("context-assembly:H9", "template files", "built in", "default, review, implementation, research") .
+
+  eq claim("context-assembly:H5") = "truncation follows section priority." .
+  eq claim("context-assembly:H8") = "the default template includes all sources." .
+endm

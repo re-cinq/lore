@@ -1,0 +1,17 @@
+*** The Context Assembly Templates spec: the parts together.
+*** @spec context-assembly spec.md
+mod CONTEXT-ASSEMBLY is
+  including CONTEXT-ASSEMBLY-TOOL .
+  including CONTEXT-ASSEMBLY-DEFAULT .
+  including CONTEXT-ASSEMBLY-TEMPLATES .
+  including CONTEXT-ASSEMBLY-BUDGET .
+  including CONTEXT-ASSEMBLY-TRACE .
+  including CONTEXT-ASSEMBLY-SOURCES .
+  including CONTEXT-ASSEMBLY-TEMPLATE-SYSTEM .
+  including CONTEXT-ASSEMBLY-ALLOCATION .
+  including CONTEXT-ASSEMBLY-FORMAT .
+  including CONTEXT-ASSEMBLY-PERFORMANCE .
+  including CONTEXT-ASSEMBLY-OBSERVABILITY .
+  including CONTEXT-ASSEMBLY-SCOPE .
+  including CONTEXT-ASSEMBLY-SUCCESS .
+endm

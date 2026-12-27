@@ -1,0 +1,120 @@
+*** What is collected from GitHub, and how an issue and its pull request become one line.
+*** @spec daily-digest spec.md#FR3,FR4
+mod DAILY-DIGEST-COLLECTED is
+  including DAILY-DIGEST-DUE .
+
+  sorts Person Owner Assignees Status Column Item .
+  subsort Person < Owner .
+  subsort Person < Assignees .
+  ops anna ben : -> Person [ctor] .
+  op unassigned : -> Owner [ctor] .
+  op nobody : -> Assignees [ctor] .
+  op both : Person Person -> Assignees [ctor] .
+  ops openNow mergedInWindow mergedEarlier closedInWindow : -> Status [ctor] .
+  ops didList nextList : -> Column [ctor] .
+  *** pull(number, status, author, the issue its body or title names, 0 for none)
+  op pull : Nat Status Person Nat -> Item [ctor] .
+  op issue : Nat Status Assignees -> Item [ctor] .
+
+  op onGithub : Repo Item -> Fact [ctor] .
+  ops collecting gathered : -> Fact [ctor] .
+  op line : Column Owner Nat -> Fact [ctor] .
+
+  vars REPO OTHER : Repo .
+  vars AUTHOR ONE TWO : Person .
+  vars OWNER : Owner .
+  vars WHO : Assignees .
+  vars STATUS : Status .
+  vars COLUMN : Column .
+  vars ITEM : Item .
+  vars NUMBER REF LAST TIME : Nat .
+  vars SOUP REST WORLD : Soup .
+
+  *** @stmt C1 @65636b94 the window opens at the last digest post, or 24 hours back on the first run
+  *** hours; 0 stands for a repo never posted
+  op opensAt : Nat Nat -> Nat .
+  eq opensAt(0, TIME) = sd(TIME, 24) .
+  eq opensAt(LAST, TIME) = LAST [owise] .
+  eq scenario("daily-digest:C1") = opensAt(0, 30) == 6 and opensAt(20, 30) == 20 .
+
+  *** whether a repo's lines of a column are wanted at all
+  op keeps : Repo Column Soup -> Bool .
+  eq keeps(REPO, COLUMN, SOUP) = true [owise] .
+
+  *** whether a pull request in this status names the issue
+  op namedBy : Nat Status Soup -> Bool .
+  eq namedBy(NUMBER, STATUS, onGithub(REPO, pull(REF, STATUS, AUTHOR, NUMBER)) SOUP) = true .
+  eq namedBy(NUMBER, STATUS, SOUP) = false [owise] .
+
+  op linesFor : Repo Column Assignees Nat Soup -> Soup .
+  eq linesFor(REPO, COLUMN, WHO, NUMBER, WORLD) =
+    if keeps(REPO, COLUMN, WORLD) then under(COLUMN, WHO, NUMBER) else none fi .
+  op under : Column Assignees Nat -> Soup .
+  eq under(COLUMN, AUTHOR, NUMBER) = line(COLUMN, AUTHOR, NUMBER) .
+  eq under(COLUMN, both(ONE, TWO), NUMBER) = line(COLUMN, ONE, NUMBER) line(COLUMN, TWO, NUMBER) .
+  eq under(didList, nobody, NUMBER) = line(didList, unassigned, NUMBER) .
+  eq under(nextList, nobody, NUMBER) = none .
+
+  *** @stmt C2 @792b537e implemented: pulls merged in the window and issues closed in it, with their assignees
+  *** @stmt C3 @c729f92f next: every open pull request and every open issue with an assignee
+  op itemLines : Repo Item Soup -> Soup .
+  eq itemLines(REPO, pull(NUMBER, mergedInWindow, AUTHOR, REF), WORLD) =
+    linesFor(REPO, didList, AUTHOR, NUMBER, WORLD) .
+  eq itemLines(REPO, pull(NUMBER, openNow, AUTHOR, REF), WORLD) = linesFor(REPO, nextList, AUTHOR, NUMBER, WORLD) .
+  eq itemLines(REPO, issue(NUMBER, closedInWindow, WHO), WORLD) =
+    if namedBy(NUMBER, mergedInWindow, WORLD) then none else linesFor(REPO, didList, WHO, NUMBER, WORLD) fi .
+  eq itemLines(REPO, issue(NUMBER, openNow, WHO), WORLD) =
+    if namedBy(NUMBER, openNow, WORLD) then none else linesFor(REPO, nextList, WHO, NUMBER, WORLD) fi .
+  eq itemLines(REPO, ITEM, WORLD) = none [owise] .
+  eq holds("daily-digest:C2", onGithub(REPO, pull(NUMBER, mergedEarlier, AUTHOR, REF))
+    line(didList, OWNER, NUMBER) SOUP) = false .
+  eq holds("daily-digest:C2", SOUP) = true [owise] .
+  eq holds("daily-digest:C3", onGithub(REPO, issue(NUMBER, openNow, nobody))
+    line(nextList, OWNER, NUMBER) SOUP) = false .
+  eq holds("daily-digest:C3", SOUP) = true [owise] .
+
+  op linesOf : Soup Soup -> Soup .
+  eq linesOf(onGithub(REPO, ITEM) REST, WORLD) = itemLines(REPO, ITEM, WORLD) linesOf(REST, WORLD) .
+  eq linesOf(REST, WORLD) = none [owise] .
+  rl [changes-collected] : { collecting SOUP } => { gathered linesOf(SOUP, SOUP) SOUP } .
+
+  *** @stmt K1 @937c828e an issue a pull request closes or names is listed once, as the pull request
+  eq holds("daily-digest:K1", onGithub(REPO, pull(REF, mergedInWindow, AUTHOR, NUMBER))
+    onGithub(OTHER, issue(NUMBER, closedInWindow, WHO)) line(COLUMN, OWNER, NUMBER) SOUP) = false .
+  eq holds("daily-digest:K1", onGithub(REPO, pull(REF, openNow, AUTHOR, NUMBER))
+    onGithub(OTHER, issue(NUMBER, openNow, WHO)) line(COLUMN, OWNER, NUMBER) SOUP) = false .
+  eq holds("daily-digest:K1", SOUP) = true [owise] .
+
+  op listed : Nat Soup -> Bool .
+  eq listed(NUMBER, line(COLUMN, OWNER, NUMBER) SOUP) = true .
+  eq listed(NUMBER, SOUP) = false [owise] .
+  op referenced : Nat Soup -> Bool .
+  eq referenced(NUMBER, onGithub(REPO, pull(REF, STATUS, AUTHOR, NUMBER)) SOUP) = true .
+  eq referenced(NUMBER, SOUP) = false [owise] .
+
+  *** @stmt K2 @18838866 an issue no pull request references keeps its own line
+  eq holds("daily-digest:K2", gathered onGithub(REPO, issue(NUMBER, closedInWindow, WHO)) SOUP) =
+    referenced(NUMBER, SOUP) or not keeps(REPO, didList, SOUP) or listed(NUMBER, SOUP) .
+  eq holds("daily-digest:K2", gathered onGithub(REPO, issue(NUMBER, openNow, AUTHOR)) SOUP) =
+    referenced(NUMBER, SOUP) or not keeps(REPO, nextList, SOUP) or listed(NUMBER, SOUP) .
+  eq holds("daily-digest:K2", SOUP) = true [owise] .
+
+  op personName : Owner -> String .
+  eq personName(anna) = "Anna" .
+  eq personName(ben) = "Ben" .
+  eq personName(unassigned) = "unassigned" .
+  op columnName : Column -> String .
+  eq columnName(didList) = "did" .
+  eq columnName(nextList) = "next" .
+
+  eq say(onGithub(REPO, ITEM)) = "" .
+  eq say(collecting) = "" .
+  eq say(gathered) = "The changes are collected." .
+  eq say(line(COLUMN, OWNER, NUMBER)) =
+    "Number " + string(NUMBER, 10) + " is under " + personName(OWNER) + "'s " + columnName(COLUMN) + "." .
+  eq act('changes-collected) = "The changes are collected from GitHub." .
+  eq claim("daily-digest:C2") = "only what was merged or closed in the window counts as implemented." .
+  eq claim("daily-digest:C3") = "an unassigned open issue says nothing about who is busy." .
+  eq claim("daily-digest:K1") = "an issue a pull request closes or names is listed once, as the pull request." .
+  eq claim("daily-digest:K2") = "an issue no pull request references keeps its own line." .
+endm

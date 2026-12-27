@@ -1,0 +1,172 @@
+*** FR1: the turn table, its rows, what a deploy does to it and how long a row is kept.
+*** @spec turn-level-transcript-store spec.md#FR1
+mod TURN-LEVEL-TRANSCRIPT-STORE-TABLE is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Envelope Task Agent Key Node Corr Body Setting Deploy .
+  subsort Node < Corr .
+  ops plainLine secretLine pemLine strayLine taskOnlyLine relayLine : -> Envelope [ctor] .
+  ops taskOne noTask : -> Task [ctor] .
+  ops crOne crGone noCr : -> Agent [ctor] .
+  ops turnKey noKey : -> Key [ctor] .
+  ops olderNode newerNode : -> Node [ctor] .
+  op noNode : -> Corr [ctor] .
+  ops whole redactedWhole rawSecret cutShort : -> Body [ctor] .
+  ops unset garbled : -> Setting [ctor] .
+  op days : Nat -> Setting [ctor] .
+  ops deployOne deployTwo : -> Deploy [ctor] .
+
+  op turn : Nat Envelope Corr Body -> Fact [ctor] .
+  op nextId : Nat -> Fact [ctor] .
+  op aged : Nat Nat -> Fact [ctor] .
+  op knob : Setting -> Fact [ctor] .
+  *** what a prune tick logs: the rows deleted and the day horizon it used
+  op pruned : Nat Nat -> Fact [ctor] .
+  ops knobWarned lorUiRole turnTable selectGrant : -> Fact [ctor] .
+  op deploy : Deploy -> Fact [ctor] .
+
+  vars ENVELOPE : Envelope .
+  vars CORR : Corr .
+  vars BODY : Body .
+  vars DEPLOY : Deploy .
+  vars SOUP : Soup .
+  vars IDENT AGE COUNT LIMIT KEPT : Nat .
+
+  op taskOf : Envelope -> Task .
+  eq taskOf(strayLine) = noTask .
+  eq taskOf(ENVELOPE) = taskOne [owise] .
+  op agentOf : Envelope -> Agent .
+  eq agentOf(strayLine) = crGone .
+  eq agentOf(taskOnlyLine) = crGone .
+  eq agentOf(relayLine) = noCr .
+  eq agentOf(ENVELOPE) = crOne [owise] .
+  op keyOf : Envelope -> Key .
+  eq keyOf(relayLine) = turnKey .
+  eq keyOf(ENVELOPE) = noKey [owise] .
+  op secretive : Envelope -> Bool .
+  eq secretive(secretLine) = true .
+  eq secretive(pemLine) = true .
+  eq secretive(ENVELOPE) = false [owise] .
+  op breaksJson : Envelope -> Bool .
+  eq breaksJson(ENVELOPE) = ENVELOPE == pemLine .
+  op stored : Envelope -> Body .
+  eq stored(ENVELOPE) = if secretive(ENVELOPE) then redactedWhole else whole fi .
+
+  eq turnTable turnTable = turnTable .
+  eq selectGrant selectGrant = selectGrant .
+
+  *** @stmt S1 @4188d036 one row per line, the envelope untruncated, with the correlation columns
+  eq holds("turn-level-transcript-store:S1", turn(IDENT, ENVELOPE, CORR, cutShort) SOUP) = false .
+  eq holds("turn-level-transcript-store:S1", SOUP) = true [owise] .
+
+  *** @stmt S2 @2a3acd2f the identity id is the read cursor, carried as a string-encoded bigint
+  op sharedId : Soup -> Bool .
+  eq sharedId(turn(IDENT, ENVELOPE, CORR, BODY) turn(IDENT, ENVELOPE:Envelope, CORR:Corr, BODY:Body) SOUP) = true .
+  eq sharedId(SOUP) = false [owise] .
+  eq holds("turn-level-transcript-store:S2", SOUP) = not sharedId(SOUP) .
+
+  *** @stmt S3 @b015a535 the table carries no foreign keys
+  *** @stmt S8 @4dfba2b8 three indexes cover the per-line read, the per-task read and the prune
+  op tableSaid : Soup -> Sayings .
+  eq tableSaid(SOUP) =
+    says("turn-level-transcript-store:S3", "turn table", "foreign keys", "none") ;;
+    says("turn-level-transcript-store:S8", "per-line read", "index", "(assembly_line_id, id)") ;;
+    says("turn-level-transcript-store:S8", "per-task read", "index", "(task_id, id)") ;;
+    says("turn-level-transcript-store:S8", "retention prune", "index", "(created_at)") ;;
+    says("turn-level-transcript-store:S2", "turn id", "carried as", "string-encoded bigint") ;; nullableSaid .
+
+  *** @stmt S4 @aaea63df task_id is nullable, so a line with no task is stored rather than dropped
+  op nullableSaid : -> Sayings .
+  eq nullableSaid = says("turn-level-transcript-store:S4", "task_id column", "nullable", "yes") .
+
+  *** @stmt S5 @685cfc80 retention is 30 days, pruned on the housekeeping tick, which logs the count
+  op window : Soup -> Nat .
+  eq window(SOUP) = 30 [owise] .
+  op rowsIn : Soup -> Nat .
+  eq rowsIn(turn(IDENT, ENVELOPE, CORR, BODY) SOUP) = s rowsIn(SOUP) .
+  eq rowsIn(SOUP) = 0 [owise] .
+  op pruneOld : Nat Soup -> Soup .
+  ceq pruneOld(LIMIT, turn(IDENT, ENVELOPE, CORR, BODY) aged(IDENT, AGE) SOUP) = pruneOld(LIMIT, SOUP)
+    if AGE > LIMIT .
+  eq pruneOld(LIMIT, SOUP) = SOUP [owise] .
+  op badKnob : Soup -> Bool .
+  eq badKnob(knob(garbled) SOUP) = true .
+  eq badKnob(knob(days(COUNT)) SOUP) = COUNT < 1 or COUNT > 3650 .
+  eq badKnob(SOUP) = false [owise] .
+  op warning : Soup -> Soup .
+  eq warning(SOUP) = if badKnob(SOUP) then knobWarned else none fi .
+  op tick : Nat Soup -> Soup .
+  ceq tick(LIMIT, SOUP) = KEPT:Soup pruned(sd(rowsIn(SOUP), rowsIn(KEPT:Soup)), LIMIT) warning(SOUP)
+    if KEPT:Soup := pruneOld(LIMIT, SOUP) .
+  op anyPruned : Soup -> Bool .
+  eq anyPruned(pruned(COUNT, LIMIT) SOUP) = true .
+  eq anyPruned(SOUP) = false [owise] .
+  crl [events-prune-tick] : { knob(SETTING:Setting) SOUP } => { tick(window(knob(SETTING:Setting) SOUP),
+    knob(SETTING:Setting) SOUP) } if not anyPruned(SOUP) .
+  ceq holds("turn-level-transcript-store:S5", pruned(COUNT, LIMIT) SOUP) = false if LIMIT =/= 30 .
+  eq holds("turn-level-transcript-store:S5", SOUP) = true [owise] .
+
+  *** @stmt S6 @b1b3d1c7 the window is a knob read at prune time, 30 days with a warning outside 1..3650
+  ceq window(knob(days(COUNT)) SOUP) = COUNT
+    if COUNT >= 1 /\ COUNT <= 3650 /\ not withdrawn("turn-level-transcript-store:S5", SOUP) .
+  eq amendedBy("turn-level-transcript-store:S5") = "turn-level-transcript-store:S6" .
+  op wanted : Soup -> Nat .
+  ceq wanted(knob(days(COUNT)) SOUP) = COUNT if COUNT >= 1 /\ COUNT <= 3650 .
+  eq wanted(SOUP) = 30 [owise] .
+  ceq holds("turn-level-transcript-store:S6", pruned(COUNT, LIMIT) SOUP) = false
+    if LIMIT =/= wanted(SOUP) or (badKnob(SOUP) and not has(knobWarned, SOUP)) .
+  eq holds("turn-level-transcript-store:S6", SOUP) = true [owise] .
+
+  *** @stmt S7 @e9529a0d the migration is idempotent and grants only where the role exists
+  op migrate : Soup -> Soup .
+  eq migrate(lorUiRole SOUP) = lorUiRole turnTable selectGrant SOUP .
+  eq migrate(SOUP) = turnTable SOUP [owise] .
+  rl [deploy-runs-migration] : { deploy(DEPLOY) SOUP } => { migrate(SOUP) } .
+  ceq holds("turn-level-transcript-store:S7", selectGrant SOUP) = false if not has(lorUiRole, SOUP) .
+  eq holds("turn-level-transcript-store:S7", SOUP) = true [owise] .
+  eq scenario("turn-level-transcript-store:S7") =
+    migrate(migrate(lorUiRole)) == migrate(lorUiRole) and migrate(migrate(none)) == migrate(none) .
+
+  *** @stmt S9 @a162498e a nullable dedup_key, unique when set; only the relay stamps keys
+  op sharedKey : Soup -> Bool .
+  ceq sharedKey(turn(IDENT, ENVELOPE, CORR, BODY) turn(AGE, ENVELOPE:Envelope, CORR:Corr, BODY:Body) SOUP) = true
+    if keyOf(ENVELOPE) =/= noKey /\ keyOf(ENVELOPE) == keyOf(ENVELOPE:Envelope) .
+  eq sharedKey(SOUP) = false [owise] .
+  eq holds("turn-level-transcript-store:S9", SOUP) = not sharedKey(SOUP) .
+
+  eq say(turn(IDENT, ENVELOPE, CORR, BODY)) =
+    "Turn " + string(IDENT, 10) + " is stored: " + named(ENVELOPE) + "." .
+  eq unsay(turn(IDENT, ENVELOPE, CORR, BODY), SOUP) = "Turn " + string(IDENT, 10) + " is deleted." .
+  eq say(nextId(IDENT)) = "" .
+  eq say(aged(IDENT, AGE)) = "Turn " + string(IDENT, 10) + " is " + string(AGE, 10) + " days old." .
+  eq say(knob(unset)) = "The retention knob is unset." .
+  eq say(knob(garbled)) = "The retention knob is not a number." .
+  eq say(knob(days(COUNT))) = "The retention knob is set to " + string(COUNT, 10) + " days." .
+  eq say(pruned(COUNT, LIMIT)) =
+    "The prune deletes " + string(COUNT, 10) + " rows older than " + string(LIMIT, 10) + " days." .
+  eq say(knobWarned) = "A warning is logged about the knob." .
+  eq say(lorUiRole) = "The lore_ui role exists." .
+  eq say(turnTable) = "The turn table exists." .
+  eq say(selectGrant) = "lore_ui may select from the table." .
+  eq say(deploy(DEPLOY)) = "A deploy is waiting." .
+
+  op named : Envelope -> String .
+  eq named(plainLine) = "an ordinary line" .
+  eq named(secretLine) = "a line with a secret" .
+  eq named(pemLine) = "a line whose private key straddles the JSON" .
+  eq named(strayLine) = "a line of unknown kind with no task and no node" .
+  eq named(taskOnlyLine) = "a line with a task and no node" .
+  eq named(relayLine) = "a relayed line with a dedup key" .
+
+  eq act('events-prune-tick) = "The housekeeping tick prunes old turns." .
+  eq act('deploy-runs-migration) = "A deploy runs the migration." .
+  eq claim("turn-level-transcript-store:S1") = "a stored envelope is never truncated." .
+  eq claim("turn-level-transcript-store:S2") = "no two turns share an id." .
+  eq claim("turn-level-transcript-store:S5") = "turns are kept 30 days." .
+  eq claim("turn-level-transcript-store:S6") = "the prune uses the knob's window, or 30 days with a warning." .
+  eq claim("turn-level-transcript-store:S7") = "the grant is made only where the role exists." .
+  eq claim("turn-level-transcript-store:S9") = "no two turns share a dedup key." .
+endm

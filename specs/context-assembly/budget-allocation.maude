@@ -1,0 +1,62 @@
+*** FR-4: how the budget is divided, what is cut for relevance, and how a section is truncated.
+*** @spec context-assembly spec.md#FR-4
+mod CONTEXT-ASSEMBLY-ALLOCATION is
+  including CONTEXT-ASSEMBLY-TOOL .
+
+  ops notClose noResults : -> Reason [ctor] .
+
+  vars SOUP : Soup .
+  vars STORE : Backend .
+  vars SOURCE : Source .
+
+  *** @stmt J3 @db7d45d5 a section cut to nothing by relevance is omitted: nothing close enough to the question
+  op cutOff : Soup -> Soup .
+  eq cutOff(given(STORE, facts) SOUP) = omitted(STORE, facts, notClose) cutOff(SOUP) .
+  eq cutOff(trimmed(STORE, facts) SOUP) = cutOff(SOUP) .
+  eq cutOff(SOUP) = SOUP [owise] .
+  crl [agent-calls-and-facts-are-far-off] : { SOUP } => { cutOff(answer(call(noTemplate, 0, unset), SOUP)) }
+    if not answered(SOUP) .
+  ceq holds("context-assembly:J3", omitted(STORE, SOURCE, notClose) SOUP) = false
+    if has(given(STORE, SOURCE), SOUP) .
+  eq holds("context-assembly:J3", SOUP) = true [owise] .
+
+  *** @stmt J2 @20bf719c an empty section releases its budget to other sections
+  op emptied : Soup -> Soup .
+  eq emptied(given(STORE, coupling) SOUP) = omitted(STORE, coupling, noResults) emptied(SOUP) .
+  eq emptied(trimmed(STORE, coupling) SOUP) = emptied(SOUP) .
+  eq emptied(SOUP) = SOUP [owise] .
+  crl [agent-calls-and-coupling-finds-nothing] : { SOUP } => { emptied(answer(call(noTemplate, 0, unset), SOUP)) }
+    if not answered(SOUP) .
+
+  *** @stmt J1 @d9584b61 the budget is divided by priority and available content
+  *** @stmt J4 @f724c580 tokens are counted as characters over four
+  *** @stmt J5 @031f71ae over budget, cut at a paragraph boundary with a "(truncated)" marker
+  *** @stmt J6 @b64a0779 among several documents none takes over half the section budget
+  *** @stmt J7 @009b38f8 a document cut below 120 tokens is dropped and the section marked truncated
+  op allocationSaid : Soup -> Sayings .
+  eq allocationSaid(SOUP) =
+    answers("context-assembly:J1", "lore_assemble_context", "budget divided by", "priority and content") ;;
+    answers("context-assembly:J2", "lore_assemble_context", "budget of a section left out", "the others get it") ;;
+    answers("context-assembly:J3", "lore_assemble_context", "budget of a section left out", "the others get it") ;;
+    answers("context-assembly:J3", "lore_assemble_context", "relevance margin below the best", "0.08") ;;
+    answers("context-assembly:J4", "lore_assemble_context", "token count", "characters / 4") ;;
+    answers("context-assembly:J5", "lore_assemble_context", "content under budget", "unchanged") ;;
+    answers("context-assembly:J5", "lore_assemble_context", "cut at", "a paragraph boundary") ;;
+    answers("context-assembly:J6", "lore_assemble_context", "most one of several documents takes", "half") ;;
+    answers("context-assembly:J6", "lore_assemble_context", "most a lone document takes", "all") ;;
+    answers("context-assembly:J7", "lore_assemble_context", "document cut below 120 tokens", "dropped") ;;
+    truncationMark(SOUP) .
+
+  *** the inline marker is there to see only when something was truncated
+  op truncationMark : Soup -> Sayings .
+  eq truncationMark(trimmed(STORE, SOURCE) SOUP) =
+    answers("context-assembly:J5", "lore_assemble_context", "truncation mark", "inline (truncated)") .
+  eq truncationMark(SOUP) = nothingSaid [owise] .
+
+  eq say(omitted(STORE, SOURCE, notClose)) =
+    "The " + titled(SOURCE) + " section is omitted: nothing close enough to the question." .
+  eq say(omitted(STORE, SOURCE, noResults)) = "The " + titled(SOURCE) + " section is omitted: no results." .
+  eq act('agent-calls-and-facts-are-far-off) = "An agent calls, and every fact is far from the question." .
+  eq act('agent-calls-and-coupling-finds-nothing) = "An agent calls, and the coupling source finds nothing." .
+  eq claim("context-assembly:J3") = "a section cut to nothing is not in the block." .
+endm

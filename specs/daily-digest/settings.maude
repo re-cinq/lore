@@ -1,0 +1,78 @@
+*** The digest block a repo opts in with: its fields, their defaults, and what a settings write does.
+*** @spec daily-digest spec.md#FR1
+mod DAILY-DIGEST-SETTINGS is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Switch Hour Block Body .
+  ops switchOn switchOff switchUnsaid : -> Switch [ctor] .
+  ops nine ten hourUnsaid : -> Hour [ctor] .
+  op noBlock : -> Block [ctor] .
+  op block : Switch Hour -> Block [ctor] .
+  op wellFormed : Block -> Body [ctor] .
+  ops weekdayNine notATime notAZone nullDigest : -> Body [ctor] .
+
+  op stored : Block -> Fact [ctor] .
+  op writing : Body -> Fact [ctor] .
+  *** bookkeeping for S3: the status a write was answered with, and whether it changed the block
+  op answered : Body String Bool -> Fact [ctor] .
+
+  vars NEW OLD BLOCK : Block .
+  vars SWITCH KEPT : Switch .
+  vars HOUR PRIOR : Hour .
+  vars BODY : Body .
+  vars STATUS : String .
+  vars CHANGED : Bool .
+  vars SOUP : Soup .
+
+  *** @stmt S1 @03eeca9b a repo opts in through its digest block
+  op optedIn : Block -> Bool .
+  eq optedIn(block(switchOn, HOUR)) = true .
+  eq optedIn(BLOCK) = false [owise] .
+  eq scenario("daily-digest:S1") = optedIn(block(switchOn, nine)) and not optedIn(noBlock) .
+
+  op mergeBlock : Block Block -> Block .
+  eq mergeBlock(NEW, noBlock) = NEW .
+  eq mergeBlock(block(SWITCH, HOUR), block(KEPT, PRIOR)) =
+    block(if SWITCH == switchUnsaid then KEPT else SWITCH fi, if HOUR == hourUnsaid then PRIOR else HOUR fi) .
+
+  *** @stmt S2 @7fdf3208 an absent field takes its default, a partial block keeps what it says
+  op resolved : Block -> Block .
+  eq resolved(noBlock) = block(switchOff, nine) .
+  eq resolved(block(SWITCH, HOUR)) = mergeBlock(block(SWITCH, HOUR), block(switchOff, nine)) .
+  eq scenario("daily-digest:S2") =
+    resolved(noBlock) == block(switchOff, nine) and resolved(block(switchOn, hourUnsaid)) == block(switchOn, nine)
+    and resolved(block(switchUnsaid, ten)) == block(switchOff, ten) .
+  op settingsSaid : Soup -> Sayings .
+  eq settingsSaid(SOUP) =
+    says("daily-digest:S2", "digest default time", "value", "09:00") ;;
+    says("daily-digest:S2", "digest default days", "value", "Monday to Friday") ;;
+    says("daily-digest:S2", "digest default timezone", "value", "Europe/Berlin") ;;
+    says("daily-digest:S2", "digest default sections", "value", "every section") .
+
+  *** @stmt S3 @4de54b95 a malformed block is refused with 400 and nothing written; a good one merges; null clears
+  op afterWrite : Body Block -> Block .
+  eq afterWrite(wellFormed(NEW), OLD) = mergeBlock(NEW, OLD) .
+  eq afterWrite(nullDigest, OLD) = noBlock .
+  eq afterWrite(BODY, OLD) = OLD [owise] .
+  op malformed : Body -> Bool .
+  eq malformed(weekdayNine) = true .
+  eq malformed(notATime) = true .
+  eq malformed(notAZone) = true .
+  eq malformed(BODY) = false [owise] .
+  rl [settings-written] : { writing(BODY) stored(OLD) SOUP } =>
+    { answered(BODY, if malformed(BODY) then "400" else "200" fi, afterWrite(BODY, OLD) =/= OLD)
+      stored(afterWrite(BODY, OLD)) SOUP } .
+  eq holds("daily-digest:S3", answered(BODY, STATUS, CHANGED) SOUP) =
+    not malformed(BODY) or (STATUS == "400" and not CHANGED) .
+  eq holds("daily-digest:S3", SOUP) = true [owise] .
+
+  eq say(stored(noBlock)) = "No digest block is stored." .
+  eq say(stored(block(SWITCH, HOUR))) = "A digest block is stored." .
+  eq say(writing(BODY)) = "" .
+  eq say(answered(BODY, STATUS, CHANGED)) = "A settings write is answered " + STATUS + "." .
+  eq act('settings-written) = "A digest block is written through the settings API." .
+  eq claim("daily-digest:S3") = "a malformed digest block is refused with 400 and writes nothing." .
+endm

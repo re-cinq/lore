@@ -1,0 +1,80 @@
+*** Scenario 2: templates for kinds of task, and what an unknown name gives.
+*** @spec context-assembly spec.md#Scenario+2
+mod CONTEXT-ASSEMBLY-TEMPLATES is
+  including CONTEXT-ASSEMBLY-TOOL .
+
+  vars SOUP : Soup .
+  vars STORE REQUEST : Backend .
+  vars TEMPLATE USED : Template .
+  vars SOURCE : Source .
+  vars SOURCES : Sources .
+  vars ASKED TOKENS : Nat .
+
+  *** bookkeeping: the config file that a new template can be added to
+  ops inConfig notInConfig : -> Fact [ctor] .
+
+  *** @stmt B1 @30a340ec an agent calls the tool with the review template
+  crl [agent-calls-for-review] : { SOUP } => { answer(call(reviewTemplate, 0, unset), SOUP) }
+    if not answered(SOUP) .
+
+  *** @stmt B2 @ae6e1b1c review puts conventions, ADRs, feedback and patterns before status and team
+  op sacrificed : Soup -> Bool .
+  eq sacrificed(omitted(STORE, repo, exhausted) SOUP) = true .
+  eq sacrificed(omitted(STORE, adrs, exhausted) SOUP) = true .
+  eq sacrificed(omitted(STORE, feedback, exhausted) SOUP) = true .
+  eq sacrificed(omitted(STORE, patterns, exhausted) SOUP) = true .
+  eq sacrificed(SOUP) = false [owise] .
+  ceq holds("context-assembly:B2", block(STORE, reviewTemplate, TOKENS) SOUP) = false
+    if (gives(status, SOUP) or gives(team, SOUP)) and sacrificed(SOUP) .
+  eq holds("context-assembly:B2", SOUP) = true [owise] .
+
+  *** @stmt B3 @f01bddf1 the agent receives context tuned for code review
+  ceq holds("context-assembly:B3", asked(call(reviewTemplate, ASKED, REQUEST)) block(STORE, USED, TOKENS) SOUP)
+    = false if USED =/= reviewTemplate .
+  eq holds("context-assembly:B3", SOUP) = true [owise] .
+
+  *** @stmt B4 @e8c7729f different templates give different orderings and selections
+  op readOf : Backend Sources Soup -> Sources .
+  eq readOf(STORE, noSource, SOUP) = noSource .
+  eq readOf(STORE, (SOURCE, SOURCES), SOUP) =
+    if STORE == both or readable(STORE, SOURCE, SOUP)
+    then SOURCE, readOf(STORE, SOURCES, SOUP) else readOf(STORE, SOURCES, SOUP) fi .
+  op other : Template -> Template .
+  eq other(TEMPLATE) = if TEMPLATE == stdTemplate then reviewTemplate else stdTemplate fi .
+  ceq holds("context-assembly:B4", block(STORE, TEMPLATE, TOKENS) SOUP) = false
+    if readOf(STORE, sourcesOf(TEMPLATE), SOUP) == readOf(STORE, sourcesOf(other(TEMPLATE)), SOUP) .
+  eq holds("context-assembly:B4", SOUP) = true [owise] .
+
+  *** @stmt B5 @c9230703 templates are defined in a config file, so a new one there can be asked for
+  op resolved : Soup -> Template .
+  eq resolved(inConfig SOUP) = customTemplate .
+  eq resolved(SOUP) = stdTemplate [owise] .
+  eq used(customTemplate, SOUP) = resolved(SOUP) .
+  eq used(reviewTemplate, SOUP) = reviewTemplate .
+  crl [template-added-to-config] : { notInConfig SOUP } => { inConfig SOUP } if open(SOUP) .
+  crl [agent-calls-for-custom] : { SOUP } => { answer(call(customTemplate, 0, unset), SOUP) }
+    if not answered(SOUP) .
+  ceq holds("context-assembly:B5", asked(call(customTemplate, ASKED, REQUEST)) block(STORE, USED, TOKENS)
+      inConfig SOUP) = false if USED =/= customTemplate .
+  eq holds("context-assembly:B5", SOUP) = true [owise] .
+
+  *** @stmt B6 @0583fcc7 an unknown template name falls back to default
+  eq used(unknownTemplate, SOUP) = stdTemplate .
+  crl [agent-calls-unknown-template] : { SOUP } => { answer(call(unknownTemplate, 0, unset), SOUP) }
+    if not answered(SOUP) .
+  ceq holds("context-assembly:B6", asked(call(unknownTemplate, ASKED, REQUEST)) block(STORE, USED, TOKENS) SOUP)
+    = false if USED =/= stdTemplate .
+  eq holds("context-assembly:B6", SOUP) = true [owise] .
+
+  eq say(inConfig) = "A new template is in the config file." .
+  eq say(notInConfig) = "The config file has only the built-in templates." .
+  eq act('agent-calls-for-review) = "An agent calls the tool with the review template." .
+  eq act('template-added-to-config) = "A new template is added to the config file." .
+  eq act('agent-calls-for-custom) = "An agent calls the tool with the new template." .
+  eq act('agent-calls-unknown-template) = "An agent calls the tool with an unknown template name." .
+  eq claim("context-assembly:B2") = "review keeps its priorities ahead of status and team info." .
+  eq claim("context-assembly:B3") = "a review call is assembled with the review template." .
+  eq claim("context-assembly:B4") = "different templates give different selections." .
+  eq claim("context-assembly:B5") = "a template defined in the config file is used when asked for." .
+  eq claim("context-assembly:B6") = "an unknown template name falls back to default." .
+endm

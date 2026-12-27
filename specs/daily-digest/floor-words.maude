@@ -1,0 +1,58 @@
+*** The words of the floor part (FR14), kept apart so that section's statements fit one file.
+*** @spec daily-digest spec.md#FR14
+mod DAILY-DIGEST-FLOOR-WORDS is
+  including DAILY-DIGEST-FLOOR .
+
+  vars NODE : Node .
+  vars TEXT : Text .
+  vars COUNT : Nat .
+  vars CONFIGURED : Bool .
+
+  eq runName(visitOne) = "the first post visit" .
+  eq runName(visitTwo) = "the second post visit" .
+  op nodeName : Node -> String .
+  eq nodeName(collectNode) = "collect" .
+  eq nodeName(refineNode) = "refine" .
+  eq nodeName(postNode) = "post" .
+  eq say(floorRun) = "" .
+  eq say(noDigest) = "The run carries no digest." .
+  eq say(reachedPost) = "" .
+  eq say(cronTick) = "" .
+  eq say(atNode(NODE)) = "The run is at " + nodeName(NODE) + "." .
+  eq say(attempt(NODE, COUNT)) = "" .
+  eq say(failedVisit(NODE, COUNT)) = "Visit " + string(COUNT, 10) + " of " + nodeName(NODE) + " fails." .
+  eq say(producedDraft(TEXT)) = "collect produces the draft." .
+  eq say(left(fullMessage)) = "The agent leaves a message." .
+  eq say(left(emptyMessage)) = "The agent leaves an empty message." .
+  eq say(settledAs(success)) = "The run settles as success." .
+  eq say(settledAs(iterationMax)) = "The run settles as iteration_max." .
+  eq say(floorSet(CONFIGURED)) = if CONFIGURED then "A floor is configured." else "No floor is configured." fi .
+  eq say(startedBy(stationsEngine)) = "The stations service starts the digest." .
+  eq say(startedBy(ownEngine)) = "The Floor's own handler starts the digest." .
+  eq act('cron-ticks) = "The digest tick arrives." .
+  eq act('collect-succeeds) = "collect succeeds." .
+  eq act('collect-fails) = "collect fails." .
+  eq act('floor-pod-downloads) = "The agent's pod is handed the draft." .
+  eq act('refine-uploads) = "refine uploads a message." .
+  eq act('refine-uploads-empty) = "refine uploads an empty message." .
+  eq act('refine-fails) = "refine fails." .
+  eq act('post-visit-starts) = "A post visit starts." .
+  eq act('post-succeeds) = "digest-post reports success." .
+  eq act('post-fails) = "digest-post reports failed." .
+  eq claim("daily-digest:E0") = "without an external floor the tick starts nothing." .
+  eq claim("daily-digest:E2") = "every outcome of refine reaches post." .
+  eq claim("daily-digest:E3") = "a second failure settles the run as iteration_max, not success." .
+  eq claim("daily-digest:E6") = "the agent is reached with the draft collect built." .
+  eq claim("daily-digest:E7") = "a repo GitHub cannot read is a line of the draft." .
+  eq claim("daily-digest:E8") = "a run with no digest produces no draft." .
+  eq claim("daily-digest:E10") = "a run that succeeds has posted into the thread and recorded its repos." .
+  eq claim("daily-digest:E11") = "with no message from the agent the draft is posted." .
+  eq claim("daily-digest:E12") = "repos stay unposted unless something reached the channel." .
+  eq claim("daily-digest:E13") = "a retried post visit claims afresh." .
+  eq claim("daily-digest:E15") = "a run is started only for a due channel." .
+  eq claim("daily-digest:E16") = "an empty voice is not sent." .
+  eq claim("daily-digest:E17") = "a slot has one open run and at most three." .
+  eq claim("daily-digest:E18") = "a repo is carried only once its time is reached." .
+  eq claim("daily-digest:E19") = "one engine posts a channel's digest, never both." .
+  eq claim("daily-digest:E21") = "a part that reached the channel is never posted twice." .
+endm

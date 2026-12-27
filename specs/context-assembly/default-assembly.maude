@@ -1,0 +1,172 @@
+*** Scenario 1: the call of lore_assemble_context, the block it gives back, and a call with a query alone.
+*** @spec context-assembly spec.md#Scenario+1
+mod CONTEXT-ASSEMBLY-DEFAULT is
+  including SOUP .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Backend Template Source Sources Call Reason .
+  subsort Source < Sources .
+  ops unset lore utopia both dgraph : -> Backend [ctor] .
+  ops noTemplate stdTemplate reviewTemplate customTemplate unknownTemplate : -> Template [ctor] .
+  ops repo adrs memories graph prs facts episodes code coupling feedback patterns status team : -> Source [ctor] .
+  op noSource : -> Sources [ctor] .
+  op _,_ : Sources Sources -> Sources [ctor assoc id: noSource] .
+  ops exhausted storeNotRead : -> Reason [ctor] .
+  op call : Template Nat Backend -> Call [ctor] .
+
+  *** one answered call: what was asked, what was used, and each section of the block
+  op asked : Call -> Fact [ctor] .
+  op block : Backend Template Nat -> Fact [ctor] .
+  op spent : Backend Nat -> Fact [ctor] .
+  ops given trimmed : Backend Source -> Fact [ctor] .
+  op omitted : Backend Source Reason -> Fact [ctor] .
+  *** bookkeeping: the store that holds the document closest to the question
+  op bestIn : Backend -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars STORE VALUE REQUEST : Backend .
+  vars TEMPLATE : Template .
+  vars SOURCE : Source .
+  vars SOURCES : Sources .
+  vars ASKED SHARE TOKENS : Nat .
+
+  op answered : Soup -> Bool .
+  eq answered(block(VALUE, TEMPLATE, TOKENS) SOUP) = true .
+  eq answered(SOUP) = false [owise] .
+
+  op gives : Source Soup -> Bool .
+  eq gives(SOURCE, SOUP) = has(given(lore, SOURCE), SOUP) or has(given(utopia, SOURCE), SOUP) .
+
+  op anySection : Soup -> Bool .
+  eq anySection(given(STORE, SOURCE) SOUP) = true .
+  eq anySection(SOUP) = false [owise] .
+
+  *** which store, template and budget a call gets; the tool's requirements say these
+  op chosen : Backend Soup -> Backend .
+  op used : Template Soup -> Template .
+  op tokensFor : Nat -> Nat .
+  op readable : Backend Source Soup -> Bool .
+
+  op sourcesOf : Template -> Sources .
+  eq sourcesOf(stdTemplate) = repo, adrs, memories, graph, prs, facts, episodes, code, coupling .
+  eq sourcesOf(reviewTemplate) = repo, adrs, feedback, patterns, status, team .
+  eq sourcesOf(customTemplate) = adrs, memories .
+
+  op essential : Source -> Bool .
+  eq essential(SOURCE) = SOURCE == repo or SOURCE == adrs .
+
+  op section : Backend Source Nat Soup -> Soup .
+  ceq section(STORE, SOURCE, SHARE, SOUP) = omitted(STORE, SOURCE, storeNotRead)
+    if not readable(STORE, SOURCE, SOUP) .
+  ceq section(STORE, SOURCE, SHARE, SOUP) = omitted(STORE, SOURCE, exhausted)
+    if readable(STORE, SOURCE, SOUP) /\ SHARE <= 2000 /\ not essential(SOURCE) .
+  ceq section(STORE, SOURCE, SHARE, SOUP) = given(STORE, SOURCE) trimmed(STORE, SOURCE)
+    if readable(STORE, SOURCE, SOUP) /\ SHARE > 2000 /\ SHARE <= 8000 /\ not essential(SOURCE) .
+  eq section(STORE, SOURCE, SHARE, SOUP) = given(STORE, SOURCE) [owise] .
+
+  op sections : Backend Sources Nat Soup -> Soup .
+  eq sections(STORE, noSource, SHARE, SOUP) = none .
+  eq sections(STORE, (SOURCE, SOURCES), SHARE, SOUP) =
+    section(STORE, SOURCE, SHARE, SOUP) sections(STORE, SOURCES, SHARE, SOUP) .
+
+  op assembly : Backend Template Nat Soup -> Soup .
+  eq assembly(STORE, TEMPLATE, SHARE, SOUP) =
+    spent(STORE, SHARE) sections(STORE, sourcesOf(TEMPLATE), SHARE, SOUP) [owise] .
+
+  op answer : Call Soup -> Soup .
+  eq answer(call(TEMPLATE, ASKED, REQUEST), SOUP) =
+    asked(call(TEMPLATE, ASKED, REQUEST))
+    block(chosen(REQUEST, SOUP), used(TEMPLATE, SOUP), tokensFor(ASKED))
+    assembly(chosen(REQUEST, SOUP), used(TEMPLATE, SOUP), tokensFor(ASKED), SOUP)
+    SOUP [owise] .
+
+  *** true of a call that gave a query and nothing else
+  op plain : Soup -> Bool .
+  eq plain(asked(call(noTemplate, 0, unset)) SOUP) = true .
+  eq plain(SOUP) = false [owise] .
+
+  *** @stmt A1 @2f01f883 an agent calls the tool with a query
+  crl [agent-calls-with-query] : { SOUP } => { answer(call(noTemplate, 0, unset), SOUP) } if not answered(SOUP) .
+
+  *** @stmt A2 @ff642cb2 ADRs, conventions, memories, graph entities and PR history are retrieved
+  ceq holds("context-assembly:A2", SOUP) = false
+    if plain(SOUP) /\ not (gives(adrs, SOUP) and gives(repo, SOUP) and gives(memories, SOUP)
+      and gives(graph, SOUP) and gives(prs, SOUP)) .
+  eq holds("context-assembly:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @15361a27 the sections are ordered by relevance
+  *** @stmt A8 @b2f78690 the most relevant information appears first
+  ceq holds("context-assembly:A3", bestIn(utopia) SOUP) = false
+    if plain(SOUP) /\ has(given(lore, repo), SOUP) /\ has(given(utopia, repo), SOUP) .
+  eq holds("context-assembly:A3", SOUP) = true [owise] .
+  eq holds("context-assembly:A8", SOUP) = holds("context-assembly:A3", SOUP) .
+
+  *** @stmt A5 @af91a079 one call replaces the get_context, search and get_adrs calls
+  ceq holds("context-assembly:A5", SOUP) = false
+    if plain(SOUP) /\ not (gives(repo, SOUP) and gives(memories, SOUP) and gives(adrs, SOUP)) .
+  eq holds("context-assembly:A5", SOUP) = true [owise] .
+
+  *** @stmt A6 @39702b83 the output has clear section headers
+  ceq holds("context-assembly:A6", SOUP) = false if plain(SOUP) /\ not anySection(SOUP) .
+  eq holds("context-assembly:A6", SOUP) = true [owise] .
+
+  *** @stmt A7 @f174cee1 the whole output fits in a configurable token budget
+  op total : Soup -> Nat .
+  eq total(spent(STORE, TOKENS) SOUP) = TOKENS + total(SOUP) .
+  eq total(SOUP) = 0 [owise] .
+  ceq holds("context-assembly:A7", block(STORE, TEMPLATE, TOKENS) SOUP) = false if total(SOUP) > TOKENS .
+  eq holds("context-assembly:A7", SOUP) = true [owise] .
+
+  *** @stmt A4 @d4cf5a73 the agent receives one text block ready to prepend
+  op defaultSaid : Soup -> Sayings .
+  eq defaultSaid(SOUP) = answers("context-assembly:A4", "lore_assemble_context", "returns", "one text block") .
+
+  op named : Backend -> String .
+  eq named(unset) = "no backend" .
+  eq named(lore) = "lore" .
+  eq named(utopia) = "utopia" .
+  eq named(both) = "both" .
+  eq named(dgraph) = "dgraph" .
+  op titled : Source -> String .
+  eq titled(repo) = "conventions" .
+  eq titled(adrs) = "ADRs" .
+  eq titled(memories) = "memories" .
+  eq titled(graph) = "graph" .
+  eq titled(prs) = "PR history" .
+  eq titled(facts) = "facts" .
+  eq titled(episodes) = "episodes" .
+  eq titled(code) = "code" .
+  eq titled(coupling) = "coupling" .
+  eq titled(feedback) = "review feedback" .
+  eq titled(patterns) = "coding patterns" .
+  eq titled(status) = "project status" .
+  eq titled(team) = "team info" .
+  op styled : Template -> String .
+  eq styled(noTemplate) = "none" .
+  eq styled(stdTemplate) = "default" .
+  eq styled(reviewTemplate) = "review" .
+  eq styled(customTemplate) = "custom" .
+  eq styled(unknownTemplate) = "unknown" .
+
+  eq say(asked(call(TEMPLATE, ASKED, REQUEST))) =
+    "The call names template " + styled(TEMPLATE) + ", max_tokens " + string(ASKED, 10) + " (0 is unset) and "
+    + named(REQUEST) + "." .
+  eq say(block(VALUE, TEMPLATE, TOKENS)) =
+    "A block comes back: backend " + named(VALUE) + ", template " + styled(TEMPLATE) + ", "
+    + string(TOKENS, 10) + " tokens." .
+  eq say(spent(STORE, SHARE)) = "" .
+  eq say(given(STORE, SOURCE)) = "It has the " + titled(SOURCE) + " section from " + named(STORE) + "." .
+  eq say(trimmed(STORE, SOURCE)) = "The " + titled(SOURCE) + " section is truncated." .
+  eq say(omitted(STORE, SOURCE, exhausted)) = "No room for " + titled(SOURCE) + " from " + named(STORE) + "." .
+  eq say(omitted(STORE, SOURCE, storeNotRead)) =
+    "The " + titled(SOURCE) + " section is left out: " + named(STORE) + " does not give it." .
+  eq say(bestIn(STORE)) = "The closest document to the question is in " + named(STORE) + "." .
+  eq act('agent-calls-with-query) = "An agent calls the tool with a query alone." .
+  eq claim("context-assembly:A2") = "ADRs, conventions, memories, graph entities and PR history are retrieved." .
+  eq claim("context-assembly:A3") = "sections come ordered by relevance." .
+  eq claim("context-assembly:A5") = "one call brings conventions, memories and ADRs." .
+  eq claim("context-assembly:A6") = "the output has section headers." .
+  eq claim("context-assembly:A7") = "the output fits in the token budget." .
+  eq claim("context-assembly:A8") = "the most relevant information appears first." .
+endm

@@ -1,0 +1,53 @@
+*** The Daily digest loop of a repo's Loops tab: its switch and its rows.
+*** @spec daily-digest spec.md#FR10a
+mod DAILY-DIGEST-LOOPS-TAB is
+  including DAILY-DIGEST-SETTINGS .
+
+  sorts PostState .
+  ops claimedPost failedPost postedPost : -> PostState [ctor] .
+  op post : Nat PostState -> Fact [ctor] .
+  *** bookkeeping: the switch as the Loops tab, or clearing the block, last left it
+  op tabLeft : Switch -> Fact [ctor] .
+
+  vars DAY LATER : Nat .
+  vars STATE OTHER : PostState .
+  vars OLD : Block .
+  vars HASROW : Bool .
+  vars SOUP : Soup .
+
+  op newerThan : Nat Soup -> Bool .
+  eq newerThan(DAY, post(LATER, OTHER) SOUP) = LATER > DAY or newerThan(DAY, SOUP) .
+  eq newerThan(DAY, SOUP) = false [owise] .
+  op sectionOf : Nat PostState Soup -> String .
+  eq sectionOf(DAY, claimedPost, SOUP) = "Current" .
+  eq sectionOf(DAY, postedPost, SOUP) = "Recently addressed" .
+  eq sectionOf(DAY, failedPost, SOUP) = if newerThan(DAY, SOUP) then "none" else "Parked" fi .
+  op rowsStatus : Bool Bool -> String .
+  eq rowsStatus(false, HASROW) = "503" .
+  eq rowsStatus(true, false) = "404" .
+  eq rowsStatus(true, true) = "200" .
+
+  *** @stmt L1 @ca5c2b8c the loop's switch is digest.enabled, off by omission; its rows are the posts by state
+  rl [loop-switched-on] : { stored(OLD) tabLeft(switchOff) SOUP } =>
+    { stored(mergeBlock(block(switchOn, hourUnsaid), OLD)) tabLeft(switchOn) SOUP } .
+  rl [loop-switched-off] : { stored(OLD) tabLeft(switchOn) SOUP } =>
+    { stored(mergeBlock(block(switchOff, hourUnsaid), OLD)) tabLeft(switchOff) SOUP } .
+  eq scenario("daily-digest:L1") =
+    resolved(noBlock) == block(switchOff, nine)
+    and sectionOf(3, claimedPost, none) == "Current" and sectionOf(2, failedPost, post(1, postedPost)) == "Parked"
+    and sectionOf(2, failedPost, post(3, postedPost)) == "none"
+    and sectionOf(1, postedPost, none) == "Recently addressed"
+    and rowsStatus(false, false) == "503" and rowsStatus(true, false) == "404" .
+  op loopsSaid : Soup -> Sayings .
+  eq loopsSaid(post(DAY, STATE) SOUP) =
+    shows("daily-digest:L1", "digest post of day " + string(DAY, 10), "section", sectionOf(DAY, STATE, SOUP))
+    ;; loopsSaid(SOUP) .
+  eq loopsSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(post(DAY, STATE)) = "" .
+  eq say(tabLeft(switchOn)) = "The Loops tab has the digest switched on." .
+  eq say(tabLeft(switchOff)) = "The digest is switched off." .
+  eq say(tabLeft(switchUnsaid)) = "" .
+  eq act('loop-switched-on) = "The digest is switched on from the Loops tab." .
+  eq act('loop-switched-off) = "The digest is switched off from the Loops tab." .
+endm
