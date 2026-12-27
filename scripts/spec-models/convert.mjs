@@ -2,7 +2,7 @@
 // Converts specs/<name>/spec.md into Maude models with a fresh converter per sitting, and keeps a model only when spec-proof accepts it.
 // usage: convert.mjs plan | convert.mjs run <model> <spec>... | convert.mjs run <model> --all
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,24 @@ const specFile = (name) => join(REPO, "specs", name, "spec.md");
 const specLines = (name) => readFileSync(specFile(name), "utf8").split("\n");
 const allSpecs = () => readdirSync(join(REPO, "specs")).filter((name) => existsSync(specFile(name)));
 const modelsOf = (folder) => (existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(".maude")) : []);
-const isModelled = (name) => existsSync(join(REPO, "specs", name, "check.maude"));
+const LOCKS = join(REPO, ".spec-proof", "locks");
+const records = () => (existsSync(RESULTS) ? readFileSync(RESULTS, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
+const recordsOf = (name) => records().filter(({ spec }) => spec === name);
+/** how many sittings of a spec are kept, counted from the first */
+const sittingsKept = (name) => recordsOf(name).reduce((kept, { accepted, sitting }) => (accepted && sitting === kept + 1 ? sitting : kept), 0);
+const isModelled = (name) => recordsOf(name).some(({ accepted, sitting, sittings }) => accepted && sitting === sittings);
+const isGivenUp = (name) => !isModelled(name) && recordsOf(name).at(-1)?.accepted === false && recordsOf(name).at(-1)?.attempt === 2;
+const isTaken = (name) => existsSync(join(LOCKS, name));
+
+function take(name) {
+  try {
+    mkdirSync(join(LOCKS, name));
+
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function statusOf(name) {
   const row = specLines(name).find((line) => /^\|\s*\**Status\**\s*\|/i.test(line)) ?? "";
@@ -210,6 +227,7 @@ function convert(task, model, named) {
   const waitsFor = (named.get(task) ?? []).filter((name) => !isModelled(name));
 
   for (const [index, sitting] of plan.entries()) {
+    if (index < sittingsKept(task)) continue;
     const last = index === plan.length - 1;
     let outcome;
 
@@ -246,9 +264,30 @@ if (command === "plan") {
     console.log(`${name}\t${specLines(name).length} lines\t${sittings.reduce((sum, { items }) => sum + items, 0)} items\t${Math.max(1, sittings.length)} sittings\t${isModelled(name) ? "modelled" : "-"}\t${others.join(",")}`);
   }
 } else if (command === "run" && model) {
-  const tasks = wanted.includes("--all") ? order.map(({ name }) => name).filter((name) => !isModelled(name)) : order.map(({ name }) => name).filter((name) => wanted.includes(name));
+  const names = order.map(({ name }) => name);
 
-  for (const task of tasks) convert(task, model, named);
+  if (wanted.includes("--all")) {
+    // several of these may run at once: a spec is taken by one, and waits while a spec it names is being converted by another
+    mkdirSync(LOCKS, { recursive: true });
+    for (;;) {
+      const open = names.filter((name) => !isModelled(name) && !isGivenUp(name));
+      const free = open.filter((name) => !isTaken(name) && !named.get(name).some(isTaken));
+      const task = free.find(take);
+
+      if (open.length === 0 || (!task && !open.some(isTaken))) break;
+      if (!task) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
+        continue;
+      }
+      try {
+        convert(task, model, named);
+      } finally {
+        rmSync(join(LOCKS, task), { recursive: true, force: true });
+      }
+    }
+  } else {
+    for (const task of names.filter((name) => wanted.includes(name))) convert(task, model, named);
+  }
 } else {
   console.error("usage: convert.mjs plan | convert.mjs run <model> <spec>... | convert.mjs run <model> --all");
   process.exitCode = 1;

@@ -1,0 +1,34 @@
+*** What the spec bounds in time: the write, the extraction and the search.
+*** @spec episode-ingestion spec.md#NFR-1
+mod EPISODE-INGESTION-PERFORMANCE is
+  including EPISODE-INGESTION-EXTRACTION .
+  including PROMISE .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars SOUP : Soup .
+
+  op written : Agent Content -> Prop [ctor] .
+  op done : Agent Content -> Prop [ctor] .
+  eq { SOUP } |= written(AGENT, CONTENT) = stored(AGENT, CONTENT, SOUP) .
+  eq { SOUP } |= done(AGENT, CONTENT) = extracted(AGENT, CONTENT, SOUP) .
+
+  op eventually : Agent Content -> Formula .
+  eq eventually(AGENT, CONTENT) = [] (written(AGENT, CONTENT) -> <> done(AGENT, CONTENT)) .
+
+  op performanceSaid : Soup -> Sayings .
+  *** @stmt E43 @b490d74a lore_write_episode returns in under 100ms, extracting asynchronously
+  *** @stmt E45 @7dc785e1 search latency is unchanged
+  eq performanceSaid(SOUP) =
+    answers("episode-ingestion:E43", "lore_write_episode", "returns within", "100ms") ;;
+    answers("episode-ingestion:E43", "lore_write_episode", "extraction", "asynchronous") ;;
+    answers("episode-ingestion:E44", "episode fact extraction", "completes within", "30s") ;;
+    answers("episode-ingestion:E45", "lore_search_memory", "latency", "unchanged") .
+
+  *** @stmt E44 @9986d3a1 fact extraction of an episode completes within 30 seconds
+  *** @stmt E2 @0a3cec57 the system stores the episode and extracts facts
+  eq promise("episode-ingestion:E44") =
+    eventually(claude, summary) /\ eventually(nightly, summary) /\ eventually(nightly, comment) .
+
+  eq claim("episode-ingestion:E44") = "every stored episode gets its facts extracted." .
+endm

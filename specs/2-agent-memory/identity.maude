@@ -1,0 +1,73 @@
+*** Which agent id a tool call gets.
+*** @spec 2-agent-memory spec.md#Agent+ID+Resolution
+mod AGENT-MEMORY-IDENTITY is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sort Source .
+  ops explicitParam envVariable idFile generatedId : -> Source [ctor] .
+
+  *** a source a world may yet provide, and one it has provided
+  op offering : Source -> Fact [ctor] .
+  op present : Source -> Fact [ctor] .
+  op unresolved : -> Fact [ctor] .
+  op resolved : Source -> Fact [ctor] .
+  *** bookkeeping for I4: the generated id was written to the file
+  op idWritten : -> Fact [ctor] .
+
+  vars SOURCE : Source .
+  vars SOUP : Soup .
+
+  rl [source-provided] : { offering(SOURCE) unresolved SOUP } => { present(SOURCE) unresolved SOUP } .
+
+  op resolveId : Soup -> Soup .
+  eq resolveId(present(explicitParam) SOUP) = resolved(explicitParam) present(explicitParam) SOUP .
+  ceq resolveId(present(envVariable) SOUP) = resolved(envVariable) present(envVariable) SOUP
+    if not has(present(explicitParam), SOUP) .
+  ceq resolveId(present(idFile) SOUP) = resolved(idFile) present(idFile) SOUP
+    if not has(present(explicitParam), SOUP) /\ not has(present(envVariable), SOUP) .
+  eq resolveId(SOUP) = resolved(generatedId) idWritten SOUP [owise] .
+
+  rl [call-resolves-agent-id] : { unresolved SOUP } => { resolveId(SOUP) } .
+
+  *** @stmt I1 @66bd3282 an explicit agent_id parameter comes first
+  eq holds("2-agent-memory:I1", present(explicitParam) resolved(SOURCE) SOUP) = SOURCE == explicitParam .
+  eq holds("2-agent-memory:I1", SOUP) = true [owise] .
+
+  *** @stmt I2 @3ddca971 then the LORE_AGENT_ID environment variable
+  *** @stmt I5 @2f9332a5 a cluster pod passes its pod name as LORE_AGENT_ID
+  ceq holds("2-agent-memory:I2", present(envVariable) resolved(SOURCE) SOUP) = SOURCE == envVariable
+    if not has(present(explicitParam), SOUP) .
+  eq holds("2-agent-memory:I2", SOUP) = true [owise] .
+  eq holds("2-agent-memory:I5", SOUP) = holds("2-agent-memory:I2", SOUP) .
+
+  *** @stmt I3 @ecf6a27e then the agent-id file
+  ceq holds("2-agent-memory:I3", present(idFile) resolved(SOURCE) SOUP) = SOURCE == idFile
+    if not has(present(explicitParam), SOUP) /\ not has(present(envVariable), SOUP) .
+  eq holds("2-agent-memory:I3", SOUP) = true [owise] .
+
+  *** @stmt I4 @5cd9bde0 otherwise a generated UUID, written to the file for later
+  eq holds("2-agent-memory:I4", resolved(generatedId) SOUP) = has(idWritten, SOUP) .
+  eq holds("2-agent-memory:I4", SOUP) = true [owise] .
+
+  op sourceName : Source -> String .
+  eq sourceName(explicitParam) = "the agent_id parameter" .
+  eq sourceName(envVariable) = "LORE_AGENT_ID" .
+  eq sourceName(idFile) = "the agent-id file" .
+  eq sourceName(generatedId) = "a generated UUID" .
+
+  eq say(offering(SOURCE)) = "" .
+  eq say(present(SOURCE)) = "There is " + sourceName(SOURCE) + "." .
+  eq say(unresolved) = "" .
+  eq say(resolved(SOURCE)) = "The id comes from " + sourceName(SOURCE) + "." .
+  eq say(idWritten) = "The id is written to the file." .
+  eq act('source-provided) = "A source of the agent id is provided." .
+  eq act('call-resolves-agent-id) = "A tool call resolves its agent id." .
+  eq claim("2-agent-memory:I1") = "an explicit agent_id wins." .
+  eq claim("2-agent-memory:I2") = "LORE_AGENT_ID comes second." .
+  eq claim("2-agent-memory:I3") = "the agent-id file comes third." .
+  eq claim("2-agent-memory:I4") = "a generated id is written to the file." .
+  eq claim("2-agent-memory:I5") = "a pod's name arrives as LORE_AGENT_ID." .
+endm

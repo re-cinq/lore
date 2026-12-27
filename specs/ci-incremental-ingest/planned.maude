@@ -1,0 +1,58 @@
+*** The planned slices: what onboarding scaffolds (FR6) and the pod path retiring (FR7).
+*** @spec ci-incremental-ingest spec.md#Planned
+mod CI-INCREMENTAL-INGEST-PLANNED is
+  including CI-INCREMENTAL-INGEST-RUNNER .
+
+  sorts Artefact Lesson Duty .
+  ops testsWorkflow testsInstruction : -> Artefact [ctor] .
+  ops stateFetch diffing jsonPost chunkFanOut : -> Lesson [ctor] .
+  ops specTraceFanOut cloneWork : -> Duty [ctor] .
+
+  op teaches : Artefact Lesson -> Fact [ctor] .
+  op stationDoes : Duty -> Fact [ctor] .
+  ops onboarding scaffolded reposPostDeltas testsIngress ingressRemoved : -> Fact [ctor] .
+
+  vars PIECE : Artefact .
+  vars SOUP : Soup .
+
+  *** @stmt I101 @0c99cf73 the scaffolded workflow and prompt teach state fetch, diff and JSON post, not webhooks
+  op taught : Artefact -> Soup .
+  eq taught(PIECE) = teaches(PIECE, stateFetch) teaches(PIECE, diffing) teaches(PIECE, jsonPost) .
+  rl [onboard-scaffolds-tests] : { onboarding SOUP } =>
+    { scaffolded taught(testsWorkflow) taught(testsInstruction) SOUP } .
+  op handshake : Artefact Soup -> Bool .
+  eq handshake(PIECE, SOUP) = has(teaches(PIECE, stateFetch), SOUP) and has(teaches(PIECE, diffing), SOUP)
+    and has(teaches(PIECE, jsonPost), SOUP) and not has(teaches(PIECE, chunkFanOut), SOUP) .
+  eq holds("ci-incremental-ingest:I101", scaffolded SOUP) =
+    handshake(testsWorkflow, SOUP) and handshake(testsInstruction, SOUP) .
+  eq holds("ci-incremental-ingest:I101", SOUP) = true [owise] .
+
+  *** @stmt I102 @35aeeb56 once repos post deltas the pod fan-out and ci-tests ingress go; the station keeps clone work
+  *** bookkeeping: a webhook post made while the ingress still stood is forgotten when it goes
+  op earlier : Soup -> Soup .
+  eq earlier(webhookUsed SOUP) = earlier(SOUP) .
+  eq earlier(SOUP) = SOUP [owise] .
+  rl [pod-path-retires] : { reposPostDeltas testsIngress stationDoes(specTraceFanOut) SOUP } =>
+    { reposPostDeltas ingressRemoved earlier(SOUP) } .
+  eq holds("ci-incremental-ingest:I102", ingressRemoved SOUP) =
+    not has(testsIngress, SOUP) and not has(stationDoes(specTraceFanOut), SOUP)
+    and has(stationDoes(cloneWork), SOUP) and not has(webhookUsed, SOUP) .
+  eq holds("ci-incremental-ingest:I102", SOUP) = true [owise] .
+  eq promise("ci-incremental-ingest:I102") = [] (there(reposPostDeltas) -> <> there(ingressRemoved)) .
+
+  eq say(teaches(PIECE, stateFetch)) = "" .
+  eq say(teaches(PIECE, diffing)) = "" .
+  eq say(teaches(PIECE, jsonPost)) = "" .
+  eq say(teaches(PIECE, chunkFanOut)) = "The chunk-webhook fan-out is taught." .
+  eq say(stationDoes(specTraceFanOut)) = "" .
+  eq say(stationDoes(cloneWork)) = "" .
+  eq say(onboarding) = "" .
+  eq say(scaffolded) = "The test workflow and its prompt are scaffolded." .
+  eq say(reposPostDeltas) = "Onboarded repos post deltas." .
+  eq say(testsIngress) = "" .
+  eq say(ingressRemoved) = "The pod fan-out and the ci-tests webhook ingress are removed." .
+  eq act('onboard-scaffolds-tests) = "A repo is onboarded." .
+  eq act('pod-path-retires) = "The pod path retires." .
+  eq claim("ci-incremental-ingest:I101") = "onboarding teaches the incremental handshake." .
+  eq claim("ci-incremental-ingest:I102") = "no runner posts to the webhook ingress once it is removed." .
+endm

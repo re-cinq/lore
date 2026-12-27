@@ -1,0 +1,98 @@
+*** Availability, the memory cap, isolation, redaction and the audit trail.
+*** @spec 2-agent-memory spec.md#Reliability
+mod AGENT-MEMORY-SAFETY is
+  including AGENT-MEMORY-DECAY .
+
+  sorts Database Text Repo .
+  ops dbUp dbDown : -> Database [ctor] .
+  ops secretText cleanText : -> Text [ctor] .
+  ops loreRepo otherRepo : -> Repo [ctor] .
+
+  op database : Database -> Fact [ctor] .
+  op outageLeft : -> Fact [ctor] .
+  op fileWriter : -> Fact [ctor] .
+  op fileStored : -> Fact [ctor] .
+  op draft : Text -> Fact [ctor] .
+  op storedText : Text -> Fact [ctor] .
+  op boundReader : Repo -> Fact [ctor] .
+  op noteIn : Repo -> Fact [ctor] .
+  op listedFor : Repo Repo -> Fact [ctor] .
+  op intruder : -> Fact [ctor] .
+  op trailKept : -> Fact [ctor] .
+  op trailAltered : -> Fact [ctor] .
+
+  vars ACTOR AGENT : Agent .
+  vars KEY : Key .
+  vars STATUS : Status .
+  vars TEXT : Text .
+  vars REPO OTHER : Repo .
+  vars SOUP : Soup .
+
+  *** @stmt R1 @9a1df37e without the database, files keep reads and writes going without vector similarity
+  rl [database-goes-down] : { database(dbUp) outageLeft SOUP } => { database(dbDown) SOUP } .
+  rl [database-reconnects] : { database(dbDown) SOUP } => { database(dbUp) SOUP } .
+  rl [written-to-file] : { database(dbDown) fileWriter SOUP } => { database(dbDown) fileStored SOUP } .
+  op safetySaid : Soup -> Sayings .
+  eq safetySaid(database(dbDown) SOUP) =
+    answers("2-agent-memory:R1", "lore_write_memory", "accepted", "yes") ;;
+    answers("2-agent-memory:R1", "lore_search_memory", "vector similarity", "no") .
+  eq safetySaid(database(dbUp) SOUP) =
+    answers("2-agent-memory:R1", "lore_write_memory", "accepted", "yes") ;;
+    answers("2-agent-memory:R1", "lore_search_memory", "vector similarity", "yes") .
+  eq safetySaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt R2 @57d8412e the 500-memory cap bounds an agent's memories
+  eq holds("2-agent-memory:R2", jobDone(AGENT) SOUP) = held(SOUP) <= 2 .
+  eq holds("2-agent-memory:R2", SOUP) = true [owise] .
+
+  *** @stmt R3 @ccda8636 no agent reads another's private memory, and a repo-bound read stays in its repo
+  op listFor : Repo Soup -> Soup .
+  eq listFor(REPO, noteIn(REPO) SOUP) = listedFor(REPO, REPO) noteIn(REPO) SOUP [owise] .
+  rl [bound-repo-lists] : { boundReader(REPO) SOUP } => { listFor(REPO, SOUP) } .
+  ceq holds("2-agent-memory:R3", hit(ACTOR, AGENT, KEY, STATUS) SOUP) = false if ACTOR =/= AGENT .
+  ceq holds("2-agent-memory:R3", listedFor(REPO, OTHER) SOUP) = false if REPO =/= OTHER .
+  eq holds("2-agent-memory:R3", SOUP) = true [owise] .
+
+  *** @stmt R4 @299573b5 secrets are stripped from every memory write before storage
+  op redact : Text -> Text .
+  eq redact(TEXT) = cleanText .
+  rl [text-stored] : { draft(TEXT) SOUP } => { storedText(redact(TEXT)) SOUP } .
+  eq holds("2-agent-memory:R4", storedText(secretText) SOUP) = false .
+  eq holds("2-agent-memory:R4", SOUP) = true [owise] .
+
+  *** @stmt R5 @15dd2430 the audit trail is immutable
+  op alterTrail : Soup -> Soup .
+  eq alterTrail(SOUP) = trailKept SOUP [owise] .
+  rl [alteration-attempted] : { intruder SOUP } => { alterTrail(SOUP) } .
+  eq holds("2-agent-memory:R5", trailAltered SOUP) = false .
+  eq holds("2-agent-memory:R5", SOUP) = true [owise] .
+
+  op repoName : Repo -> String .
+  eq repoName(loreRepo) = "the bound repo" .
+  eq repoName(otherRepo) = "another repo" .
+
+  eq say(database(dbUp)) = "PostgreSQL is up." .
+  eq say(database(dbDown)) = "PostgreSQL is down." .
+  eq say(outageLeft) = "" .
+  eq say(fileWriter) = "" .
+  eq say(fileStored) = "The memory is written to a file." .
+  eq say(draft(TEXT)) = "" .
+  eq say(storedText(cleanText)) = "Clean text is stored." .
+  eq say(storedText(secretText)) = "A secret is stored." .
+  eq say(boundReader(REPO)) = "" .
+  eq say(noteIn(REPO)) = "A memory is in " + repoName(REPO) + "." .
+  eq say(listedFor(REPO, OTHER)) = "The listing shows a memory of " + repoName(OTHER) + "." .
+  eq say(intruder) = "" .
+  eq say(trailKept) = "The audit trail is unchanged." .
+  eq say(trailAltered) = "The audit trail is altered." .
+  eq act('database-goes-down) = "PostgreSQL becomes unavailable." .
+  eq act('database-reconnects) = "PostgreSQL reconnects." .
+  eq act('written-to-file) = "An agent writes a memory." .
+  eq act('bound-repo-lists) = "A repo-bound reader lists memories." .
+  eq act('text-stored) = "A text is written." .
+  eq act('alteration-attempted) = "Someone tries to alter the audit trail." .
+  eq claim("2-agent-memory:R2") = "after the decay job an agent is within the cap." .
+  eq claim("2-agent-memory:R3") = "an agent cannot read another agent's private memory." .
+  eq claim("2-agent-memory:R4") = "no secret is stored." .
+  eq claim("2-agent-memory:R5") = "the audit trail is never altered." .
+endm

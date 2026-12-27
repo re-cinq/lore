@@ -1,0 +1,123 @@
+*** CI failure capture: a run fails, a webhook or the nightly job writes the log tail as an episode, once.
+*** @spec auto-episode-hooks spec.md#Scenario+3,FR-3
+mod AUTO-EPISODE-HOOKS-CI-FAILURE is
+  including AUTO-EPISODE-HOOKS-SESSION .
+
+  sorts Run Error Watcher .
+  *** runOne and runTwo: the same error on PR 42; runMain: a commit with no PR, with very long log lines
+  ops runOne runTwo runMain : -> Run [ctor] .
+  ops testFails buildFails : -> Error [ctor] .
+  ops ciWebhook nightly : -> Watcher [ctor] .
+  *** the last 500 lines whole, or cut shorter to stay within 50K characters
+  ops lastLines cutToFit : Error -> Body [ctor] .
+
+  op notRun : Run -> Fact [ctor] .
+  op failed : Run -> Fact [ctor] .
+  *** bookkeeping: a watcher handles one failed run once
+  op seen : Watcher Run -> Fact [ctor] .
+  op found : Body -> Fact [ctor] .
+
+  vars RUN : Run .
+  vars ERROR : Error .
+  vars REF SOURCE : String .
+  vars SOUP : Soup .
+
+  op errorOf : Run -> Error .
+  eq errorOf(runMain) = buildFails .
+  eq errorOf(RUN) = testFails [owise] .
+  op refOf : Run -> String .
+  eq refOf(runMain) = "owner/repo@sha" .
+  eq refOf(RUN) = "owner/repo#42" [owise] .
+  *** whether the last 500 lines of this run's log pass 50K characters
+  op tooLong : Run -> Bool .
+  eq tooLong(runMain) = true .
+  eq tooLong(RUN) = false [owise] .
+  op bodyOf : Run -> Body .
+  eq bodyOf(RUN) = if tooLong(RUN) then cutToFit(errorOf(RUN)) else lastLines(errorOf(RUN)) fi .
+  op episodeOf : Run -> Fact .
+  eq episodeOf(RUN) = episode("ci", refOf(RUN), bodyOf(RUN)) .
+
+  *** @stmt C1 @533106c8 a CI run fails on a PR
+  rl [ci-run-fails] : { notRun(RUN) SOUP } => { failed(RUN) SOUP } .
+
+  *** @stmt H1 @dad57810 the CI webhook handler or the nightly job captures the episode
+  op captureFailure : Run Soup -> Soup .
+  ceq captureFailure(RUN, SOUP) = SOUP if has(episodeOf(RUN), SOUP) .
+  eq captureFailure(RUN, SOUP) = episodeOf(RUN) SOUP [owise] .
+  crl [webhook-captures-failure] : { failed(RUN) SOUP } =>
+    { captureFailure(RUN, failed(RUN) seen(ciWebhook, RUN) SOUP) }
+    if not has(seen(ciWebhook, RUN), SOUP) .
+  crl [nightly-captures-failure] : { failed(RUN) SOUP } =>
+    { captureFailure(RUN, failed(RUN) seen(nightly, RUN) SOUP) }
+    if not has(seen(nightly, RUN), SOUP) .
+  op runCaptured : Run -> Formula .
+  eq runCaptured(RUN) = [] (there(failed(RUN)) -> <> there(episodeOf(RUN))) .
+  eq promise("auto-episode-hooks:H1") = runCaptured(runOne) /\ runCaptured(runTwo) /\ runCaptured(runMain) .
+
+  *** @stmt C2 @1b72e966 the log tail of a failed PR run is an episode with source ci and ref owner/repo#42
+  eq promise("auto-episode-hooks:C2") = runCaptured(runOne) /\ runCaptured(runTwo) .
+  eq holds("auto-episode-hooks:C2", episode(SOURCE, "owner/repo#42", lastLines(ERROR)) SOUP) = SOURCE == "ci" .
+  eq holds("auto-episode-hooks:C2", SOUP) = true [owise] .
+
+  *** @stmt C3 @ea8d6f06 facts like which test fails are extracted
+  op runExtracted : Run -> Formula .
+  eq runExtracted(RUN) = [] (there(failed(RUN)) -> <> there(extracted(bodyOf(RUN)))) .
+  eq promise("auto-episode-hooks:C3") = runExtracted(runOne) /\ runExtracted(runMain) .
+
+  *** @stmt C4 @6c7fe266 an agent that meets a similar failure finds the episode
+  crl [agent-meets-similar-failure] : { extracted(lastLines(ERROR)) SOUP } =>
+    { extracted(lastLines(ERROR)) found(lastLines(ERROR)) SOUP }
+    if not has(found(lastLines(ERROR)), SOUP) .
+  crl [agent-meets-similar-long-failure] : { extracted(cutToFit(ERROR)) SOUP } =>
+    { extracted(cutToFit(ERROR)) found(cutToFit(ERROR)) SOUP }
+    if not has(found(cutToFit(ERROR)), SOUP) .
+  op runFound : Run -> Formula .
+  eq runFound(RUN) = [] (there(failed(RUN)) -> <> there(found(bodyOf(RUN)))) .
+  eq promise("auto-episode-hooks:C4") = runFound(runOne) /\ runFound(runMain) .
+
+  *** @stmt C5 @6290207f CI failures are captured with enough context to be useful
+  eq promise("auto-episode-hooks:C5") = runCaptured(runOne) /\ runCaptured(runTwo) /\ runCaptured(runMain) .
+
+  *** @stmt C6 @b3cd4303 the log is truncated so it never exceeds the 50K character limit
+  eq holds("auto-episode-hooks:C6", episode("ci", REF, lastLines(buildFails)) SOUP) = false .
+  eq holds("auto-episode-hooks:C6", SOUP) = true [owise] .
+
+  *** @stmt C7 @91d9e12f the same error on the same PR is deduplicated by content hash
+  *** bookkeeping: two equal ci episodes would be the duplicate
+  eq holds("auto-episode-hooks:C7", episode("ci", REF, BODY:Body) episode("ci", REF, BODY:Body) SOUP) = false .
+  eq holds("auto-episode-hooks:C7", SOUP) = true [owise] .
+  eq scenario("auto-episode-hooks:C7") =
+    captureFailure(runTwo, captureFailure(runOne, none)) == captureFailure(runOne, none) .
+
+  *** @stmt H2 @ba3b326c the last 500 lines of the failed job log are captured
+  eq holds("auto-episode-hooks:H2", episode("ci", REF, cutToFit(ERROR)) SOUP) = false .
+  eq holds("auto-episode-hooks:H2", SOUP) = true [owise] .
+
+  *** @stmt H3 @eaaf4ef9 the source is ci and the ref is owner/repo#PR or owner/repo@sha
+  eq holds("auto-episode-hooks:H3", episode("ci", REF, BODY:Body) SOUP) =
+    REF == "owner/repo#42" or REF == "owner/repo@sha" .
+  eq holds("auto-episode-hooks:H3", SOUP) = true [owise] .
+
+  eq say(notRun(RUN)) = "" .
+  eq say(failed(runOne)) = "A CI run fails on PR 42." .
+  eq say(failed(runTwo)) = "A second run fails on PR 42 with the same error." .
+  eq say(failed(runMain)) = "A run fails on a commit; its last 500 log lines are longer than 50K characters." .
+  eq say(seen(ciWebhook, RUN)) = "The CI webhook has handled the run." .
+  eq say(seen(nightly, RUN)) = "The nightly job has handled the run." .
+  eq say(found(BODY:Body)) = "An agent with a similar failure finds the episode." .
+  eq say(extracted(cutToFit(ERROR))) = "The episode holds a log cut to under 500 lines; its facts are searchable." .
+  eq act('ci-run-fails) = "A CI run fails." .
+  eq act('webhook-captures-failure) = "The CI webhook handler captures the failure." .
+  eq act('nightly-captures-failure) = "The nightly job captures the failure." .
+  eq act('agent-meets-similar-failure) = "An agent meets a similar failure." .
+  eq act('agent-meets-similar-long-failure) = "An agent meets a failure like the long-logged one." .
+  eq claim("auto-episode-hooks:H1") = "every failed run is captured by the webhook or the nightly job." .
+  eq claim("auto-episode-hooks:C2") = "a failed PR run's log is an episode with source ci and the PR ref." .
+  eq claim("auto-episode-hooks:C3") = "facts are extracted from a CI failure in the end." .
+  eq claim("auto-episode-hooks:C4") = "an agent with a similar failure finds the episode." .
+  eq claim("auto-episode-hooks:C5") = "CI failures are captured with their log and ref." .
+  eq claim("auto-episode-hooks:C6") = "a CI episode never exceeds 50K characters." .
+  eq claim("auto-episode-hooks:C7") = "the same error on the same PR is written once." .
+  eq claim("auto-episode-hooks:H2") = "the last 500 lines of the failed job log are captured." .
+  eq claim("auto-episode-hooks:H3") = "a CI episode has a PR ref or a commit ref." .
+endm

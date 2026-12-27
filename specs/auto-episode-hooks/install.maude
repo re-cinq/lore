@@ -1,0 +1,59 @@
+*** Install script, performance, cost and what is in scope: what they ask of the three captures.
+*** @spec auto-episode-hooks spec.md#FR-4,NFR-1,NFR-2,In+Scope
+mod AUTO-EPISODE-HOOKS-INSTALL is
+  including AUTO-EPISODE-HOOKS-SESSION .
+  including AUTO-EPISODE-HOOKS-PR-REVIEW .
+  including AUTO-EPISODE-HOOKS-CI-FAILURE .
+
+  vars RUNS COUNT : Nat .
+  vars REF : String .
+  vars INPUT : Input .
+  vars LLM : Llm .
+  vars SOUP : Soup .
+
+  *** @stmt I1 @b47c8355 install.sh configures the session summary hook automatically
+  eq holds("auto-episode-hooks:I1", installs(s RUNS) hooks(0) SOUP) = false .
+  eq holds("auto-episode-hooks:I1", SOUP) = true [owise] .
+
+  *** @stmt I2 @2f67ab31 the developer needs no additional configuration
+  eq promise("auto-episode-hooks:I2") = [] (there(installs(1)) -> <> there(hooks(1))) .
+
+  *** @stmt I3 @aa18e81f re-running install does not duplicate the hook
+  ceq holds("auto-episode-hooks:I3", hooks(COUNT) SOUP) = false if COUNT > 1 .
+  eq holds("auto-episode-hooks:I3", SOUP) = true [owise] .
+  eq scenario("auto-episode-hooks:I3") = install(install(hooks(0))) == hooks(1) .
+
+  *** @skip @7f8c08cb how many seconds the hook adds to session exit is outside what the model walks
+
+  *** @stmt N1 @3ec02f80 the summary call uses Haiku
+  eq holds("auto-episode-hooks:N1", episode("session", REF, summary(INPUT, LLM)) SOUP) = LLM == haiku .
+  eq holds("auto-episode-hooks:N1", SOUP) = true [owise] .
+
+  *** @skip @a9023b76 a price in dollars per session is outside what the model walks
+
+  *** @stmt N2 @ec311994 PR review capture makes no additional LLM call, it writes raw text
+  eq holds("auto-episode-hooks:N2", episode("pr-review", REF, summary(INPUT, LLM)) SOUP) = false .
+  eq holds("auto-episode-hooks:N2", SOUP) = true [owise] .
+
+  *** @stmt K1 @e587051f in scope: the session summary hook in the install script
+  eq promise("auto-episode-hooks:K1") = [] (there(installs(1)) -> <> there(hooks(1))) .
+
+  *** @stmt K2 @825d3aa3 in scope: PR review capture in review-reactor
+  eq promise("auto-episode-hooks:K2") = captured(reviewOne) /\ captured(reviewTwo) .
+
+  *** @stmt K3 @dee18f3a in scope: CI failure capture
+  eq promise("auto-episode-hooks:K3") = runCaptured(runOne) /\ runCaptured(runMain) .
+
+  *** @stmt K4 @8607ee14 in scope: install script integration
+  eq promise("auto-episode-hooks:K4") = [] (there(installs(2)) -> <> there(hooks(1))) .
+
+  eq claim("auto-episode-hooks:I1") = "install.sh configures the session hook." .
+  eq claim("auto-episode-hooks:I2") = "after install the hook is there with no further step." .
+  eq claim("auto-episode-hooks:I3") = "there is never more than one session hook." .
+  eq claim("auto-episode-hooks:N1") = "the summary call uses Haiku." .
+  eq claim("auto-episode-hooks:N2") = "a review episode is raw text, with no LLM call." .
+  eq claim("auto-episode-hooks:K1") = "the install script brings the session hook." .
+  eq claim("auto-episode-hooks:K2") = "PR reviews are captured." .
+  eq claim("auto-episode-hooks:K3") = "CI failures are captured." .
+  eq claim("auto-episode-hooks:K4") = "the install script sets the hook up, also when run again." .
+endm

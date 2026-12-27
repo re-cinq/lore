@@ -1,0 +1,164 @@
+*** Hybrid search over memories and facts.
+*** @spec 2-agent-memory spec.md#Semantic+Search
+mod AGENT-MEMORY-SEARCH is
+  including AGENT-MEMORY-FACTS .
+
+  sorts Scope Leg Mode HitKind Item .
+  subsort FactId < Item .
+  op memoryItem : Agent Key -> Item [ctor] .
+  op orgWide : -> Scope [ctor] .
+  op scopedTo : Agent -> Scope [ctor] .
+  ops vectorUp vectorDown : -> Leg [ctor] .
+  ops plain historical : -> Mode [ctor] .
+  ops memoryKind episodeKind : -> HitKind [ctor] .
+
+  op searcher : Agent Scope Mode -> Fact [ctor] .
+  op leg : Leg -> Fact [ctor] .
+  op usage : Item Nat Nat -> Fact [ctor] .
+  op factHit : FactId Mode Validity -> Fact [ctor] .
+  op searchLogged : Agent -> Fact [ctor] .
+  *** bookkeeping: a search that found nothing though a memory matched
+  op emptyHanded : -> Fact [ctor] .
+  op episodeWanted : -> Fact [ctor] .
+  op ranked : HitKind Nat -> Fact [ctor] .
+  op found : HitKind -> Fact [ctor] .
+  *** matches of one agent and source, and how many a search returned of them
+  op matching : Nat -> Fact [ctor] .
+  op returnedOf : Nat Nat -> Fact [ctor] .
+
+  vars ACTOR AGENT : Agent .
+  vars SCOPE : Scope .
+  vars MODE : Mode .
+  vars KIND : HitKind .
+  vars KEY : Key .
+  vars STATUS : Status .
+  vars ITEM : Item .
+  vars OLDID NEWID : FactId .
+  vars CONF : Confidence .
+  vars VALID : Validity .
+  vars VERSION COUNT TOTAL DAYS RANK : Nat .
+  vars SOUP REST : Soup .
+
+  eq searchLogged(ACTOR) searchLogged(ACTOR) = searchLogged(ACTOR) .
+  eq hit(ACTOR, AGENT, KEY, STATUS) hit(ACTOR, AGENT, KEY, STATUS) = hit(ACTOR, AGENT, KEY, STATUS) .
+  eq factHit(OLDID, MODE, VALID) factHit(OLDID, MODE, VALID) = factHit(OLDID, MODE, VALID) .
+  eq emptyHanded emptyHanded = emptyHanded .
+
+  op inScope : Scope Agent -> Bool .
+  eq inScope(orgWide, AGENT) = true .
+  eq inScope(scopedTo(ACTOR), AGENT) = ACTOR == AGENT .
+
+  op memoryHits : Agent Scope Soup -> Soup .
+  ceq memoryHits(ACTOR, SCOPE, memory(AGENT, KEY, VERSION, live) SOUP) =
+    hit(ACTOR, AGENT, KEY, live) memoryHits(ACTOR, SCOPE, SOUP) if inScope(SCOPE, AGENT) .
+  eq memoryHits(ACTOR, SCOPE, SOUP) = none [owise] .
+
+  op wanted : Mode Validity -> Bool .
+  eq wanted(MODE, current) = true .
+  eq wanted(MODE, supersededBy(NEWID)) = MODE == historical .
+
+  op factHits : Mode Soup -> Soup .
+  ceq factHits(MODE, factRow(OLDID, CONF, VALID) SOUP) = factHit(OLDID, MODE, VALID) factHits(MODE, SOUP)
+    if wanted(MODE, VALID) .
+  eq factHits(MODE, SOUP) = none [owise] .
+
+  *** @stmt S8 @57575aab each search counts a retrieval and adds 2 days of half-life, capped at 365
+  op strengthen : Soup Soup -> Soup .
+  eq strengthen(factHit(OLDID, MODE, VALID) SOUP, usage(OLDID, COUNT, DAYS) factRow(OLDID, CONF, VALID) REST) =
+    strengthen(SOUP, usage(OLDID, upTo(2, COUNT), min(365, DAYS + 2)) factRow(OLDID, afterRetrieval(CONF), VALID)
+      REST) .
+  eq strengthen(hit(ACTOR, AGENT, KEY, STATUS) SOUP, usage(memoryItem(AGENT, KEY), COUNT, DAYS) REST) =
+    strengthen(SOUP, usage(memoryItem(AGENT, KEY), upTo(2, COUNT), min(365, DAYS + 2)) REST) .
+  eq strengthen(SOUP, REST) = REST [owise] .
+  ceq holds("2-agent-memory:S8", usage(ITEM, COUNT, DAYS) SOUP) = false if DAYS > 365 .
+  eq holds("2-agent-memory:S8", factHit(OLDID, MODE, VALID) usage(OLDID, 0, DAYS) SOUP) = false .
+  eq holds("2-agent-memory:S8", SOUP) = true [owise] .
+
+  op missed : Soup Soup -> Soup .
+  eq missed(none, memory(AGENT, KEY, VERSION, live) SOUP) = emptyHanded .
+  eq missed(SOUP, REST) = none [owise] .
+
+  op searchOf : Agent Scope Mode Soup -> Soup .
+  eq searchOf(ACTOR, SCOPE, MODE, SOUP) =
+    searchLogged(ACTOR) memoryHits(ACTOR, SCOPE, SOUP) factHits(MODE, SOUP)
+    missed(memoryHits(ACTOR, orgWide, SOUP), SOUP)
+    strengthen(memoryHits(ACTOR, SCOPE, SOUP) factHits(MODE, SOUP), SOUP) .
+  rl [agent-searches] : { searcher(ACTOR, SCOPE, MODE) SOUP } => { searchOf(ACTOR, SCOPE, MODE, SOUP) } .
+  rl [vector-leg-fails] : { leg(vectorUp) SOUP } => { leg(vectorDown) SOUP } .
+
+  *** @stmt S2 @9ea9d5ba the keyword leg still finds matching memories when the vector leg is down
+  eq holds("2-agent-memory:S2", emptyHanded SOUP) = false .
+  eq holds("2-agent-memory:S2", SOUP) = true [owise] .
+
+  *** @stmt S3 @1e8b8d54 include_invalidated=true also returns superseded facts; a plain search does not
+  eq holds("2-agent-memory:S3", factHit(OLDID, plain, supersededBy(NEWID)) SOUP) = false .
+  eq holds("2-agent-memory:S3", SOUP) = true [owise] .
+  eq scenario("2-agent-memory:S3") =
+    factHits(historical, factRow(oldFact, observed, supersededBy(newFact))) ==
+      factHit(oldFact, historical, supersededBy(newFact)) .
+
+  *** @stmt S5 @a515cc49 the actor is recorded in the audit log and changes attribution only
+  ceq holds("2-agent-memory:S5", hit(ACTOR, AGENT, KEY, STATUS) SOUP) = false
+    if not has(searchLogged(ACTOR), SOUP) .
+  eq holds("2-agent-memory:S5", SOUP) = true [owise] .
+
+  *** @stmt S6 @10947a00 narrowing to a kind happens before the limit, so other kinds cannot crowd it out
+  op narrowed : HitKind Soup -> Soup .
+  eq narrowed(KIND, ranked(KIND, RANK) SOUP) = found(KIND) ranked(KIND, RANK) SOUP [owise] .
+  rl [caller-asks-for-episodes] : { episodeWanted SOUP } => { narrowed(episodeKind, SOUP) } .
+  ceq holds("2-agent-memory:S6", ranked(episodeKind, RANK) SOUP) =
+    has(episodeWanted, SOUP) or has(found(episodeKind), SOUP) if RANK > 1 .
+  eq holds("2-agent-memory:S6", SOUP) = true [owise] .
+
+  *** @stmt S7 @1454e784 at most 3 results per agent and source; fewer are returned intact
+  op capped : Nat -> Nat .
+  eq capped(COUNT) = min(3, COUNT) .
+  op anyReturned : Soup -> Bool .
+  eq anyReturned(returnedOf(COUNT, TOTAL) SOUP) = true .
+  eq anyReturned(SOUP) = false [owise] .
+  crl [match-written] : { matching(COUNT) SOUP } => { matching(s COUNT) SOUP }
+    if COUNT < 4 /\ not anyReturned(SOUP) .
+  crl [source-searched] : { matching(COUNT) SOUP } => { matching(COUNT) returnedOf(capped(COUNT), COUNT) SOUP }
+    if not anyReturned(SOUP) .
+  eq holds("2-agent-memory:S7", returnedOf(COUNT, TOTAL) SOUP) = COUNT <= 3 and (TOTAL > 3 or COUNT == TOTAL) .
+  eq holds("2-agent-memory:S7", SOUP) = true [owise] .
+
+  *** @stmt S1 @a6ec0ac8 hybrid search by rank fusion, with confidence and similarity on the results
+  *** @stmt S4 @76d39f75 graph_augment=true adds related graph entities
+  op searchSaid : Soup -> Sayings .
+  eq searchSaid(leg(vectorUp) SOUP) =
+    answers("2-agent-memory:S1", "lore_search_memory", "ranking", "reciprocal rank fusion") ;;
+    answers("2-agent-memory:S1", "lore_search_memory", "annotations", "confidence and similarity") ;;
+    answers("2-agent-memory:S4", "lore_search_memory graph_augment=true", "graph entities", "included") .
+  eq searchSaid(SOUP) = nothingSaid [owise] .
+
+  op itemName : Item -> String .
+  eq itemName(OLDID) = factName(OLDID) .
+  eq itemName(memoryItem(AGENT, KEY)) = called(AGENT, KEY) .
+
+  eq say(searcher(ACTOR, SCOPE, MODE)) = "" .
+  eq say(leg(vectorUp)) = "The vector leg is up." .
+  eq say(leg(vectorDown)) = "The vector leg is down." .
+  eq say(usage(ITEM, COUNT, DAYS)) = "Half-life of " + itemName(ITEM) + ": " + string(DAYS, 10) + " days." .
+  eq say(factHit(OLDID, MODE, VALID)) = "The search returns " + factName(OLDID) + "." .
+  eq say(searchLogged(ACTOR)) = "The audit log names " + agentName(ACTOR) + " as searcher." .
+  eq say(emptyHanded) = "The search finds nothing though a memory matches." .
+  eq say(episodeWanted) = "A caller wants episodes only." .
+  eq say(ranked(memoryKind, RANK)) = "A memory ranks " + string(RANK, 10) + "." .
+  eq say(ranked(episodeKind, RANK)) = "An episode ranks " + string(RANK, 10) + "." .
+  eq say(found(memoryKind)) = "A memory is returned." .
+  eq say(found(episodeKind)) = "The episode is returned." .
+  eq say(matching(COUNT)) = string(COUNT, 10) + " results of one source match." .
+  eq say(returnedOf(COUNT, TOTAL)) = string(COUNT, 10) + " of " + string(TOTAL, 10) + " are returned." .
+  eq act('agent-searches) = "An agent searches." .
+  eq act('vector-leg-fails) = "The vector leg goes down." .
+  eq act('caller-asks-for-episodes) = "The caller searches episodes only." .
+  eq act('match-written) = "Another matching result is written." .
+  eq act('source-searched) = "A search reads that source." .
+  eq claim("2-agent-memory:S2") = "a matching memory is found even with the vector leg down." .
+  eq claim("2-agent-memory:S3") = "a plain search returns no superseded fact." .
+  eq claim("2-agent-memory:S5") = "every search is logged under the one who made it." .
+  eq claim("2-agent-memory:S6") = "narrowing by kind comes before the limit." .
+  eq claim("2-agent-memory:S7") = "a source gives at most 3 results, all of them when it has no more." .
+  eq claim("2-agent-memory:S8") = "a returned fact is strengthened, its half-life at most 365." .
+endm

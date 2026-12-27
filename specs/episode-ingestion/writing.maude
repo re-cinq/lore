@@ -1,0 +1,71 @@
+*** The lore_write_episode tool: accepting, refusing and storing a write.
+*** @spec episode-ingestion spec.md#FR-2
+mod EPISODE-INGESTION-WRITING is
+  including EPISODE-INGESTION-STORAGE .
+
+  op queued : Agent Content -> Fact [ctor] .
+  *** bookkeeping: the tool turned the write away
+  op turnedAway : Agent Content -> Fact [ctor] .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars GIVEN : Given .
+  vars REF : Ref .
+  vars SOURCE : Source .
+  vars TIME : Nat .
+  vars SOUP : Soup .
+
+  eq turnedAway(AGENT, CONTENT) turnedAway(AGENT, CONTENT) = turnedAway(AGENT, CONTENT) .
+
+  op valid : Content -> Bool .
+  eq valid(emptyText) = false .
+  eq valid(oversized) = false .
+  eq valid(CONTENT) = true [owise] .
+
+  op store : Agent Content Given Ref Soup -> Soup .
+  eq store(AGENT, CONTENT, GIVEN, REF, now(TIME) SOUP) =
+    now(TIME) newRow(AGENT, CONTENT, GIVEN, REF, TIME) queued(AGENT, CONTENT) noted(AGENT, CONTENT, GIVEN) SOUP
+    [owise] .
+
+  op noted : Agent Content Given -> Soup .
+  eq noted(AGENT, CONTENT, noSource) = defaulted(AGENT, CONTENT) .
+  eq noted(AGENT, CONTENT, SOURCE) = none .
+
+  *** what a write of content the agent already has does
+  op rewrite : Agent Content Given Ref Soup -> Soup .
+  eq rewrite(AGENT, CONTENT, GIVEN, REF, SOUP) = SOUP [owise] .
+
+  *** @stmt E30 @124efcc0 lore_write_episode stores an episode and starts the ingestion pipeline
+  crl [episode-written] : { toWrite(AGENT, CONTENT, GIVEN, REF) SOUP } =>
+    { sent(AGENT, CONTENT, GIVEN, REF) store(AGENT, CONTENT, GIVEN, REF, SOUP) }
+    if valid(CONTENT) /\ not stored(AGENT, CONTENT, SOUP) .
+  crl [duplicate-write-ignored] : { toWrite(AGENT, CONTENT, GIVEN, REF) SOUP } =>
+    { sent(AGENT, CONTENT, GIVEN, REF) rewrite(AGENT, CONTENT, GIVEN, REF, SOUP) }
+    if valid(CONTENT) /\ stored(AGENT, CONTENT, SOUP) .
+
+  *** @stmt E31 @d0436e1a the tool returns once the episode is stored; extraction runs afterwards
+  op writingSaid : Soup -> Sayings .
+  eq writingSaid(SOUP) = answers("episode-ingestion:E31", "lore_write_episode", "extraction", "asynchronous") .
+
+  *** @stmt E32 @0cba2e23 content must be non-empty and under 50,000 characters
+  crl [write-refused] : { toWrite(AGENT, CONTENT, GIVEN, REF) SOUP } => { turnedAway(AGENT, CONTENT) SOUP }
+    if not valid(CONTENT) .
+  eq holds("episode-ingestion:E32", episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP) = valid(CONTENT)
+    and holds("episode-ingestion:E32", SOUP) .
+  eq holds("episode-ingestion:E32", turnedAway(AGENT, CONTENT) SOUP) = not valid(CONTENT)
+    and holds("episode-ingestion:E32", SOUP) .
+  eq holds("episode-ingestion:E32", SOUP) = true [owise] .
+
+  *** @stmt E33 @66680d4e a write without a source is stored as manual
+  eq holds("episode-ingestion:E33", defaulted(AGENT, CONTENT) episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP) =
+    SOURCE == manual and holds("episode-ingestion:E33", episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP) .
+  eq holds("episode-ingestion:E33", SOUP) = true [owise] .
+
+  eq say(queued(AGENT, CONTENT)) = "Fact extraction is queued for " + named(CONTENT) + " of " + called(AGENT) + "." .
+  eq say(turnedAway(AGENT, CONTENT)) = called(AGENT) + " is refused writing " + named(CONTENT) + "." .
+  eq act('episode-written) = "An episode is written." .
+  eq act('duplicate-write-ignored) = "The same content is written again by the same agent, which does nothing." .
+  eq act('write-refused) = "A write with invalid content is refused." .
+  eq claim("episode-ingestion:E32") = "only non-empty content under 50,000 characters is stored." .
+  eq claim("episode-ingestion:E33") = "a write without a source is stored as manual." .
+endm

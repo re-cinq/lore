@@ -1,0 +1,19 @@
+*** What the check of the context-viewer spec runs: the kernel, the parts of the spec, where a search starts.
+load ../../kernel/all.maude
+load solution.maude
+load acceptance.maude
+load scope.maude
+load spec.maude
+
+mod CONTEXT-VIEWER-CHECK is
+  including CONTEXT-VIEWER .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "context-viewer" .
+  eq start("repo") = page(repoList) url(allTypes, noQuery) loaded(1) ingested(doc) ingested(code) manyChunks .
+  eq start("global") = page(globalList) url(allTypes, noQuery) loaded(1) ingested(doc) ingested(code) manyChunks .
+  eq start("nothing") = page(repoList) url(allTypes, noQuery) loaded(1) .
+  eq said(SOUP) = solutionSaid(SOUP) ;; acceptanceSaid(SOUP) ;; scopeSaid(SOUP) .
+endm

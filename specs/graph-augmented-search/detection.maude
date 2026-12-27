@@ -1,0 +1,105 @@
+*** FR-1 and NFR-1: the entity names found in the RRF results, matched against a cache.
+*** @spec graph-augmented-search spec.md#FR-1,NFR-1
+mod GRAPH-AUGMENTED-SEARCH-DETECTION is
+  including SOUP .
+  including PROMISE .
+  protecting AGREEMENT .
+
+  sorts Node Nodes Link Links Flag Item Items .
+  subsort Node < Nodes .
+  subsort Link < Links .
+  subsort Item < Items .
+  ops database billingService paymentsTeam reportingService authService gateway : -> Node [ctor] .
+  op part : Nat -> Node [ctor] .
+  op noNode : -> Nodes [ctor] .
+  op _^_ : Nodes Nodes -> Nodes [ctor assoc id: noNode] .
+  op link : Node String Node -> Link [ctor] .
+  op noLink : -> Links [ctor] .
+  op _&_ : Links Links -> Links [ctor assoc id: noLink] .
+  ops omitted setFalse setTrue : -> Flag [ctor] .
+  op recalled : String Links -> Item [ctor] .
+  op noItem : -> Items [ctor] .
+  op _++_ : Items Items -> Items [ctor assoc id: noItem] .
+
+  *** memory.entities, the name cache and the stored memories
+  ops entity unrecorded cached : Node -> Fact [ctor] .
+  op memo : String Links -> Fact [ctor] .
+  op answered : Flag Items Items -> Fact [ctor] .
+  *** bookkeeping: the names a search matched, and the cache it matched them against
+  op matched : Nodes Nodes -> Fact [ctor] .
+
+  vars NODE : Node .
+  vars NODES KNOWN : Nodes .
+  vars STATED : Links .
+  vars RANKED FINAL ITEMS : Items .
+  vars SOUP : Soup .
+  vars TEXT : String .
+  var NUM : Nat .
+
+  op called : Node -> String .
+  eq called(database) = "database" .
+  eq called(billingService) = "billing-service" .
+  eq called(paymentsTeam) = "payments-team" .
+  eq called(reportingService) = "reporting-service" .
+  eq called(authService) = "auth-service" .
+  eq called(gateway) = "gateway" .
+  eq called(part(NUM)) = "module-" + string(NUM, 10) .
+
+  op direct : Soup -> Items .
+  eq direct(memo(TEXT, STATED) SOUP) = recalled(TEXT, STATED) ++ direct(SOUP) .
+  eq direct(SOUP) = noItem [owise] .
+
+  op member : Node Nodes -> Bool .
+  eq member(NODE, (KNOWN ^ NODE ^ NODES)) = true .
+  eq member(NODE, NODES) = false [owise] .
+  op mentioned : Node Items -> Bool .
+  ceq mentioned(NODE, ITEMS ++ recalled(TEXT, STATED) ++ FINAL) = true if find(TEXT, called(NODE), 0) =/= notFound .
+  eq mentioned(NODE, ITEMS) = false [owise] .
+  op cache : Soup -> Nodes .
+  eq cache(cached(NODE) SOUP) = NODE ^ cache(SOUP) .
+  eq cache(SOUP) = noNode [owise] .
+  op found : Nodes Items -> Nodes .
+  eq found(noNode, ITEMS) = noNode .
+  eq found((NODE ^ NODES), ITEMS) = if mentioned(NODE, ITEMS) then NODE ^ found(NODES, ITEMS)
+    else found(NODES, ITEMS) fi .
+
+  *** @stmt A1 @2594c7fd after RRF, the results are scanned for entity names in memory.entities
+  eq holds("graph-augmented-search:A1", answered(setTrue, RANKED, FINAL) matched(NODES, KNOWN) SOUP) =
+    found(KNOWN, RANKED) == NODES .
+  eq holds("graph-augmented-search:A1", SOUP) = true [owise] .
+
+  *** @stmt A2 @2d9eda1d substring match against cached names, loaded at startup and refreshed every 5 minutes
+  crl [names-refreshed] : { entity(NODE) SOUP } => { cached(NODE) entity(NODE) SOUP }
+    if not has(cached(NODE), SOUP) .
+  rl [entity-recorded] : { unrecorded(NODE) SOUP } => { entity(NODE) SOUP } .
+  eq promise("graph-augmented-search:A2") = [] (there(entity(authService)) -> <> there(cached(authService))) .
+  eq scenario("graph-augmented-search:A2") =
+    found((billingService ^ database),recalled("the billing-service-db", noLink)) == billingService .
+
+  *** @stmt A3 @05d02e55 the matched entity names are collected once each
+  op unique : Nodes -> Bool .
+  eq unique(noNode) = true .
+  eq unique((NODE ^ NODES)) = not member(NODE, NODES) and unique(NODES) .
+  eq holds("graph-augmented-search:A3", matched(NODES, KNOWN) SOUP) = unique(NODES) .
+  eq holds("graph-augmented-search:A3", SOUP) = true [owise] .
+
+  *** @skip @578b9aa1 latency in milliseconds is outside what the model walks
+  op within : Nodes Nodes -> Bool .
+  eq within(noNode, KNOWN) = true .
+  eq within((NODE ^ NODES), KNOWN) = member(NODE, KNOWN) and within(NODES, KNOWN) .
+  *** @stmt E2 @44f8fb52 the entity name cache avoids per-query DB lookups
+  eq holds("graph-augmented-search:E2", matched(NODES, KNOWN) SOUP) = within(KNOWN, cache(SOUP)) .
+  eq holds("graph-augmented-search:E2", SOUP) = true [owise] .
+
+  eq say(entity(NODE)) = called(NODE) + " is a known entity." .
+  eq say(unrecorded(NODE)) = "" .
+  eq say(cached(NODE)) = "The name cache holds " + called(NODE) + "." .
+  eq say(memo(TEXT, STATED)) = "A memory says: " + TEXT + "." .
+  eq say(matched(NODES, KNOWN)) = "" .
+  eq act('names-refreshed) = "The entity name cache is refreshed." .
+  eq act('entity-recorded) = "A new entity is recorded." .
+  eq claim("graph-augmented-search:A1") = "the results are scanned for the known entity names." .
+  eq claim("graph-augmented-search:A2") = "a recorded entity reaches the name cache." .
+  eq claim("graph-augmented-search:A3") = "each matched name is collected once." .
+  eq claim("graph-augmented-search:E2") = "names are matched against the cache." .
+endm

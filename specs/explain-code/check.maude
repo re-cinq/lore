@@ -1,0 +1,34 @@
+*** What the check of the explain-code spec runs: the kernel, its parts, where each search starts.
+load ../../kernel/all.maude
+load finding.maude
+load route.maude
+load tool.maude
+load vscode.maude
+load spec.maude
+
+mod EXPLAIN-CODE-CHECK is
+  including EXPLAIN-CODE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "explain-code" .
+  eq cacheLimit = 2 .
+
+  op links : -> Soup .
+  eq links = linked(tested, 1, byTest) linked(implemented, 2, byCode) linked(covered, 3, byCoverage)
+    linked(busy, 4, byTest) linked(busy, 5, byCode) linked(busy, 6, byCoverage) linked(busy, 7, byTest)
+    elsewhere(bare, 8, byTest) .
+
+  eq start("finding") = links find(tested) find(implemented) find(covered) find(bare) .
+  eq start("route") = links post(busy) post(bare) post(backwards) .
+  eq start("tool") = links developerMachine inCheckout(bare) call(tested, withCode) call(bare, noCode)
+    call(implemented, noCode) .
+  eq start("hover") = links store(noEntry) history(noEntry) restartable inFile(busy, lineOne) inFile(bare, lineThree) .
+  eq start("moves") = links store(noEntry) history(noEntry) inFile(tested, lineOne) editable(tested, implemented)
+    movable(tested, lineOne, lineThree) movable(tested, lineThree, midLine) .
+  eq start("cache") = links store(noEntry) history(noEntry) inFile(busy, lineOne) inFile(bare, lineThree)
+    inFile(tested, midLine) .
+
+  eq said(SOUP) = vscodeSaid(SOUP) .
+endm

@@ -1,0 +1,93 @@
+*** Search over explicit memories and episode facts, and what each result says of itself.
+*** @spec episode-ingestion spec.md#FR-4,Scenario+4
+mod EPISODE-INGESTION-SEARCH is
+  including EPISODE-INGESTION-EXTRACTION .
+
+  sorts Filter Result Results .
+  subsort Result < Results .
+  ops anyOrigin onlyEpisodes onlyMemories : -> Filter [ctor] .
+  op memoryHit : -> Result [ctor] .
+  *** a result from an episode: its source tag, its ref, the content it came from
+  op episodeHit : Source Ref Content -> Result [ctor] .
+  op noResult : -> Results [ctor] .
+  op _&_ : Results Results -> Results [ctor assoc comm id: noResult] .
+  *** a fact of an explicit memory
+  op memoryFact : -> Fact [ctor] .
+
+  vars AGENT SEARCHER : Agent .
+  vars CONTENT : Content .
+  vars SOURCE : Source .
+  vars REF : Ref .
+  vars TIME TIME2 : Nat .
+  vars SOUP : Soup .
+  vars FOUND : Results .
+  vars RESULT : Result .
+
+  op fromEpisodes : Soup -> Results .
+  eq fromEpisodes(episodeFact(AGENT, CONTENT, TIME) episode(AGENT, CONTENT, SOURCE, REF, TIME2) SOUP) =
+    episodeHit(SOURCE, REF, CONTENT) & fromEpisodes(episode(AGENT, CONTENT, SOURCE, REF, TIME2) SOUP) .
+  eq fromEpisodes(SOUP) = noResult [owise] .
+
+  op fromMemories : Soup -> Results .
+  eq fromMemories(memoryFact SOUP) = memoryHit .
+  eq fromMemories(SOUP) = noResult [owise] .
+
+  op searched : Agent Filter Soup -> Results .
+  eq searched(SEARCHER, anyOrigin, SOUP) = fromEpisodes(SOUP) & fromMemories(SOUP) [owise] .
+  eq searched(SEARCHER, onlyEpisodes, SOUP) = fromEpisodes(SOUP) [owise] .
+  eq searched(SEARCHER, onlyMemories, SOUP) = fromMemories(SOUP) [owise] .
+
+  op found : Result Results -> Bool .
+  eq found(RESULT, RESULT & FOUND) = true .
+  eq found(RESULT, FOUND) = false [owise] .
+
+  *** every episode fact of the first soup is among the results, with its episode's tag and ref
+  op covered : Soup Soup Results -> Bool .
+  eq covered(episodeFact(AGENT, CONTENT, TIME) SOUP,
+      episode(AGENT, CONTENT, SOURCE, REF, TIME2) REST:Soup, FOUND) =
+    found(episodeHit(SOURCE, REF, CONTENT), FOUND)
+    and covered(SOUP, episode(AGENT, CONTENT, SOURCE, REF, TIME2) REST:Soup, FOUND) .
+  eq covered(SOUP, REST:Soup, FOUND) = true [owise] .
+
+  op noMemory : Results -> Bool .
+  eq noMemory(FOUND) = not found(memoryHit, FOUND) .
+  op noEpisode : Results -> Bool .
+  eq noEpisode(episodeHit(SOURCE, REF, CONTENT) & FOUND) = false .
+  eq noEpisode(FOUND) = true [owise] .
+
+  op memoryShown : Soup -> Bool .
+  eq memoryShown(SOUP) = not has(memoryFact, SOUP) or found(memoryHit, searched(claude, anyOrigin, SOUP)) .
+
+  *** @stmt E38 @4da1d715 search covers episode facts alongside memory facts
+  *** @stmt E21 @a57d30be results include both explicit memories and facts from episodes
+  eq holds("episode-ingestion:E38", SOUP) =
+    covered(SOUP, SOUP, searched(claude, anyOrigin, SOUP)) and memoryShown(SOUP) .
+
+  *** @stmt E23 @fd510439 facts from episodes appear in lore_search_memory results
+  eq holds("episode-ingestion:E23", SOUP) = covered(SOUP, SOUP, searched(claude, anyOrigin, SOUP)) .
+
+  *** @stmt E40 @d460dc4e a source filter narrows a search to episodes only or memories only
+  eq holds("episode-ingestion:E40", SOUP) =
+    noMemory(searched(claude, onlyEpisodes, SOUP)) and noEpisode(searched(claude, onlyMemories, SOUP))
+    and covered(SOUP, SOUP, searched(claude, onlyEpisodes, SOUP)) .
+
+  op searchSaid : Soup -> Sayings .
+  *** @stmt E39 @957b9054 a result from an episode has source "episode" and the episode's ref
+  *** @stmt E22 @3f53a7fd results say whether they came from a memory or an episode
+  *** @stmt E24 @69b9e257 results carry source "episode" to tell them from explicit memories
+  *** @stmt E25 @fc76a377 the episode's source tag and ref are available on results
+  *** @stmt E20 @c4dd1fcd an agent searches memories with a query
+  eq searchSaid(SOUP) =
+    answers("episode-ingestion:E39", "lore_search_memory", "source of an episode result", "episode") ;;
+    answers("episode-ingestion:E39", "lore_search_memory", "ref of an episode result", "the episode's ref") ;;
+    answers("episode-ingestion:E22", "lore_search_memory", "result tells memory from episode", "yes") ;;
+    answers("episode-ingestion:E24", "lore_search_memory", "source of an episode result", "episode") ;;
+    answers("episode-ingestion:E25", "lore_search_memory", "ref of an episode result", "the episode's ref") ;;
+    answers("episode-ingestion:E25", "lore_search_memory", "source tag of an episode result", "the episode's tag") ;;
+    answers("episode-ingestion:E20", "lore_search_memory", "asked with", "a query") .
+
+  eq say(memoryFact) = "There is a fact from an explicit memory." .
+  eq claim("episode-ingestion:E38") = "a search returns episode facts and memory facts together." .
+  eq claim("episode-ingestion:E23") = "every episode fact appears in search results." .
+  eq claim("episode-ingestion:E40") = "a filtered search returns only the kind asked for." .
+endm

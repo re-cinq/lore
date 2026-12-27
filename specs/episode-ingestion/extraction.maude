@@ -1,0 +1,60 @@
+*** Fact extraction from stored episodes, its failure and the retry job.
+*** @spec episode-ingestion spec.md#FR-3
+mod EPISODE-INGESTION-EXTRACTION is
+  including EPISODE-INGESTION-WRITING .
+
+  *** a fact whose episode_id is the episode of that agent and content, valid from the given step
+  op episodeFact : Agent Content Nat -> Fact [ctor] .
+  *** bookkeeping: the last extraction of this episode failed
+  op failed : Agent Content -> Fact [ctor] .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars SOURCE : Source .
+  vars REF : Ref .
+  vars TIME : Nat .
+  vars SOUP : Soup .
+
+  op extracted : Agent Content Soup -> Bool .
+  eq extracted(AGENT, CONTENT, episodeFact(AGENT, CONTENT, TIME) SOUP) = true .
+  eq extracted(AGENT, CONTENT, SOUP) = false [owise] .
+
+  op extract : Agent Content Soup -> Soup .
+  eq extract(AGENT, CONTENT, episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP) =
+    episodeFact(AGENT, CONTENT, TIME) episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP [owise] .
+
+  op retried : Agent Content Soup -> Soup .
+  eq retried(AGENT, CONTENT, failed(AGENT, CONTENT) SOUP) = SOUP .
+  eq retried(AGENT, CONTENT, SOUP) = SOUP [owise] .
+
+  *** @skip @1abae8fc which code runs the extraction is outside what the model walks
+  *** @skip @b0e0848b contradiction detection belongs to the temporal-fact-invalidation spec, which has no model here
+
+  *** @stmt E35 @a3fdaad4 an extracted fact points to its episode, not to a memory
+  rl [facts-extracted] : { queued(AGENT, CONTENT) SOUP } => { extract(AGENT, CONTENT, SOUP) } .
+  op linked : Soup Soup -> Bool .
+  eq linked(episodeFact(AGENT, CONTENT, TIME) SOUP, SOUP2:Soup) =
+    stored(AGENT, CONTENT, SOUP2:Soup) and linked(SOUP, SOUP2:Soup) .
+  eq linked(SOUP, SOUP2:Soup) = true [owise] .
+  eq holds("episode-ingestion:E35", SOUP) = linked(SOUP, SOUP) .
+
+  *** @stmt E37 @9c8f31ff a failed extraction leaves the episode without facts, and a retry job picks it up
+  rl [extraction-fails] : { queued(AGENT, CONTENT) SOUP } => { failed(AGENT, CONTENT) SOUP } .
+  crl [retry-job-picks-up] : { episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP } =>
+    { episode(AGENT, CONTENT, SOURCE, REF, TIME) queued(AGENT, CONTENT) retried(AGENT, CONTENT, SOUP) }
+    if not has(queued(AGENT, CONTENT), SOUP) /\ not extracted(AGENT, CONTENT, SOUP) .
+  eq holds("episode-ingestion:E37", failed(AGENT, CONTENT) SOUP) =
+    stored(AGENT, CONTENT, SOUP) and not extracted(AGENT, CONTENT, SOUP)
+    and holds("episode-ingestion:E37", SOUP) .
+  eq holds("episode-ingestion:E37", SOUP) = true [owise] .
+
+  eq say(episodeFact(AGENT, CONTENT, TIME)) =
+    "Facts are extracted from " + named(CONTENT) + " of " + called(AGENT) + "." .
+  eq say(failed(AGENT, CONTENT)) = "Extraction fails for " + named(CONTENT) + " of " + called(AGENT) + "." .
+  eq unsay(queued(AGENT, CONTENT), SOUP) = "" .
+  eq act('facts-extracted) = "The background extraction runs." .
+  eq act('extraction-fails) = "The background extraction fails." .
+  eq act('retry-job-picks-up) = "The retry job picks up an episode with no facts." .
+  eq claim("episode-ingestion:E35") = "every extracted fact points to a stored episode." .
+  eq claim("episode-ingestion:E37") = "a failed extraction leaves the episode stored, without facts." .
+endm

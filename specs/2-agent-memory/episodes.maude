@@ -1,0 +1,74 @@
+*** Episode ingestion, the knowledge graph query and the agent statistics.
+*** @spec 2-agent-memory spec.md#Episode+Ingestion,Knowledge+Graph,Monitoring
+mod AGENT-MEMORY-EPISODES is
+  including AGENT-MEMORY-SEARCH .
+
+  *** an agent with prose to hand in, and how close its fact is to an older one
+  op narrator : Agent Nat -> Fact [ctor] .
+  op episode : Agent Nat -> Fact [ctor] .
+  op unextracted : Agent -> Fact [ctor] .
+  op ungraphed : Agent -> Fact [ctor] .
+  op entity : Agent -> Fact [ctor] .
+  op edge : Agent -> Fact [ctor] .
+
+  vars AGENT : Agent .
+  vars KEY : Key .
+  vars OLDID : FactId .
+  vars CONF OTHER : Confidence .
+  vars VALID : Validity .
+  vars VERSION SIM : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt E1 @21e789af raw prose is stored; facts and graph follow; superseded facts are invalidated
+  rl [episode-written] : { narrator(AGENT, SIM) SOUP } =>
+    { episode(AGENT, SIM) unextracted(AGENT) ungraphed(AGENT) SOUP } .
+  rl [episode-facts-extracted] : { unextracted(alpha) episode(alpha, SIM) SOUP } =>
+    { episode(alpha, SIM) arriving(newFact, SIM, fromEpisode) SOUP } .
+  rl [episode-graph-extracted] : { ungraphed(AGENT) SOUP } => { entity(AGENT) edge(AGENT) SOUP } .
+  ceq holds("2-agent-memory:E1", episode(alpha, SIM) factRow(newFact, CONF, VALID) factRow(oldFact, OTHER, current)
+    SOUP) = false if SIM >= 92 .
+  eq holds("2-agent-memory:E1", SOUP) = true [owise] .
+
+  op liveCount : Agent Soup -> Nat .
+  eq liveCount(AGENT, memory(AGENT, KEY, VERSION, live) SOUP) = s liveCount(AGENT, SOUP) .
+  eq liveCount(AGENT, SOUP) = 0 [owise] .
+  op factCount : Soup -> Nat .
+  eq factCount(factRow(OLDID, CONF, VALID) SOUP) = s factCount(SOUP) .
+  eq factCount(SOUP) = 0 [owise] .
+  op episodeCount : Agent Soup -> Nat .
+  eq episodeCount(AGENT, episode(AGENT, SIM) SOUP) = s episodeCount(AGENT, SOUP) .
+  eq episodeCount(AGENT, SOUP) = 0 [owise] .
+  op searchCount : Agent Soup -> Nat .
+  eq searchCount(AGENT, searchLogged(AGENT) SOUP) = 1 .
+  eq searchCount(AGENT, SOUP) = 0 [owise] .
+
+  *** @stmt G1 @1563d371 a graph query returns matching entities with their edges and validity
+  op graphSaid : Soup -> Sayings .
+  eq graphSaid(entity(AGENT) edge(AGENT) SOUP) =
+    answers("2-agent-memory:G1", "lore_query_graph", "entities", "with their edges") ;;
+    answers("2-agent-memory:G1", "lore_query_graph", "validity", "valid_from and valid_to") .
+  eq graphSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt A1 @721371f9 stats give memory, fact, search and episode counts; snapshots and pools are 0
+  op request : Agent -> String .
+  eq request(AGENT) = "lore_agent_stats agent_id=" + agentName(AGENT) .
+  op statsSaid : Agent Soup -> Sayings .
+  eq statsSaid(AGENT, SOUP) =
+    answers("2-agent-memory:A1", request(AGENT), "memory count", string(liveCount(AGENT, SOUP), 10)) ;;
+    answers("2-agent-memory:A1", request(AGENT), "total facts", string(factCount(SOUP), 10)) ;;
+    answers("2-agent-memory:A1", request(AGENT), "search count", string(searchCount(AGENT, SOUP), 10)) ;;
+    answers("2-agent-memory:A1", request(AGENT), "episode count", string(episodeCount(AGENT, SOUP), 10)) ;;
+    answers("2-agent-memory:A1", request(AGENT), "snapshot count", "0") ;;
+    answers("2-agent-memory:A1", request(AGENT), "shared pool count", "0") .
+
+  eq say(narrator(AGENT, SIM)) = "" .
+  eq say(episode(AGENT, SIM)) = agentName(AGENT) + "'s episode is stored." .
+  eq say(unextracted(AGENT)) = "" .
+  eq say(ungraphed(AGENT)) = "" .
+  eq say(entity(AGENT)) = "An entity is in the graph." .
+  eq say(edge(AGENT)) = "An edge is in the graph." .
+  eq act('episode-written) = "An agent writes an episode." .
+  eq act('episode-facts-extracted) = "Facts are extracted from the episode." .
+  eq act('episode-graph-extracted) = "Entities and edges are extracted." .
+  eq claim("2-agent-memory:E1") = "a fact superseded by an episode's fact is invalidated." .
+endm

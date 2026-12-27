@@ -1,0 +1,74 @@
+*** A test report writes only what changed (FR3).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-REWRITE is
+  including SOUP .
+  including PHRASES .
+
+  sorts Record .
+  ops asHeld linesMoved notHeld otherRepo noLinesGiven extraFacet sharedCoverage ambiguousXid
+    namedTwice testMoves readFailed keptAtNewCommit : -> Record [ctor] .
+
+  op looked : Record -> Fact [ctor] .
+  op chunkHolds : Record -> Fact [ctor] .
+  ops reading rewritten leftAlone commitTaken rootHung logged : -> Fact [ctor] .
+
+  vars RECORD : Record .
+  vars SOUP : Soup .
+
+  op vouched : Record -> Bool .
+  eq vouched(ambiguousXid) = false .
+  eq vouched(namedTwice) = false .
+  eq vouched(testMoves) = false .
+  eq vouched(readFailed) = false .
+  eq vouched(RECORD) = true [owise] .
+
+  op same : Record -> Bool .
+  eq same(asHeld) = true .
+  eq same(noLinesGiven) = true .
+  eq same(keptAtNewCommit) = true .
+  eq same(RECORD) = false [owise] .
+
+  *** @stmt I4 @bbaaaa93 lore-api reads what it would look up and leaves alone what is already as the chunk writes it
+  *** @stmt I6 @073f5a6f what the read cannot vouch for is written as before, and a failed read is logged
+  op decided : Record -> Soup .
+  eq decided(RECORD) =
+    if vouched(RECORD) and same(RECORD) then leftAlone rootHung commitTaken
+    else rewritten rootHung commitTaken readNote(RECORD) fi .
+  op readNote : Record -> Soup .
+  eq readNote(readFailed) = logged .
+  eq readNote(RECORD) = none [owise] .
+  op seeking : Record -> Fact [ctor] .
+  eq say(seeking(RECORD)) = "" .
+  rl [chunk-carries-record] : { reading chunkHolds(RECORD) SOUP } => { seeking(RECORD) } .
+  rl [lore-reads-before-writing] : { seeking(RECORD) } => { looked(RECORD) decided(RECORD) } .
+  eq holds("ci-incremental-ingest:I4", looked(asHeld) rewritten SOUP) = false .
+  eq holds("ci-incremental-ingest:I4", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I6", looked(RECORD) leftAlone SOUP) = vouched(RECORD) .
+  eq holds("ci-incremental-ingest:I6", SOUP) = true [owise] .
+
+  *** @stmt I5 @47b2c1fa compared by repo, name, file, lines and suite; a coverage by ranges and its one test
+  eq holds("ci-incremental-ingest:I5", looked(RECORD) leftAlone SOUP) = same(RECORD) .
+  eq holds("ci-incremental-ingest:I5", SOUP) = true [owise] .
+  eq scenario("ci-incremental-ingest:I5") = decided(noLinesGiven) == leftAlone rootHung commitTaken
+    and decided(otherRepo) == rewritten rootHung commitTaken .
+
+  *** @stmt I7 @7fee9cd7 a kept coverage still takes the commit, and every named node hangs off the root
+  eq holds("ci-incremental-ingest:I7", looked(RECORD) leftAlone SOUP) =
+    has(commitTaken, SOUP) and has(rootHung, SOUP) .
+  eq holds("ci-incremental-ingest:I7", SOUP) = true [owise] .
+
+  eq say(looked(RECORD)) = "lore-api looks the record up." .
+  eq say(chunkHolds(RECORD)) = "" .
+  eq say(reading) = "" .
+  eq say(rewritten) = "The record is written." .
+  eq say(leftAlone) = "The record is left alone." .
+  eq say(commitTaken) = "" .
+  eq say(rootHung) = "" .
+  eq say(logged) = "lore-api logs the failed read." .
+  eq act('chunk-carries-record) = "A report chunk carries a record." .
+  eq act('lore-reads-before-writing) = "lore-api reads the graph before writing." .
+  eq claim("ci-incremental-ingest:I4") = "a record the graph already holds is not rewritten." .
+  eq claim("ci-incremental-ingest:I5") = "only a record that compares equal is left alone." .
+  eq claim("ci-incremental-ingest:I6") = "what the read cannot vouch for is written." .
+  eq claim("ci-incremental-ingest:I7") = "a kept record takes the new commit and stays under the root." .
+endm

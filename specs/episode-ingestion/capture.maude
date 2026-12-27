@@ -1,0 +1,41 @@
+*** Scenario 1: an agent captures a session summary and finds its facts later.
+*** @spec episode-ingestion spec.md#Scenario+1
+mod EPISODE-INGESTION-CAPTURE is
+  including EPISODE-INGESTION-SEARCH .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars TIME TIME2 : Nat .
+  vars SOURCE : Source .
+  vars REF : Ref .
+  vars SOUP : Soup .
+
+  *** @stmt E1 @35f2fe9e at session end the agent writes a summary of what happened as an episode
+  eq scenario("episode-ingestion:E1") =
+    store(claude, summary, session, noRef, now(1))
+    == now(1) newRow(claude, summary, session, noRef, 1) queued(claude, summary) .
+
+  *** @stmt E3 @f6000a9f a later session's search returns facts from the episode
+  eq holds("episode-ingestion:E3", SOUP) = covered(SOUP, SOUP, searched(claude, anyOrigin, SOUP)) .
+
+  *** @stmt E4 @8cc8854f an episode is stored with timestamp, agent ID and source tag
+  eq holds("episode-ingestion:E4", SOUP) = allStored(SOUP, SOUP) .
+
+  *** @stmt E5 @39856c66 facts are extracted and each is searchable
+  eq holds("episode-ingestion:E5", SOUP) = covered(SOUP, SOUP, searched(claude, anyOrigin, SOUP)) .
+
+  *** @stmt E6 @cf5d0114 a fact is valid from the episode's timestamp
+  eq holds("episode-ingestion:E6",
+      episodeFact(AGENT, CONTENT, TIME) episode(AGENT, CONTENT, SOURCE, REF, TIME2) SOUP) =
+    TIME == TIME2 and holds("episode-ingestion:E6", episode(AGENT, CONTENT, SOURCE, REF, TIME2) SOUP) .
+  eq holds("episode-ingestion:E6", SOUP) = true [owise] .
+
+  *** @stmt E7 @6b16e6e3 the agent does not decide what was important; the system extracts it
+  op captureSaid : Soup -> Sayings .
+  eq captureSaid(SOUP) = answers("episode-ingestion:E7", "lore_write_episode", "curation by the caller", "none") .
+
+  eq claim("episode-ingestion:E3") = "a later search returns the facts of an episode." .
+  eq claim("episode-ingestion:E4") = "every accepted write is stored as an episode." .
+  eq claim("episode-ingestion:E5") = "every extracted fact is searchable." .
+  eq claim("episode-ingestion:E6") = "a fact is valid from its episode's timestamp." .
+endm

@@ -1,0 +1,64 @@
+*** Concurrent writes, an unreachable extraction LLM, agent identity, snapshots and telemetry.
+*** @spec 2-agent-memory spec.md#Clarifications
+mod AGENT-MEMORY-CLARIFICATIONS is
+  including AGENT-MEMORY-IDENTITY .
+  including AGENT-MEMORY-EPISODES .
+
+  op llmUnreachable : -> Fact [ctor] .
+  op factsWanted : Agent Key -> Fact [ctor] .
+  op dropped : Agent Key -> Fact [ctor] .
+  op episodeDropped : Agent -> Fact [ctor] .
+  op snapshotWanted : -> Fact [ctor] .
+  op snapshotRef : Agent Key Nat -> Fact [ctor] .
+  op restored : -> Fact [ctor] .
+
+  vars AGENT : Agent .
+  vars KEY : Key .
+  vars VERSION OTHER : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt Q1 @41e1ebd6 concurrent writes to a key both succeed and both create versions; no data is lost
+  eq holds("2-agent-memory:Q1", unversioned(AGENT, KEY) SOUP) = false .
+  eq holds("2-agent-memory:Q1", SOUP) = true [owise] .
+
+  *** @stmt Q2 @8450529e with the LLM unreachable the write succeeds, extraction is dropped, the raw text stays
+  rl [memory-extraction-dropped] : { llmUnreachable factsWanted(AGENT, KEY) SOUP } =>
+    { llmUnreachable dropped(AGENT, KEY) SOUP } .
+  rl [episode-extraction-dropped] : { llmUnreachable unextracted(AGENT) SOUP } =>
+    { llmUnreachable episodeDropped(AGENT) SOUP } .
+  eq holds("2-agent-memory:Q2", dropped(AGENT, KEY) SOUP) =
+    hasKey(AGENT, KEY, SOUP) and not has(factsWanted(AGENT, KEY), SOUP) .
+  eq holds("2-agent-memory:Q2", SOUP) = true [owise] .
+
+  *** @stmt Q3 @c7f415ec a generated UUID kept in the file; pods use the pod name; agent_id overrides
+  eq holds("2-agent-memory:Q3", SOUP) = holds("2-agent-memory:I1", SOUP) and holds("2-agent-memory:I2", SOUP)
+    and holds("2-agent-memory:I4", SOUP) .
+
+  *** @stmt Q4 @cd26c799 a snapshot keeps ids and version numbers, not copies; restore sets the version pointer
+  rl [snapshot-taken] : { snapshotWanted memory(AGENT, KEY, VERSION, live) SOUP } =>
+    { snapshotRef(AGENT, KEY, VERSION) memory(AGENT, KEY, VERSION, live) SOUP } .
+  crl [snapshot-restored] : { snapshotRef(AGENT, KEY, VERSION) memory(AGENT, KEY, OTHER, live) SOUP } =>
+    { restored snapshotRef(AGENT, KEY, VERSION) memory(AGENT, KEY, VERSION, live) SOUP }
+    if VERSION < OTHER /\ not has(restored, SOUP) .
+  eq holds("2-agent-memory:Q4", snapshotRef(AGENT, KEY, VERSION) SOUP) = has(history(AGENT, KEY, VERSION), SOUP) .
+  eq holds("2-agent-memory:Q4", SOUP) = true [owise] .
+
+  *** @skip @9e34091c the model walks no telemetry and no web UI; the stats tool is stated by A1
+
+  eq say(llmUnreachable) = "The extraction LLM is unreachable." .
+  eq say(factsWanted(AGENT, KEY)) = "" .
+  eq say(dropped(AGENT, KEY)) = "Extraction for " + called(AGENT, KEY) + " is dropped." .
+  eq say(episodeDropped(AGENT)) = "Extraction for " + agentName(AGENT) + "'s episode is dropped." .
+  eq say(snapshotWanted) = "" .
+  eq say(snapshotRef(AGENT, KEY, VERSION)) =
+    "A snapshot points at version " + string(VERSION, 10) + " of " + called(AGENT, KEY) + "." .
+  eq say(restored) = "The snapshot is restored." .
+  eq act('memory-extraction-dropped) = "Extraction of a memory's facts fails." .
+  eq act('episode-extraction-dropped) = "Extraction of an episode's facts fails." .
+  eq act('snapshot-taken) = "A snapshot is taken." .
+  eq act('snapshot-restored) = "A snapshot is restored." .
+  eq claim("2-agent-memory:Q1") = "every concurrent write creates a version and no data is lost." .
+  eq claim("2-agent-memory:Q2") = "a dropped extraction leaves the memory and is not retried." .
+  eq claim("2-agent-memory:Q3") = "agent identity follows the explicit id, the pod name, then the stored UUID." .
+  eq claim("2-agent-memory:Q4") = "a snapshot refers only to versions that exist." .
+endm

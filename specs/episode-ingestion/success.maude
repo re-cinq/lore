@@ -1,0 +1,49 @@
+*** The success criteria: facts in the end, search, idempotent writes, latency.
+*** @spec episode-ingestion spec.md#Success+Criteria
+mod EPISODE-INGESTION-SUCCESS is
+  including EPISODE-INGESTION-SEARCH .
+  including EPISODE-INGESTION-PERFORMANCE .
+  including EPISODE-INGESTION-NFR-STORAGE .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars SOURCE SOURCE2 : Source .
+  vars REF REF2 : Ref .
+  vars TIME TIME2 : Nat .
+  vars SOUP : Soup .
+
+  *** the facts of this episode are extracted, and a search returns every episode fact there is
+  op findable : Agent Content -> Prop [ctor] .
+  eq { SOUP } |= findable(AGENT, CONTENT) =
+    extracted(AGENT, CONTENT, SOUP) and covered(SOUP, SOUP, searched(AGENT, anyOrigin, SOUP)) .
+
+  op soughtFor : Agent Content -> Formula .
+  eq soughtFor(AGENT, CONTENT) = [] (written(AGENT, CONTENT) -> <> findable(AGENT, CONTENT)) .
+
+  op successSaid : Soup -> Sayings .
+  *** @stmt E59 @16b5c523 raw text written has its facts extracted and searchable within 30 seconds
+  eq promise("episode-ingestion:E59") =
+    soughtFor(claude, summary) /\ soughtFor(nightly, summary) /\ soughtFor(nightly, comment)
+    /\ soughtFor(nightly, secretLog) .
+  *** @stmt E63 @8b1f8656 adding episode facts does not increase search latency
+  eq successSaid(SOUP) =
+    answers("episode-ingestion:E59", "episode fact extraction", "completes within", "30s") ;;
+    answers("episode-ingestion:E63", "lore_search_memory", "latency", "unchanged") .
+
+  *** @stmt E60 @bbca080d PR review comments produce searchable preferences and patterns
+  eq promise("episode-ingestion:E60") = soughtFor(nightly, comment) .
+
+  *** @stmt E61 @ac1199b5 search returns episode facts alongside memory facts
+  eq holds("episode-ingestion:E61", SOUP) =
+    covered(SOUP, SOUP, searched(claude, anyOrigin, SOUP)) and memoryShown(SOUP) .
+
+  *** @stmt E62 @bd7b5123 duplicate episode writes are idempotent
+  eq holds("episode-ingestion:E62",
+      episode(AGENT, CONTENT, SOURCE, REF, TIME) episode(AGENT, CONTENT, SOURCE2, REF2, TIME2) SOUP) = false .
+  eq holds("episode-ingestion:E62", SOUP) = true [owise] .
+
+  eq claim("episode-ingestion:E59") = "every written text gets its facts extracted and searchable." .
+  eq claim("episode-ingestion:E60") = "a written review comment ends up as searchable facts." .
+  eq claim("episode-ingestion:E61") = "a search returns both kinds of fact." .
+  eq claim("episode-ingestion:E62") = "writing an episode twice stores it once." .
+endm

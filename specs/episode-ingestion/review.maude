@@ -1,0 +1,48 @@
+*** Scenario 2: a PR review is written as an episode with its source and ref.
+*** @spec episode-ingestion spec.md#Scenario+2
+mod EPISODE-INGESTION-REVIEW is
+  including EPISODE-INGESTION-SEARCH .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars SOURCE : Source .
+  vars REF : Ref .
+  vars TIME : Nat .
+  vars SOUP REST : Soup .
+
+  *** @skip @32fc4fa2 posting a review happens on the code host, before anything the model walks
+
+  *** @stmt E9 @6bd81348 the review text is written with source pr-review and ref owner/repo#42
+  eq scenario("episode-ingestion:E9") =
+    store(nightly, comment, prReview, prOne, now(0))
+    == now(0) newRow(nightly, comment, prReview, prOne, 0) queued(nightly, comment) .
+
+  *** @stmt E10 @51f40fb9 facts from a review are extracted and searchable
+  eq scenario("episode-ingestion:E10") =
+    searched(claude, anyOrigin, extract(nightly, comment, newRow(nightly, comment, prReview, prOne, 0)))
+    == episodeHit(prReview, prOne, comment) .
+
+  op cites : Agent Content Ref Soup -> Bool .
+  eq cites(AGENT, CONTENT, REF, episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP) = true .
+  eq cites(AGENT, CONTENT, REF, SOUP) = false [owise] .
+
+  op refsKept : Soup Soup -> Bool .
+  ceq refsKept(sent(AGENT, CONTENT, prReview, REF) REST, SOUP) =
+    cites(AGENT, CONTENT, REF, SOUP) and refsKept(REST, SOUP) if REF =/= noRef .
+  eq refsKept(REST, SOUP) = true [owise] .
+
+  *** @stmt E11 @91add989 the episode preserves the source reference
+  eq holds("episode-ingestion:E11", SOUP) = refsKept(SOUP, SOUP) .
+
+  *** @stmt E12 @27911ed8 extracted facts are linked to the episode
+  eq holds("episode-ingestion:E12", SOUP) = linked(SOUP, SOUP) .
+
+  *** @stmt E13 @601e7d3c the facts are searchable by every agent
+  eq holds("episode-ingestion:E13", SOUP) =
+    covered(SOUP, SOUP, searched(claude, anyOrigin, SOUP))
+    and covered(SOUP, SOUP, searched(nightly, anyOrigin, SOUP)) .
+
+  eq claim("episode-ingestion:E11") = "the ref given with a review is preserved on its episode." .
+  eq claim("episode-ingestion:E12") = "every extracted fact is linked to its episode." .
+  eq claim("episode-ingestion:E13") = "episode facts are searchable by every agent." .
+endm

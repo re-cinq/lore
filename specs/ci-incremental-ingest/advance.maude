@@ -1,0 +1,6 @@
+*** Probe: two parts claiming one section.
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-ADVANCE is
+  *** @stmt F2 @053a2729 the pointer advances by compare-and-set
+  op probeTwo : -> Bool .
+endm

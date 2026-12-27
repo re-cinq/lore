@@ -1,0 +1,163 @@
+*** Test report parts kept as owed to Utopia and the order the worker takes them (FR11).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-OWED is
+  including SOUP .
+  including PROMISE .
+
+  *** @skip @c94c1637 a doc chunk's log line is outside what the model walks
+  *** @skip @3a28cdf6 a test report chunk's log line is outside what the model walks
+  *** @skip @ff300c41 a spec projection's log line is outside what the model walks
+  *** @skip @bffce33a exported gauges are outside what the model walks
+
+  sorts Report .
+  ops earlierReport progressReport : -> Report [ctor] .
+
+  op sending : Report Nat Nat -> Fact [ctor] .
+  op owed : Report Nat Nat -> Fact [ctor] .
+  op leased : Report Nat -> Fact [ctor] .
+  op mirrored : Report Nat -> Fact [ctor] .
+  op inProgress : Report -> Fact [ctor] .
+  ops noUtopia ciAnswered ciWaits filesPruned partStored mayResend mayStick stuck mayStop otherPod
+    badUpload refused400 keptNothing : -> Fact [ctor] .
+
+  vars REPORT OTHER : Report .
+  vars PART NUMBER CAME FIRST : Nat .
+  vars SOUP : Soup .
+
+  eq mirrored(REPORT, PART) mirrored(REPORT, PART) = mirrored(REPORT, PART) .
+
+  *** @stmt I82 @a1ef1ccc CI is answered once the chunk is owed, never waiting on Utopia
+  *** @stmt I86 @0f86c905 a part is owed before the deleted test files are pruned
+  *** @stmt I87 @67bd2d4a a deployment with no Utopia keeps no part
+  op accepted : Report Nat Nat Soup -> Soup .
+  eq accepted(REPORT, PART, CAME, noUtopia SOUP) = noUtopia ciAnswered filesPruned SOUP .
+  eq accepted(REPORT, PART, CAME, SOUP) =
+    owed(REPORT, PART, CAME) partStored ciAnswered filesPruned SOUP [owise] .
+  rl [ci-sends-part] : { sending(REPORT, PART, CAME) SOUP } => { accepted(REPORT, PART, CAME, SOUP) } .
+  eq holds("ci-incremental-ingest:I82", ciAnswered SOUP) = has(partStored, SOUP) or has(noUtopia, SOUP) .
+  eq holds("ci-incremental-ingest:I82", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I86", filesPruned SOUP) = has(partStored, SOUP) or has(noUtopia, SOUP) .
+  eq holds("ci-incremental-ingest:I86", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I87", noUtopia owed(REPORT, PART, CAME) SOUP) = false .
+  eq holds("ci-incremental-ingest:I87", SOUP) = true [owise] .
+
+  *** @stmt I83 @6b960251 a part sent again while owed is kept once
+  crl [ci-sends-part-again] : { mayResend owed(REPORT, PART, CAME) SOUP } =>
+    { owed(REPORT, PART, CAME) SOUP } if PART > 0 .
+  op copies : Report Nat Soup -> Nat .
+  eq copies(REPORT, PART, owed(REPORT, PART, CAME) SOUP) = s copies(REPORT, PART, SOUP) .
+  eq copies(REPORT, PART, SOUP) = 0 [owise] .
+  eq holds("ci-incremental-ingest:I83", owed(REPORT, PART, CAME) SOUP) = copies(REPORT, PART, SOUP) == 0 .
+  eq holds("ci-incremental-ingest:I83", SOUP) = true [owise] .
+
+  *** @stmt I84 @e811b751 an upload id that is no short id is refused with a 400, keeping nothing
+  rl [lore-refuses-upload-id] : { badUpload SOUP } => { refused400 keptNothing SOUP } .
+  eq holds("ci-incremental-ingest:I84", refused400 partStored SOUP) = false .
+  eq holds("ci-incremental-ingest:I84", SOUP) = true [owise] .
+
+  *** @stmt I85 @0cae0538 the report in progress goes first, before one CI began sending earlier
+  *** @stmt I88 @18569b40 one part at a time per repo, in the order they came; done parts are deleted
+  op busy : Soup -> Bool .
+  eq busy(leased(REPORT, PART) SOUP) = true .
+  eq busy(SOUP) = false [owise] .
+  op waitingAhead : Soup -> Bool .
+  eq waitingAhead(inProgress(REPORT) owed(REPORT, PART, CAME) SOUP) = true .
+  eq waitingAhead(SOUP) = false [owise] .
+  op earliest : Nat Soup -> Bool .
+  eq earliest(CAME, owed(REPORT, PART, FIRST) SOUP) = CAME < FIRST and earliest(CAME, SOUP) .
+  eq earliest(CAME, SOUP) = true [owise] .
+  op jumped : -> Fact [ctor] .
+  op takenFrom : Report Nat Nat Soup -> Soup .
+  eq takenFrom(REPORT, PART, CAME, SOUP) =
+    if earliest(CAME, SOUP) then leased(REPORT, PART) SOUP else jumped leased(REPORT, PART) SOUP fi .
+  crl [worker-takes-part-in-progress] : { inProgress(REPORT) owed(REPORT, PART, CAME) SOUP } =>
+    { takenFrom(REPORT, PART, CAME, inProgress(REPORT) SOUP) } if not busy(SOUP) .
+  crl [worker-takes-oldest-part] : { owed(REPORT, PART, CAME) SOUP } => { leased(REPORT, PART) SOUP }
+    if not busy(SOUP) /\ not waitingAhead(owed(REPORT, PART, CAME) SOUP) /\ earliest(CAME, SOUP) .
+  rl [worker-mirrors-part] : { leased(REPORT, PART) SOUP } => { mirrored(REPORT, PART) SOUP } .
+  eq holds("ci-incremental-ingest:I85", inProgress(REPORT) owed(REPORT, NUMBER, FIRST) leased(OTHER, PART) SOUP) =
+    REPORT == OTHER .
+  eq holds("ci-incremental-ingest:I85", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I88", jumped SOUP) = false .
+  eq holds("ci-incremental-ingest:I88", leased(REPORT, PART) leased(OTHER, NUMBER) SOUP) = false .
+  eq holds("ci-incremental-ingest:I88", SOUP) = true [owise] .
+
+  *** @stmt I89 @a87f58b1 a worker runs no second pass while one runs, nor after it was stopped
+  op passes : Nat -> Fact [ctor] .
+  ops timerTick workerStopped startedAfterStop mayShutDown : -> Fact [ctor] .
+  eq timerTick timerTick = timerTick .
+  crl [timer-starts-pass] : { timerTick passes(NUMBER) SOUP } => { passes(s NUMBER) SOUP }
+    if NUMBER == 0 /\ not has(workerStopped, SOUP) .
+  rl [pass-ends] : { passes(s NUMBER) SOUP } => { passes(NUMBER) SOUP } .
+  rl [lore-stops-worker] : { mayShutDown SOUP } => { workerStopped SOUP } .
+  eq holds("ci-incremental-ingest:I89", passes(NUMBER) SOUP) =
+    NUMBER <= 1 and not has(startedAfterStop, SOUP) .
+  eq holds("ci-incremental-ingest:I89", SOUP) = true [owise] .
+  eq say(passes(NUMBER)) = "Passes running: " + string(NUMBER, 10) + "." .
+  eq say(timerTick) = "" .
+  eq say(workerStopped) = "The worker is stopped." .
+  eq say(startedAfterStop) = "A pass starts after the stop." .
+  eq say(mayShutDown) = "" .
+  eq act('timer-starts-pass) = "The timer starts a pass." .
+  eq act('pass-ends) = "The pass ends." .
+  eq act('lore-stops-worker) = "lore-api stops the worker." .
+
+  *** @stmt I90 @3ba63431 a part mirrored but not deleted is only deleted when its mirrorer takes it again
+  *** @stmt I91 @60477d54 a stopped pod loses nothing: once its lease runs out another pod sends the part
+  rl [delete-of-part-fails] : { mayStick leased(REPORT, PART) SOUP } => { stuck leased(REPORT, PART) SOUP } .
+  rl [same-pod-deletes-stuck-part] : { stuck leased(REPORT, PART) SOUP } => { mirrored(REPORT, PART) SOUP } .
+  rl [pod-stops-mid-part] : { mayStop leased(REPORT, PART) SOUP } => { otherPod leased(REPORT, PART) SOUP } .
+  rl [lease-runs-out] : { otherPod leased(REPORT, PART) SOUP } => { mirrored(REPORT, PART) SOUP } .
+  eq holds("ci-incremental-ingest:I90", stuck mirrored(REPORT, PART) leased(REPORT, PART) SOUP) = false .
+  eq holds("ci-incremental-ingest:I90", SOUP) = true [owise] .
+  op emptied : -> Prop [ctor] .
+  op pending : Soup -> Bool .
+  eq pending(owed(REPORT, PART, CAME) SOUP) = true .
+  eq pending(leased(REPORT, PART) SOUP) = true .
+  eq pending(SOUP) = false [owise] .
+  eq { SOUP } |= emptied = not pending(SOUP) .
+  eq promise("ci-incremental-ingest:I91") = <> [] emptied .
+
+  op nameOf : Report -> String .
+  eq nameOf(earlierReport) = "the earlier report" .
+  eq nameOf(progressReport) = "the report in progress" .
+  eq say(sending(REPORT, PART, CAME)) = "" .
+  eq say(owed(REPORT, PART, CAME)) = "A part of " + nameOf(REPORT) + " is owed." .
+  eq say(leased(REPORT, PART)) = "A worker takes part " + string(PART, 10) + " of " + nameOf(REPORT) + "." .
+  eq say(mirrored(REPORT, PART)) = "A part of " + nameOf(REPORT) + " is mirrored." .
+  eq say(inProgress(REPORT)) = "The ledger records " + nameOf(REPORT) + "." .
+  eq say(noUtopia) = "There is no Utopia." .
+  eq say(ciAnswered) = "CI is answered." .
+  eq say(ciWaits) = "CI waits." .
+  eq say(filesPruned) = "" .
+  eq say(partStored) = "" .
+  eq say(mayResend) = "" .
+  eq say(mayStick) = "" .
+  eq say(stuck) = "The part cannot be deleted." .
+  eq say(mayStop) = "" .
+  eq say(otherPod) = "The pod stops." .
+  eq say(badUpload) = "" .
+  eq say(refused400) = "lore-api refuses the upload id with a 400." .
+  eq say(keptNothing) = "" .
+  eq say(jumped) = "A part that came later goes first." .
+  eq act('ci-sends-part) = "CI sends a part." .
+  eq act('ci-sends-part-again) = "CI sends the part again." .
+  eq act('lore-refuses-upload-id) = "CI sends a bad upload id." .
+  eq act('worker-takes-part-in-progress) = "The worker takes a part of the report in progress." .
+  eq act('worker-takes-oldest-part) = "The worker takes the oldest part." .
+  eq act('worker-mirrors-part) = "The worker mirrors the part and deletes it." .
+  eq act('delete-of-part-fails) = "The delete fails." .
+  eq act('same-pod-deletes-stuck-part) = "The same pod only deletes it." .
+  eq act('pod-stops-mid-part) = "The pod stops mid-part." .
+  eq act('lease-runs-out) = "Another pod sends the part." .
+  eq claim("ci-incremental-ingest:I82") = "CI never waits on Utopia." .
+  eq claim("ci-incremental-ingest:I83") = "a part is owed once." .
+  eq claim("ci-incremental-ingest:I84") = "a refused upload keeps nothing." .
+  eq claim("ci-incremental-ingest:I85") = "the report in progress goes first." .
+  eq claim("ci-incremental-ingest:I86") = "files are pruned only once their part is owed." .
+  eq claim("ci-incremental-ingest:I87") = "with no Utopia no part is kept." .
+  eq claim("ci-incremental-ingest:I88") = "a repo's parts are taken one at a time in the order they came." .
+  eq claim("ci-incremental-ingest:I89") = "no second pass runs." .
+  eq claim("ci-incremental-ingest:I90") = "a mirrored part is not sent again by its pod." .
+  eq claim("ci-incremental-ingest:I91") = "every owed part is mirrored in the end." .
+endm

@@ -1,0 +1,90 @@
+*** Facts, how a newer one supersedes an older one, and eviction of invalidated ones.
+*** @spec 2-agent-memory spec.md#Contradiction+detection,Invalidated-fact+eviction
+mod AGENT-MEMORY-FACTS is
+  including AGENT-MEMORY-CRUD .
+
+  sorts FactId Confidence Validity Origin Age .
+  ops oldFact newFact thirdFact fourthFact : -> FactId [ctor] .
+  ops verified observed inferred stale : -> Confidence [ctor] .
+  op current : -> Validity [ctor] .
+  op supersededBy : FactId -> Validity [ctor] .
+  ops fromEpisode fromMemory : -> Origin [ctor] .
+  ops aged recent : -> Age [ctor] .
+
+  op factRow : FactId Confidence Validity -> Fact [ctor] .
+  *** a fact just extracted, with its closest cosine similarity in hundredths
+  op arriving : FactId Nat Origin -> Fact [ctor] .
+  op conflictRow : FactId FactId -> Fact [ctor] .
+  *** bookkeeping for C1: what a new fact's similarity was
+  op compared : FactId Nat -> Fact [ctor] .
+  op deadFact : Agent FactId Age -> Fact [ctor] .
+  op evictionDue : Agent -> Fact [ctor] .
+  *** bookkeeping: for whose quota a fact was deleted, whose it was, and how old
+  op evicted : Agent Agent FactId Age -> Fact [ctor] .
+
+  vars AGENT OWNER : Agent .
+  vars NEWID OLDID : FactId .
+  vars CONF : Confidence .
+  vars ORIGIN : Origin .
+  vars AGE : Age .
+  vars SIM : Nat .
+  vars SOUP : Soup .
+
+  *** the confidence a new fact starts with, and the one it has after a retrieval
+  op bornConfidence : Origin -> Confidence .
+  op afterRetrieval : Confidence -> Confidence .
+
+  *** @stmt C1 @d18e9ec4 similarity of 0.92 or more ends the old fact, links it and records the conflict
+  op compare : FactId Nat Soup -> Soup .
+  ceq compare(NEWID, SIM, factRow(OLDID, CONF, current) SOUP) =
+    factRow(OLDID, CONF, supersededBy(NEWID)) conflictRow(OLDID, NEWID) SOUP
+    if SIM >= 92 .
+  eq compare(NEWID, SIM, SOUP) = SOUP [owise] .
+  rl [new-fact-compared] : { arriving(NEWID, SIM, ORIGIN) SOUP } =>
+    { compare(NEWID, SIM, SOUP) compared(NEWID, SIM) factRow(NEWID, bornConfidence(ORIGIN), current) } .
+  eq holds("2-agent-memory:C1", factRow(OLDID, CONF, supersededBy(NEWID)) compared(NEWID, SIM) SOUP) =
+    SIM >= 92 and has(conflictRow(OLDID, NEWID), SOUP) .
+  eq holds("2-agent-memory:C1", SOUP) = true [owise] .
+  eq scenario("2-agent-memory:C1") =
+    compare(newFact, 92, factRow(oldFact, observed, current)) ==
+      factRow(oldFact, observed, supersededBy(newFact)) conflictRow(oldFact, newFact)
+    and compare(newFact, 91, factRow(oldFact, observed, current)) == factRow(oldFact, observed, current) .
+
+  *** the cap of 2000 invalidated facts, scaled down to 1
+  op deadCount : Agent Soup -> Nat .
+  eq deadCount(AGENT, deadFact(AGENT, OLDID, AGE) SOUP) = s deadCount(AGENT, SOUP) .
+  eq deadCount(AGENT, SOUP) = 0 [owise] .
+
+  *** @stmt V1 @dc9de7f1 eviction is scoped to one agent: its excess is taken from its own facts only
+  op evictFor : Agent Soup -> Soup .
+  eq evictFor(AGENT, deadFact(AGENT, OLDID, aged) SOUP) = evicted(AGENT, AGENT, OLDID, aged) SOUP [owise] .
+  crl [decay-evicts-invalidated] : { evictionDue(AGENT) deadFact(AGENT, OLDID, aged) SOUP } =>
+    { evictFor(AGENT, evictionDue(AGENT) deadFact(AGENT, OLDID, aged) SOUP) }
+    if deadCount(AGENT, deadFact(AGENT, OLDID, aged) SOUP) > 1 .
+  ceq holds("2-agent-memory:V1", evicted(AGENT, OWNER, OLDID, AGE) SOUP) = false if AGENT =/= OWNER .
+  eq holds("2-agent-memory:V1", SOUP) = true [owise] .
+
+  op factName : FactId -> String .
+  eq factName(oldFact) = "the old fact" .
+  eq factName(newFact) = "the new fact" .
+  eq factName(thirdFact) = "the third fact" .
+  eq factName(fourthFact) = "the fourth fact" .
+  op tierName : Confidence -> String .
+  eq tierName(verified) = "verified" .
+  eq tierName(observed) = "observed" .
+  eq tierName(inferred) = "inferred" .
+  eq tierName(stale) = "stale" .
+
+  eq say(factRow(OLDID, CONF, current)) = "Valid: " + factName(OLDID) + ", " + tierName(CONF) + "." .
+  eq say(factRow(OLDID, CONF, supersededBy(NEWID))) = "Superseded: " + factName(OLDID) + "." .
+  eq say(arriving(NEWID, SIM, ORIGIN)) = "Extracted: " + factName(NEWID) + "." .
+  eq say(conflictRow(OLDID, NEWID)) = "A conflict row is written." .
+  eq say(compared(NEWID, SIM)) = "Its similarity is " + string(SIM, 10) + "." .
+  eq say(deadFact(AGENT, OLDID, AGE)) = agentName(AGENT) + " holds invalidated " + factName(OLDID) + "." .
+  eq say(evictionDue(AGENT)) = "" .
+  eq say(evicted(AGENT, OWNER, OLDID, AGE)) = "Deleted for " + agentName(AGENT) + ": " + factName(OLDID) + "." .
+  eq act('new-fact-compared) = "A new fact is compared with the valid ones." .
+  eq act('decay-evicts-invalidated) = "The decay job deletes an invalidated fact." .
+  eq claim("2-agent-memory:C1") = "a fact is superseded only at 0.92 or more, with its conflict recorded." .
+  eq claim("2-agent-memory:V1") = "one agent's quota is filled from its own facts only." .
+endm

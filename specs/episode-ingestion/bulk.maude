@@ -1,0 +1,46 @@
+*** Scenario 3: a nightly job writes many episodes as a batch.
+*** @spec episode-ingestion spec.md#Scenario+3
+mod EPISODE-INGESTION-BULK is
+  including EPISODE-INGESTION-EXTRACTION .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars SOURCE SOURCE2 : Source .
+  vars REF REF2 : Ref .
+  vars TIME TIME2 : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt E14 @49573329 the job processes a day of PR comments, CI logs and commit messages
+  eq scenario("episode-ingestion:E14") =
+    store(nightly, summary, ciRun, noRef, now(0))
+    == now(0) newRow(nightly, summary, ciRun, noRef, 0) queued(nightly, summary) .
+
+  op waiting : Soup Soup -> Bool .
+  eq waiting(episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP, SOUP2:Soup) =
+    (has(queued(AGENT, CONTENT), SOUP2:Soup) or has(failed(AGENT, CONTENT), SOUP2:Soup)
+      or extracted(AGENT, CONTENT, SOUP2:Soup))
+    and waiting(SOUP, SOUP2:Soup) .
+  eq waiting(SOUP, SOUP2:Soup) = true [owise] .
+
+  *** @stmt E15 @6dc1285f each item is written as an episode through the batch API
+  eq holds("episode-ingestion:E15", SOUP) = allStored(SOUP, SOUP) .
+
+  *** @stmt E18 @bb60485f extraction is queued and processed in the background
+  eq holds("episode-ingestion:E18", SOUP) = waiting(SOUP, SOUP) .
+
+  op bulkSaid : Soup -> Sayings .
+  *** @stmt E16 @c4866ee5 extraction runs asynchronously for all episodes
+  *** @stmt E17 @5ae94e99 a batch of 100 or more episodes completes without blocking
+  eq bulkSaid(SOUP) =
+    answers("episode-ingestion:E16", "lore_write_episode", "extraction", "asynchronous") ;;
+    answers("episode-ingestion:E17", "batch episode write", "blocks the caller", "no") .
+
+  *** @stmt E19 @bc2d57b7 episodes with the same content are deduplicated
+  eq holds("episode-ingestion:E19",
+      episode(nightly, CONTENT, SOURCE, REF, TIME) episode(nightly, CONTENT, SOURCE2, REF2, TIME2) SOUP) = false .
+  eq holds("episode-ingestion:E19", SOUP) = true [owise] .
+
+  eq claim("episode-ingestion:E15") = "every item written is stored as an episode." .
+  eq claim("episode-ingestion:E18") = "an episode's extraction is queued, done, or failed and due for retry." .
+  eq claim("episode-ingestion:E19") = "the job's same content is stored once." .
+endm

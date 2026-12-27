@@ -1,0 +1,57 @@
+*** What is out of scope, and the success criteria: what they ask of the captures and the install.
+*** @spec auto-episode-hooks spec.md#Out+of+Scope,Success+Criteria
+mod AUTO-EPISODE-HOOKS-SUCCESS is
+  including AUTO-EPISODE-HOOKS-SESSION .
+  including AUTO-EPISODE-HOOKS-PR-REVIEW .
+  including AUTO-EPISODE-HOOKS-CI-FAILURE .
+
+  vars RUNS COUNT : Nat .
+  vars REF OTHER : String .
+  vars BODY NEXT : Body .
+  vars SOUP : Soup .
+
+  *** @stmt K5 @daf89007 out of scope: no real-time streaming of tool use events
+  eq holds("auto-episode-hooks:K5", session(working) episode("session", REF, BODY) SOUP) = false .
+  eq holds("auto-episode-hooks:K5", SOUP) = true [owise] .
+
+  *** @stmt K6 @0fd23dd5 out of scope: not every conversation turn is captured
+  eq holds("auto-episode-hooks:K6", episode("session", REF, BODY) SOUP) = isSummary(BODY) .
+  eq holds("auto-episode-hooks:K6", SOUP) = true [owise] .
+
+  *** @stmt K7 @d7733ad7 out of scope: no hook configuration per user, everyone gets the same
+  eq holds("auto-episode-hooks:K7", installs(s RUNS) hooks(COUNT) SOUP) = COUNT == 1 .
+  eq holds("auto-episode-hooks:K7", SOUP) = true [owise] .
+
+  *** @stmt Q1 @0661780c after install every session over 3 tool calls produces an episode
+  *** a fourth call, so that a session with more than 3 tool calls can be reached
+  rl [developer-calls-fourth-tool] : { session(working) calls(3) SOUP } => { session(working) calls(4) SOUP } .
+  eq promise("auto-episode-hooks:Q1") =
+    [] ((there(session(ended)) /\ there(calls(4)))
+      -> <> there(episode("session", "repo", summary(lastToolCalls, haiku)))) .
+
+  *** @stmt Q2 @ec6b582a review feedback is captured and searchable org-wide
+  *** the 30 seconds are not walked: the model has no seconds, only that it happens in the end
+  eq promise("auto-episode-hooks:Q2") = searchable(reviewOne) /\ searchable(reviewTwo) .
+
+  *** @stmt Q3 @01991703 CI failure context is searchable by agents on the same codebase
+  eq promise("auto-episode-hooks:Q3") = runExtracted(runOne) /\ runExtracted(runTwo) /\ runExtracted(runMain) .
+
+  *** @stmt Q4 @053d3518 at most 1 episode per session, per PR review and per CI failure
+  eq holds("auto-episode-hooks:Q4",
+    episode("session", REF, BODY) episode("session", OTHER, NEXT) SOUP) = false .
+  eq holds("auto-episode-hooks:Q4",
+    episode("pr-review", REF, BODY) episode("pr-review", REF, BODY) SOUP) = false .
+  *** two equal ci episodes are one each only when both runs with that error have failed
+  ceq holds("auto-episode-hooks:Q4", episode("ci", REF, BODY) episode("ci", REF, BODY) SOUP) = false
+    if not (has(failed(runOne), SOUP) and has(failed(runTwo), SOUP)) .
+  eq holds("auto-episode-hooks:Q4", SOUP) = true [owise] .
+
+  eq act('developer-calls-fourth-tool) = "The session makes a fourth tool call." .
+  eq claim("auto-episode-hooks:K5") = "no episode is written while the session is still running." .
+  eq claim("auto-episode-hooks:K6") = "a session episode is a summary, not the turns." .
+  eq claim("auto-episode-hooks:K7") = "every install leaves the same single hook." .
+  eq claim("auto-episode-hooks:Q1") = "a session with more than 3 tool calls produces an episode." .
+  eq claim("auto-episode-hooks:Q2") = "review feedback is searchable after it is posted." .
+  eq claim("auto-episode-hooks:Q3") = "CI failure context is searchable." .
+  eq claim("auto-episode-hooks:Q4") = "no session, review or failure gets more than one episode." .
+endm

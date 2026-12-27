@@ -1,0 +1,9 @@
+*** The whole auto-episode hooks model: its parts, one per section or a few small ones.
+*** @spec auto-episode-hooks spec.md
+mod AUTO-EPISODE-HOOKS is
+  including AUTO-EPISODE-HOOKS-SESSION .
+  including AUTO-EPISODE-HOOKS-PR-REVIEW .
+  including AUTO-EPISODE-HOOKS-CI-FAILURE .
+  including AUTO-EPISODE-HOOKS-INSTALL .
+  including AUTO-EPISODE-HOOKS-SUCCESS .
+endm

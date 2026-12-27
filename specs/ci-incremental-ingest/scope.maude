@@ -1,0 +1,110 @@
+*** Which tests the runner runs and reports (FR5).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-SCOPE is
+  including SOUP .
+  including PROMISE .
+
+  sorts Change .
+  ops sourceEdit noRecorded runAllPath relatedNull relatedFails fullRun noTestAffected lockfileEdit
+    : -> Change [ctor] .
+
+  op changed : Change -> Fact [ctor] .
+  op scoped : Change -> Fact [ctor] .
+  ops scoping ranAll ranAffected ranNothing postedReport bareTestPosted listFromStdin listedAll
+    runManyFailed ranPerFile : -> Fact [ctor] .
+
+  vars CHANGE : Change .
+  vars SOUP : Soup .
+
+  op everything : Change -> Bool .
+  eq everything(noRecorded) = true .
+  eq everything(runAllPath) = true .
+  eq everything(relatedNull) = true .
+  eq everything(relatedFails) = true .
+  eq everything(fullRun) = true .
+  eq everything(lockfileEdit) = true .
+  eq everything(CHANGE) = false [owise] .
+
+  *** @stmt I44 @858cff4c only the affected test files run, and a narrowed report is posted as it stands
+  *** @stmt I45 @a88565b5 every test file runs with no base, a run_all_when path, related null or failing, or --full
+  *** @stmt I48 @4859d0a8 an empty scope lists and runs nothing, and the empty report is still posted
+  op selected : Change -> Soup .
+  eq selected(noTestAffected) = ranNothing postedReport .
+  eq selected(CHANGE) =
+    if everything(CHANGE) then ranAll bareTestPosted postedReport else ranAffected postedReport fi [owise] .
+  op seeing : Change -> Fact [ctor] .
+  eq say(seeing(CHANGE)) = "" .
+  rl [runner-sees-change] : { scoping changed(CHANGE) SOUP } => { seeing(CHANGE) } .
+  rl [runner-selects-tests] : { seeing(CHANGE) } => { scoped(CHANGE) selected(CHANGE) } .
+  eq holds("ci-incremental-ingest:I44", scoped(sourceEdit) ranAll SOUP) = false .
+  eq holds("ci-incremental-ingest:I44", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I45", scoped(CHANGE) ranAffected SOUP) = not everything(CHANGE) .
+  eq holds("ci-incremental-ingest:I45", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I48", scoped(noTestAffected) ranNothing SOUP) = has(postedReport, SOUP) .
+  eq holds("ci-incremental-ingest:I48", SOUP) = true [owise] .
+
+  *** @stmt I46 @c0a44cd5 this repository's related prints null when a lockfile, vitest config or script changed
+  eq scenario("ci-incremental-ingest:I46") = everything(lockfileEdit) and not everything(sourceEdit) .
+  eq holds("ci-incremental-ingest:I46", scoped(lockfileEdit) ranAffected SOUP) = false .
+  eq holds("ci-incremental-ingest:I46", SOUP) = true [owise] .
+
+  *** @stmt I47 @285d60b5 run_many takes the whole scope at once; if it fails, run takes one file at a time
+  rl [run-many-fails] : { runManyFailed SOUP } => { ranPerFile SOUP } .
+  eq holds("ci-incremental-ingest:I47", SOUP) = not (has(runManyFailed, SOUP) and has(ranPerFile, SOUP)) .
+
+  *** @stmt I49 @bc681d9e a narrowed scope reaches list on stdin with the flag, a whole one does not
+  *** @stmt I50 @134251a5 this repository's list then lists only the selected packages and files
+  op listing : Soup -> Soup .
+  eq listing(ranAffected SOUP) = listFromStdin .
+  eq listing(ranAll SOUP) = listedAll .
+  eq listing(SOUP) = none [owise] .
+  crl [runner-lists-tests] : { scoped(CHANGE) SOUP } => { scoped(CHANGE) SOUP listing(SOUP) }
+    if listing(SOUP) =/= none /\ not has(listFromStdin, SOUP) /\ not has(listedAll, SOUP) .
+  eq holds("ci-incremental-ingest:I49", ranAll listFromStdin SOUP) = false .
+  eq holds("ci-incremental-ingest:I49", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I50", listFromStdin listedAll SOUP) = false .
+  eq holds("ci-incremental-ingest:I50", SOUP) = true [owise] .
+
+  *** @stmt I51 @37186271 covered code is each statement that ran, one range once, in src and not in a test
+  sorts Place .
+  ops sourceFile testInSource outsideSource : -> Place [ctor] .
+  op statementRan : Place -> Fact [ctor] .
+  op coveredRange : Place -> Fact [ctor] .
+  var PLACE : Place .
+  eq coveredRange(PLACE) coveredRange(PLACE) = coveredRange(PLACE) .
+  crl [runner-records-range] : { statementRan(PLACE) SOUP } => { coveredRange(PLACE) SOUP }
+    if PLACE == sourceFile .
+  eq scenario("ci-incremental-ingest:I51") =
+    coveredRange(sourceFile) coveredRange(sourceFile) == coveredRange(sourceFile) .
+  eq holds("ci-incremental-ingest:I51", coveredRange(PLACE) SOUP) = PLACE == sourceFile .
+  eq holds("ci-incremental-ingest:I51", SOUP) = true [owise] .
+  eq say(statementRan(PLACE)) = "" .
+  eq say(coveredRange(PLACE)) = "A covered range is reported." .
+  eq act('runner-records-range) = "The runner records a range." .
+  eq promise("ci-incremental-ingest:I47") = [] (there(runManyFailed) -> <> there(ranPerFile)) .
+
+  eq say(changed(CHANGE)) = "" .
+  eq say(scoped(CHANGE)) = "The runner reads what changed." .
+  eq say(scoping) = "" .
+  eq say(ranAll) = "Every test file runs." .
+  eq say(ranAffected) = "Only the affected test files run, and only their tests are posted." .
+  eq say(ranNothing) = "No test runs." .
+  eq say(postedReport) = "The report is posted." .
+  eq say(bareTestPosted) = "Tests with no coverage are posted." .
+  eq say(listFromStdin) = "list gets the scoped files." .
+  eq say(listedAll) = "list lists every test." .
+  eq say(runManyFailed) = "run_many fails." .
+  eq say(ranPerFile) = "run takes each file." .
+  eq act('runner-sees-change) = "A push changes something." .
+  eq act('runner-selects-tests) = "The runner selects tests." .
+  eq act('run-many-fails) = "run_many does not answer." .
+  eq act('runner-lists-tests) = "The runner lists tests." .
+  eq claim("ci-incremental-ingest:I44") = "an ordinary edit does not run every test." .
+  eq claim("ci-incremental-ingest:I45") = "where every test must run, none is left out." .
+  eq claim("ci-incremental-ingest:I46") = "a lockfile change runs every test." .
+  eq claim("ci-incremental-ingest:I47") = "a failed run_many hands the scope to run." .
+  eq claim("ci-incremental-ingest:I48") = "an empty scope still posts a report." .
+  eq claim("ci-incremental-ingest:I49") = "a whole scope is not narrowed through stdin." .
+  eq claim("ci-incremental-ingest:I50") = "with the flag only the selected files are listed." .
+  eq claim("ci-incremental-ingest:I51") = "a covered range is reported once." .
+endm

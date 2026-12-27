@@ -1,0 +1,114 @@
+*** What the check of the CI incremental ingest spec runs: the kernel, its parts, where each search starts.
+load ../../kernel/all.maude
+load state.maude
+load delta.maude
+load rewrite.maude
+load prune.maude
+load present.maude
+load held.maude
+load scope.maude
+load runner.maude
+load posting.maude
+load tree.maude
+load docs.maude
+load selection.maude
+load owed.maude
+load lease.maude
+load mirroring.maude
+load planned.maude
+load spec.maude
+
+mod CI-INCREMENTAL-INGEST-CHECK is
+  including CI-INCREMENTAL-INGEST .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "ci-incremental-ingest" .
+
+  eq start("merges") = stored(reportKind, baseCommit) graphHas(baseCommit) mayVanish mayFail
+    run(mergeOne, reportKind, headOne, fresh(0)) run(mergeTwo, reportKind, headTwo, fresh(0)) .
+  eq start("no-table") = tableMissing run(mergeOne, reportKind, headOne, fresh(0)) .
+  eq start("deltas") = awaiting deployed(withDgraph) offered(docsDelta) offered(reportDelta)
+    offered(partialChunk) offered(finalChunk) offered(unknownKind) offered(badCommit) offered(testsNotList)
+    offered(reportNotObject) offered(badTracked) offered(deletionOnly) offered(resultsMissing)
+    offered(branchReport) offered(staleDelta) .
+  eq start("graphless") = awaiting deployed(noDgraph) offered(docsDelta) offered(reportDelta)
+    offered(finalChunk) offered(reportNotObject) offered(branchReport) offered(staleDelta) .
+  eq start("records") = reading chunkHolds(asHeld) chunkHolds(linesMoved) chunkHolds(notHeld)
+    chunkHolds(otherRepo) chunkHolds(noLinesGiven) chunkHolds(extraFacet) chunkHolds(sharedCoverage)
+    chunkHolds(ambiguousXid) chunkHolds(namedTwice) chunkHolds(testMoves) chunkHolds(readFailed)
+    chunkHolds(keptAtNewCommit) .
+  eq start("deleted-file") = deletedPath(fileGone) row(fileGone, fileRow) cited(fileGone)
+    covers(fileGone, onlyGoneCode) codeNode(onlyGoneCode) covers(fileGone, sharedCode)
+    covers(fileOther, sharedCode) codeNode(sharedCode) row(fileOther, oldTitle) .
+  eq start("renamed-test") = carried(fileGone) row(fileGone, fileRow) row(fileGone, oldTitle) cited(fileGone)
+    covers(fileGone, onlyGoneCode) codeNode(onlyGoneCode) row(fileOther, oldTitle)
+    overlayRow(fileGone, oldTitle) .
+  eq start("test-sweep") = choosing sweepOffered(noTree) sweepOffered(emptyTree) sweepOffered(fewMissing)
+    sweepOffered(manyMissing) flags(false, true, false) .
+  eq start("forced-test-sweep") = choosing sweepOffered(manyMissing) flags(true, true, false) .
+  eq start("branch-sweep") = choosing sweepOffered(fewMissing) flags(false, true, true) .
+  eq start("doc-sweep") = choosing sweepOffered(noTree) sweepOffered(emptyTree) sweepOffered(fewMissing)
+    sweepOffered(manyMissing) flags(false, false, false) .
+  eq start("forced-doc-sweep") = choosing sweepOffered(emptyTree) sweepOffered(manyMissing)
+    flags(true, false, false) .
+  eq start("ledger") = occasion(fullLast) ledgerHolds(specPath) ledgerHolds(testPath) ledgerHolds(owedPath)
+    ledgerHolds(rescopedPath) tracks(rescopedPath) mayRestore(specPath) .
+  eq start("older-job") = occasion(olderJob) ledgerHolds(specPath) ledgerHolds(testPath) .
+  eq start("back-at-head") = occasion(fullLast) ledgerHolds(specPath) atHead(specPath) .
+  eq start("head-read-fails") = occasion(fullLast) ledgerHolds(specPath) headReadFails(specPath) .
+  eq start("head-unknown") = occasion(headUnreadable) ledgerHolds(specPath) .
+  eq start("empty-present") = occasion(emptyPresent) ledgerHolds(specPath) .
+  eq start("early-chunk") = occasion(earlyChunk) ledgerHolds(specPath) .
+  eq start("diffed") = occasion(diffedDelta) ledgerHolds(specPath) .
+  eq start("other-branch") = occasion(otherBranch) ledgerHolds(specPath) .
+  eq start("with-graph") = occasion(withGraph) ledgerHolds(specPath) .
+  eq start("mass-loss") = occasion(massLoss) ledgerHolds(specPath) ledgerHolds(testPath) .
+  eq start("forced-loss") = occasion(forcedLoss) ledgerHolds(specPath) ledgerHolds(testPath) .
+  eq start("covered") = statementRan(sourceFile) statementRan(testInSource) statementRan(outsideSource) .
+  eq start("commit-tree") = inCommit droppedFromIndex .
+  eq start("unchanged-doc") = unchangedFile(true) .
+  eq start("unchanged-unforced") = unchangedFile(false) .
+  eq start("filling") = filling(0, 8) testFile(5) testFile(3) testFile(4) .
+  eq start("passes") = passes(0) timerTick mayShutDown .
+  eq start("no-tracked") = occasion(noTracked) ledgerHolds(specPath) .
+  eq start("ledger-down") = occasion(ledgerDown) ledgerHolds(testPath) .
+  eq start("change") = scoping changed(sourceEdit) changed(noRecorded) changed(runAllPath)
+    changed(relatedNull) changed(relatedFails) changed(fullRun) changed(noTestAffected)
+    changed(lockfileEdit) .
+  eq start("run-many") = runManyFailed .
+  eq start("record-absent") = planning recorded(absentState) fullFlag(false) sentAlready(false) .
+  eq start("record-reachable") = planning recorded(reachable) fullFlag(false) sentAlready(false) .
+  eq start("record-unreachable") = planning recorded(unreachable) fullFlag(false) sentAlready(false) .
+  eq start("overtaken") = planning recorded(laterOnBranch) fullFlag(false) sentAlready(false) .
+  eq start("overtaken-full") = planning recorded(laterOnBranch) fullFlag(true) sentAlready(false) .
+  eq start("overtaken-halfway") = planning recorded(laterOnBranch) fullFlag(false) sentAlready(true) .
+  eq start("old-api") = routesAbsent .
+  eq start("test-jobs") = pushWaiting jobRuns(1) .
+  eq start("transport") = inFlight fault(transportError) attempts(1) .
+  eq start("rollout") = inFlight fault(serverError) attempts(1) rolloutOver .
+  eq start("throttled") = inFlight fault(tooMany) attempts(1) .
+  eq start("timeout") = inFlight fault(ownTimeout) attempts(1) .
+  eq start("large-tree") = sizing treeSize(10000) .
+  eq start("uploads") = naming upload(noState) upload(badBase) upload(fullAsked) upload(diffed)
+    upload(tooManyPaths) upload(bodyTooBig) upload(unreadableTree) .
+  eq start("docs") = docsAsked docRun(freshRepo) docRun(smallPush) docRun(noDocChange) docRun(lostBase)
+    docRun(ingestFileEdit) docRun(forced) docRun(badIngestFile) docRun(noCredentials) docRun(dryRun)
+    docRun(oneKindFails) .
+  eq start("chunking") = docChunk(1, 0) queuedFile(100000) queuedFile(60000) deletedOn(1) .
+  eq start("workflow") = postFailing docPushWaiting running(1) fetchTries(1) .
+  eq start("part") = sending(progressReport, 1, 2) .
+  eq start("no-utopia") = sending(progressReport, 1, 1) noUtopia badUpload .
+  eq start("queue") = owed(earlierReport, 2, 1) owed(progressReport, 1, 2) inProgress(progressReport)
+    mayResend mayStick mayStop .
+  eq start("lease") = renewal(renewedNow) mayOutage .
+  eq start("taken") = mirrorIdle takenPart(dayOld) takenPart(dayOldNoReport) takenPart(dayOldWithdrawFails)
+    takenPart(pushFails) takenPart(tombstoneFails) takenPart(bothFail) takenPart(lastMissing)
+    takenPart(sentTwice) .
+  eq start("onboarding") = onboarding .
+  eq start("retirement") = reposPostDeltas testsIngress stationDoes(specTraceFanOut) stationDoes(cloneWork)
+    routesAbsent .
+
+  eq said(SOUP) = stateSaid(SOUP) ;; deltaSaid(SOUP) ;; postingSaid(SOUP) .
+endm

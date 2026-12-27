@@ -1,0 +1,134 @@
+*** The session summary hook: a session is worked in, ends, and the hook writes an episode about it.
+*** @spec auto-episode-hooks spec.md#Scenario+1,FR-1
+mod AUTO-EPISODE-HOOKS-SESSION is
+  including SOUP .
+  including PROMISE .
+
+  sorts Phase Input Llm Body .
+  ops working ended hooked : -> Phase [ctor] .
+  op lastToolCalls : -> Input [ctor] .
+  op haiku : -> Llm [ctor] .
+  op summary : Input Llm -> Body [ctor] .
+
+  op session : Phase -> Fact [ctor] .
+  op calls : Nat -> Fact [ctor] .
+  op changed : -> Fact [ctor] .
+  op hooks : Nat -> Fact [ctor] .
+  op installs : Nat -> Fact [ctor] .
+  *** source, ref, content
+  op episode : String String Body -> Fact [ctor] .
+  op extracted : Body -> Fact [ctor] .
+  op recalled : -> Fact [ctor] .
+
+  vars CALLS RUNS COUNT : Nat .
+  vars SOURCE REF : String .
+  vars BODY : Body .
+  vars INPUT : Input .
+  vars LLM : Llm .
+  vars SOUP : Soup .
+
+  *** @stmt S1 @c0c844a4 the developer works in Claude Code
+  crl [developer-calls-tool] : { session(working) calls(CALLS) SOUP } => { session(working) calls(s CALLS) SOUP }
+    if CALLS < 3 .
+  crl [developer-changes-files] : { session(working) SOUP } => { session(working) changed SOUP }
+    if not has(changed, SOUP) .
+
+  *** @stmt S2 @bebafdbf the session ends by Ctrl+C, /exit or timeout
+  rl [session-ends] : { session(working) SOUP } => { session(ended) SOUP } .
+
+  *** @stmt S3 @e6fe9c42 a hook writes an episode with a summary of the session
+  op atExit : Soup -> Soup .
+  ceq atExit(calls(CALLS) changed SOUP) =
+    calls(CALLS) changed episode("session", "repo", summary(lastToolCalls, haiku)) SOUP
+    if CALLS >= 3 .
+  eq atExit(SOUP) = SOUP [owise] .
+  crl [hook-fires] : { session(ended) hooks(COUNT) SOUP } => { atExit(session(hooked) hooks(COUNT) SOUP) }
+    if COUNT > 0 .
+  ceq holds("auto-episode-hooks:S3", session(hooked) calls(CALLS) changed SOUP) =
+    has(episode("session", "repo", summary(lastToolCalls, haiku)), SOUP)
+    if CALLS >= 3 .
+  eq holds("auto-episode-hooks:S3", SOUP) = true [owise] .
+
+  *** @stmt S4 @eeae0912 facts and graph entities are extracted automatically
+  crl [facts-extracted] : { episode(SOURCE, REF, BODY) SOUP } =>
+    { episode(SOURCE, REF, BODY) extracted(BODY) SOUP }
+    if not has(extracted(BODY), SOUP) .
+  eq promise("auto-episode-hooks:S4") =
+    [] (there(episode("session", "repo", summary(lastToolCalls, haiku)))
+      -> <> there(extracted(summary(lastToolCalls, haiku)))) .
+
+  *** @stmt S5 @790d857f the next session's memory search returns insights from this one
+  crl [next-session-searches] : { extracted(summary(INPUT, LLM)) SOUP } =>
+    { extracted(summary(INPUT, LLM)) recalled SOUP }
+    if not has(recalled, SOUP) .
+  eq promise("auto-episode-hooks:S5") =
+    [] (there(episode("session", "repo", summary(lastToolCalls, haiku))) -> <> there(recalled)) .
+
+  *** @stmt S6 @b283961a the hook fires on session end without developer action
+  eq promise("auto-episode-hooks:S6") = [] (there(session(ended)) -> <> there(session(hooked))) .
+
+  *** @stmt S7 @a63816fd the episode summarizes what happened, not a raw log dump
+  op isSummary : Body -> Bool .
+  eq isSummary(summary(INPUT, LLM)) = true .
+  eq isSummary(BODY) = false [owise] .
+  eq holds("auto-episode-hooks:S7", episode("session", REF, BODY) SOUP) = isSummary(BODY) .
+  eq holds("auto-episode-hooks:S7", SOUP) = true [owise] .
+
+  *** @stmt S8 @656db062 the summary is made by a Haiku call
+  eq holds("auto-episode-hooks:S8", episode("session", REF, summary(INPUT, LLM)) SOUP) = LLM == haiku .
+  eq holds("auto-episode-hooks:S8", SOUP) = true [owise] .
+
+  *** @stmt S9 @b67393cf a session with no meaningful changes writes no episode
+  eq holds("auto-episode-hooks:S9", episode("session", REF, BODY) SOUP) = has(changed, SOUP) .
+  eq holds("auto-episode-hooks:S9", SOUP) = true [owise] .
+  eq scenario("auto-episode-hooks:S9") = atExit(session(hooked) calls(3)) == session(hooked) calls(3) .
+
+  *** @stmt F1 @db737cc3 the install script adds a session end hook that writes an episode through MCP
+  op install : Soup -> Soup .
+  eq install(hooks(COUNT) SOUP) = hooks(1) SOUP [owise] .
+  crl [install-runs] : { installs(RUNS) SOUP } => { install(installs(s RUNS) SOUP) } if RUNS < 2 .
+  eq holds("auto-episode-hooks:F1", installs(s RUNS) hooks(0) SOUP) = false .
+  eq holds("auto-episode-hooks:F1", SOUP) = true [owise] .
+
+  *** @stmt F2 @406a46b7 the hook summarizes the last tool calls and responses with Haiku
+  eq holds("auto-episode-hooks:F2", episode("session", REF, BODY) SOUP) = BODY == summary(lastToolCalls, haiku) .
+  eq holds("auto-episode-hooks:F2", SOUP) = true [owise] .
+
+  *** @stmt F3 @3a62a8e4 a session with fewer than 3 tool calls is skipped
+  ceq holds("auto-episode-hooks:F3", episode("session", REF, BODY) calls(CALLS) SOUP) = false if CALLS < 3 .
+  eq holds("auto-episode-hooks:F3", SOUP) = true [owise] .
+
+  *** @stmt F4 @40d470eb the source is session and the ref is the repo name
+  eq holds("auto-episode-hooks:F4", episode(SOURCE, REF, summary(INPUT, LLM)) SOUP) =
+    SOURCE == "session" and REF == "repo" .
+  eq holds("auto-episode-hooks:F4", SOUP) = true [owise] .
+
+  eq say(session(working)) = "A developer is working in a session." .
+  eq say(session(ended)) = "The session has ended." .
+  eq say(session(hooked)) = "The session end hook has run." .
+  eq say(calls(CALLS)) = "Tool calls made in the session: " + string(CALLS, 10) + "." .
+  eq say(changed) = "The session has made meaningful changes." .
+  eq say(hooks(COUNT)) = "Session hooks configured: " + string(COUNT, 10) + "." .
+  eq say(installs(RUNS)) = "Times the install script has run: " + string(RUNS, 10) + "." .
+  eq say(episode(SOURCE, REF, BODY)) = "An episode is written, source " + SOURCE + ", ref " + REF + "." .
+  eq say(extracted(BODY)) = "Facts are extracted from the episode and searchable." .
+  eq say(recalled) = "A later session's search returns the insights." .
+  eq act('developer-calls-tool) = "The session makes a tool call." .
+  eq act('developer-changes-files) = "The developer changes files." .
+  eq act('session-ends) = "The session ends." .
+  eq act('hook-fires) = "The session end hook fires." .
+  eq act('facts-extracted) = "Ingestion extracts facts." .
+  eq act('next-session-searches) = "The next session searches memory." .
+  eq act('install-runs) = "The install script runs." .
+  eq claim("auto-episode-hooks:S3") = "a worthwhile session that ends has a summary episode." .
+  eq claim("auto-episode-hooks:S4") = "facts are extracted from a session episode in the end." .
+  eq claim("auto-episode-hooks:S5") = "the next session finds insights from this one." .
+  eq claim("auto-episode-hooks:S6") = "the hook fires when a session ends." .
+  eq claim("auto-episode-hooks:S7") = "a session episode is a summary, not a raw log." .
+  eq claim("auto-episode-hooks:S8") = "a session summary is made by Haiku." .
+  eq claim("auto-episode-hooks:S9") = "a session with no meaningful changes writes no episode." .
+  eq claim("auto-episode-hooks:F1") = "once the install script has run, the session hook is there." .
+  eq claim("auto-episode-hooks:F2") = "the hook summarizes the last tool calls with Haiku." .
+  eq claim("auto-episode-hooks:F3") = "a session with fewer than 3 tool calls writes no episode." .
+  eq claim("auto-episode-hooks:F4") = "a session episode has source session and the repo name as ref." .
+endm

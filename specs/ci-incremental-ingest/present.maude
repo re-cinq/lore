@@ -1,0 +1,119 @@
+*** Pruning the graph against the tree a delta names, and force on a doc delta (FR4, FR9).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-PRESENT is
+  including SOUP .
+  including PHRASES .
+
+  sorts Tree Sweep .
+  ops noTree emptyTree fewMissing manyMissing : -> Tree [ctor] .
+  op sweep : Tree Bool Bool Bool -> Sweep [ctor] .
+
+  op sweepOffered : Tree -> Fact [ctor] .
+  op sweepDelta : Sweep -> Fact [ctor] .
+  ops choosing sweepPruned sweepRefused graphPruned mirrorTombstoned reprojected bodyAccepted : -> Fact [ctor] .
+  op flags : Bool Bool Bool -> Fact [ctor] .
+
+  vars TREE : Tree .
+  vars FORCED TESTS BRANCH : Bool .
+  vars SOUP : Soup .
+
+  op fused : Nat Nat -> Bool .
+  vars MISSING HELD : Nat .
+  eq fused(MISSING, HELD) = MISSING > 2 and 2 * MISSING > HELD .
+  op refusedTree : Tree -> Bool .
+  eq refusedTree(manyMissing) = fused(5, 6) .
+  eq refusedTree(TREE) = false [owise] .
+
+  *** @stmt I12 @ba55df5c a test delta with present prunes unnamed files in graph and mirror, once
+  *** @stmt I23 @533c9e76 the prune is refused past 2 files and half the graph; the delta still succeeds
+  *** @stmt I24 @1e534ff6 no present, or another branch, prunes nothing this way
+  *** @stmt I73 @e2993fcd present prunes every doc of the kind that it does not name
+  *** @stmt I74 @e47aadda refused past 2 docs and half of what the graph holds
+  *** @stmt I75 @266ff616 a forced delta prunes past the refusal
+  *** @stmt I76 @e0e06fb2 an empty present prunes nothing, forced or not
+  op swept : Sweep -> Soup .
+  eq swept(sweep(noTree, FORCED, TESTS, BRANCH)) = none .
+  eq swept(sweep(emptyTree, FORCED, TESTS, BRANCH)) = none .
+  eq swept(sweep(TREE, FORCED, true, true)) = none [owise] .
+  eq swept(sweep(TREE, FORCED, TESTS, BRANCH)) =
+    if refusedTree(TREE) and (TESTS or not FORCED) then sweepRefused
+    else sweepPruned graphPruned mirrorNote(TESTS) fi [owise] .
+  op mirrorNote : Bool -> Soup .
+  eq mirrorNote(true) = mirrorTombstoned .
+  eq mirrorNote(false) = none .
+  rl [delta-names-tree] : { choosing sweepOffered(TREE) flags(FORCED, TESTS, BRANCH) SOUP } =>
+    { sweepArriving(sweep(TREE, FORCED, TESTS, BRANCH)) } .
+  op sweepArriving : Sweep -> Fact [ctor] .
+  var PASS : Sweep .
+  eq say(sweepArriving(PASS)) = "" .
+  rl [lore-prunes-against-tree] : { sweepArriving(sweep(TREE, FORCED, TESTS, BRANCH)) } =>
+    { sweepDelta(sweep(TREE, FORCED, TESTS, BRANCH)) swept(sweep(TREE, FORCED, TESTS, BRANCH)) bodyAccepted } .
+
+  eq holds("ci-incremental-ingest:I12", sweepDelta(sweep(fewMissing, FORCED, true, false)) bodyAccepted SOUP) =
+    has(graphPruned, SOUP) and has(mirrorTombstoned, SOUP) .
+  eq holds("ci-incremental-ingest:I12", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I23", sweepDelta(sweep(manyMissing, FORCED, true, BRANCH)) sweepPruned SOUP) =
+    false .
+  eq holds("ci-incremental-ingest:I23", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I24", sweepDelta(sweep(noTree, FORCED, TESTS, BRANCH)) sweepPruned SOUP) = false .
+  eq holds("ci-incremental-ingest:I24", sweepDelta(sweep(TREE, FORCED, true, true)) sweepPruned SOUP) = false .
+  eq holds("ci-incremental-ingest:I24", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I73",
+    sweepDelta(sweep(fewMissing, FORCED, false, BRANCH)) bodyAccepted SOUP) = has(sweepPruned, SOUP) .
+  eq holds("ci-incremental-ingest:I73", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I74", sweepDelta(sweep(manyMissing, false, false, BRANCH)) sweepPruned SOUP) =
+    false .
+  eq holds("ci-incremental-ingest:I74", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I75",
+    sweepDelta(sweep(manyMissing, true, false, BRANCH)) bodyAccepted SOUP) = has(sweepPruned, SOUP) .
+  eq holds("ci-incremental-ingest:I75", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I76", sweepDelta(sweep(emptyTree, FORCED, TESTS, BRANCH)) sweepPruned SOUP) =
+    false .
+  eq holds("ci-incremental-ingest:I76", SOUP) = true [owise] .
+
+  *** @stmt I71 @ee5738b0 force and present are optional fields of the delta's body
+  eq holds("ci-incremental-ingest:I71", sweepDelta(sweep(noTree, FORCED, TESTS, BRANCH)) sweepRefused SOUP) =
+    false .
+  eq holds("ci-incremental-ingest:I71", SOUP) = true [owise] .
+
+  *** @stmt I72 @6c703d65 force re-projects a file whose content hash is unchanged
+  op unchangedDoc : Bool -> Soup .
+  eq unchangedDoc(true) = reprojected .
+  eq unchangedDoc(false) = none .
+  eq scenario("ci-incremental-ingest:I72") = unchangedDoc(true) == reprojected .
+  op unchangedFile : Bool -> Fact [ctor] .
+  op skippedUnchanged : -> Fact [ctor] .
+  op projection : Bool -> Soup .
+  eq projection(true) = unchangedDoc(true) .
+  eq projection(false) = skippedUnchanged .
+  rl [projector-meets-unchanged-file] : { unchangedFile(FORCED) SOUP } => { forcedAs(FORCED) projection(FORCED) SOUP } .
+  op forcedAs : Bool -> Fact [ctor] .
+  eq holds("ci-incremental-ingest:I72", forcedAs(true) SOUP) = has(reprojected, SOUP) .
+  eq holds("ci-incremental-ingest:I72", SOUP) = true [owise] .
+  eq say(unchangedFile(FORCED)) = "" .
+  eq say(forcedAs(FORCED)) = "" .
+  eq say(skippedUnchanged) = "The unchanged file is skipped." .
+  eq act('projector-meets-unchanged-file) = "The projector meets an unchanged file." .
+
+  eq say(sweepOffered(TREE)) = "" .
+  eq say(sweepDelta(sweep(TREE, FORCED, TESTS, BRANCH))) = "A delta names a tree." .
+  eq say(choosing) = "" .
+  eq say(sweepPruned) = "Files the tree lacks are pruned." .
+  eq say(sweepRefused) = "The prune is refused." .
+  eq say(graphPruned) = "" .
+  eq say(mirrorTombstoned) = "" .
+  eq say(reprojected) = "" .
+  eq say(bodyAccepted) = "The delta succeeds." .
+  eq say(flags(FORCED, TESTS, BRANCH)) = "" .
+  eq act('delta-names-tree) = "CI posts a delta with a tree." .
+  eq act('lore-prunes-against-tree) = "lore-api prunes against the tree." .
+  eq claim("ci-incremental-ingest:I12") = "unnamed test files leave the graph and the mirror." .
+  eq claim("ci-incremental-ingest:I23") = "a mass deletion of test files is refused." .
+  eq claim("ci-incremental-ingest:I24") = "without present, or on a branch, nothing is pruned." .
+  eq claim("ci-incremental-ingest:I71") = "a delta without the fields is taken as it is." .
+  eq claim("ci-incremental-ingest:I72") = "force re-projects an unchanged file." .
+  eq claim("ci-incremental-ingest:I73") = "unnamed docs are pruned." .
+  eq claim("ci-incremental-ingest:I74") = "a mass deletion of docs is refused." .
+  eq claim("ci-incremental-ingest:I75") = "force prunes past the refusal." .
+  eq claim("ci-incremental-ingest:I76") = "an empty tree prunes nothing." .
+endm

@@ -1,0 +1,79 @@
+*** How the worker gives up parts, runs tombstones and keeps a report whole (FR11).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-MIRRORING is
+  including SOUP .
+  including PHRASES .
+
+  sorts Taken .
+  ops dayOld dayOldNoReport dayOldWithdrawFails pushFails tombstoneFails bothFail lastMissing
+    sentTwice : -> Taken [ctor] .
+
+  op takenPart : Taken -> Fact [ctor] .
+  op takenNow : Taken -> Fact [ctor] .
+  ops mirrorIdle givenUp sentPart withdrawn keptLeased otherRepoNext tombstonesRun staysOwed failureCounted
+    pushError tombstoneError refused partRecorded : -> Fact [ctor] .
+
+  vars TAKEN : Taken .
+  vars SOUP : Soup .
+
+  *** @stmt I93 @70f1a223 a part taken a day after CI sent it is given up unsent and its report withdrawn
+  *** @stmt I94 @14f7fd1f a failed withdrawal leaves the part leased and the worker goes on with other repos
+  *** @stmt I95 @36b72a93 a part given up with no report withdraws nothing
+  *** @stmt I96 @65a2f342 tombstones run on every send; a failed push keeps the part owed, not yet counted
+  *** @stmt I97 @9b918a17 a tombstone neither landed nor owed keeps the part owed; the push's failure is thrown first
+  *** @stmt I99 @9520660c a part that does not follow the last recorded withdraws the report and is not recorded
+  op handled : Taken -> Soup .
+  eq handled(dayOld) = givenUp withdrawn .
+  eq handled(dayOldNoReport) = givenUp .
+  eq handled(dayOldWithdrawFails) = keptLeased otherRepoNext .
+  eq handled(pushFails) = sentPart tombstonesRun staysOwed pushError .
+  eq handled(tombstoneFails) = sentPart tombstonesRun staysOwed tombstoneError .
+  eq handled(bothFail) = sentPart tombstonesRun staysOwed pushError .
+  eq handled(lastMissing) = withdrawn refused .
+  eq handled(sentTwice) = sentPart tombstonesRun partRecorded .
+  op claimedPart : Taken -> Fact [ctor] .
+  eq say(claimedPart(TAKEN)) = "" .
+  rl [worker-claims-part] : { mirrorIdle takenPart(TAKEN) SOUP } => { claimedPart(TAKEN) } .
+  rl [worker-handles-part] : { claimedPart(TAKEN) } => { takenNow(TAKEN) handled(TAKEN) } .
+  eq holds("ci-incremental-ingest:I93", takenNow(dayOld) sentPart SOUP) = false .
+  eq holds("ci-incremental-ingest:I93", takenNow(dayOld) givenUp SOUP) = has(withdrawn, SOUP) .
+  eq holds("ci-incremental-ingest:I93", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I94", takenNow(dayOldWithdrawFails) keptLeased SOUP) =
+    has(otherRepoNext, SOUP) .
+  eq holds("ci-incremental-ingest:I94", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I95", takenNow(dayOldNoReport) withdrawn SOUP) = false .
+  eq holds("ci-incremental-ingest:I95", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I96", takenNow(pushFails) sentPart SOUP) =
+    has(tombstonesRun, SOUP) and has(staysOwed, SOUP) and not has(failureCounted, SOUP) .
+  eq holds("ci-incremental-ingest:I96", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I97", takenNow(bothFail) tombstoneError SOUP) = false .
+  eq holds("ci-incremental-ingest:I97", takenNow(tombstoneFails) sentPart SOUP) = has(staysOwed, SOUP) .
+  eq holds("ci-incremental-ingest:I97", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I99", takenNow(lastMissing) partRecorded SOUP) = false .
+  eq holds("ci-incremental-ingest:I99", takenNow(lastMissing) refused SOUP) = has(withdrawn, SOUP) .
+  eq holds("ci-incremental-ingest:I99", SOUP) = true [owise] .
+
+  eq say(takenPart(TAKEN)) = "" .
+  eq say(takenNow(TAKEN)) = "A worker takes a part." .
+  eq say(mirrorIdle) = "" .
+  eq say(givenUp) = "The part is given up." .
+  eq say(sentPart) = "The part is sent." .
+  eq say(withdrawn) = "The report is withdrawn." .
+  eq say(keptLeased) = "The part stays leased." .
+  eq say(otherRepoNext) = "Another repo's part goes on." .
+  eq say(tombstonesRun) = "The tombstones run." .
+  eq say(staysOwed) = "The worker keeps the part to send again." .
+  eq say(failureCounted) = "The worker counts the mirror as failed." .
+  eq say(pushError) = "The push's failure is thrown." .
+  eq say(tombstoneError) = "The tombstone's failure is thrown." .
+  eq say(refused) = "The part is refused." .
+  eq say(partRecorded) = "The part is recorded." .
+  eq act('worker-claims-part) = "The worker claims a part." .
+  eq act('worker-handles-part) = "The worker handles it." .
+  eq claim("ci-incremental-ingest:I93") = "a day-old part is given up and its report withdrawn." .
+  eq claim("ci-incremental-ingest:I94") = "a failed withdrawal does not block other repos." .
+  eq claim("ci-incremental-ingest:I95") = "no report means nothing is withdrawn." .
+  eq claim("ci-incremental-ingest:I96") = "tombstones run though the push failed." .
+  eq claim("ci-incremental-ingest:I97") = "a failed tombstone keeps the part owed." .
+  eq claim("ci-incremental-ingest:I99") = "a part out of order withdraws the report." .
+endm

@@ -1,0 +1,146 @@
+*** Writing, reading, deleting and listing memories.
+*** @spec 2-agent-memory spec.md#Memory+CRUD
+mod AGENT-MEMORY-CRUD is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+  protecting CONVERSION .
+
+  sorts Agent Key Status Lifetime Writer Connection .
+  ops alpha beta : -> Agent [ctor] .
+  ops planKey noteKey taskKey : -> Key [ctor] .
+  ops live deleted expired : -> Status [ctor] .
+  ops permanent timed : -> Lifetime [ctor] .
+  ops toolPath sharedPath storePath : -> Writer [ctor] .
+  ops withClient queryOnly : -> Connection [ctor] .
+
+  op memory : Agent Key Nat Status -> Fact [ctor] .
+  op history : Agent Key Nat -> Fact [ctor] .
+  op lifetime : Agent Key Lifetime -> Fact [ctor] .
+  op mayWrite : Agent Key -> Fact [ctor] .
+  op connection : Connection -> Fact [ctor] .
+  op failing : Writer -> Fact [ctor] .
+  op rolledBack : Writer -> Fact [ctor] .
+  op versionless : Writer -> Fact [ctor] .
+  *** bookkeeping for M1: a write to an existing key that made no new version
+  op unversioned : Agent Key -> Fact [ctor] .
+  *** bookkeeping for M7: a search result, with who asked, whose it is and its status then
+  op hit : Agent Agent Key Status -> Fact [ctor] .
+
+  vars AGENT ACTOR : Agent .
+  vars KEY : Key .
+  vars STATUS : Status .
+  vars WRITER : Writer .
+  vars LINK : Connection .
+  vars VERSION : Nat .
+  vars SOUP : Soup .
+
+  eq unversioned(AGENT, KEY) unversioned(AGENT, KEY) = unversioned(AGENT, KEY) .
+
+  op hasKey : Agent Key Soup -> Bool .
+  eq hasKey(AGENT, KEY, memory(AGENT, KEY, VERSION, STATUS) SOUP) = true .
+  eq hasKey(AGENT, KEY, SOUP) = false [owise] .
+
+  *** @stmt M1 @c5ac252c a write creates or updates; every write to an existing key makes a new version
+  crl [memory-created] : { mayWrite(AGENT, KEY) SOUP } =>
+    { mayWrite(AGENT, KEY) memory(AGENT, KEY, 1, live) history(AGENT, KEY, 1) lifetime(AGENT, KEY, permanent) SOUP }
+    if not hasKey(AGENT, KEY, SOUP) .
+  crl [memory-appended] : { mayWrite(AGENT, KEY) memory(AGENT, KEY, VERSION, live) SOUP } =>
+    { mayWrite(AGENT, KEY) memory(AGENT, KEY, s VERSION, live) history(AGENT, KEY, s VERSION) SOUP }
+    if VERSION < 2 .
+  crl [memory-upserted] : { mayWrite(AGENT, KEY) memory(AGENT, KEY, 1, live) SOUP } =>
+    { unversioned(AGENT, KEY) mayWrite(AGENT, KEY) memory(AGENT, KEY, 1, live) SOUP }
+    if not has(unversioned(AGENT, KEY), SOUP) .
+  eq holds("2-agent-memory:M1", unversioned(AGENT, KEY) SOUP) = false .
+  eq holds("2-agent-memory:M1", SOUP) = true [owise] .
+
+  op failedInsert : Writer Connection -> Fact .
+  eq failedInsert(WRITER, withClient) = rolledBack(WRITER) .
+  eq failedInsert(WRITER, queryOnly) = versionless(WRITER) .
+  rl [version-insert-fails] : { failing(WRITER) connection(LINK) SOUP } =>
+    { failedInsert(WRITER, LINK) connection(LINK) SOUP } .
+
+  *** @stmt M2 @228c34a0 with a client, writeMemory's row and version row are written atomically
+  eq holds("2-agent-memory:M2", versionless(toolPath) connection(withClient) SOUP) = false .
+  eq holds("2-agent-memory:M2", SOUP) = true [owise] .
+
+  *** @stmt M3 @cf634df8 sharedWrite is atomic the same way; a query-only pool writes in sequence
+  eq holds("2-agent-memory:M3", versionless(sharedPath) connection(withClient) SOUP) = false .
+  eq holds("2-agent-memory:M3", SOUP) = true [owise] .
+
+  *** @stmt M4 @4f80713b the store backend uses the same transaction, sequential on a query-only pool
+  eq holds("2-agent-memory:M4", versionless(storePath) connection(withClient) SOUP) = false .
+  eq holds("2-agent-memory:M4", SOUP) = true [owise] .
+
+  *** @stmt M5 @652b533f ttl is bound as a parameter, NULL when none is given
+  rl [ttl-given] : { mayWrite(AGENT, KEY) lifetime(AGENT, KEY, permanent) memory(AGENT, KEY, 1, live) SOUP } =>
+    { mayWrite(AGENT, KEY) lifetime(AGENT, KEY, timed) memory(AGENT, KEY, 1, live) SOUP } .
+  rl [ttl-runs-out] : { lifetime(AGENT, KEY, timed) memory(AGENT, KEY, VERSION, live) SOUP } =>
+    { lifetime(AGENT, KEY, timed) memory(AGENT, KEY, VERSION, expired) SOUP } .
+  eq holds("2-agent-memory:M5", lifetime(AGENT, KEY, permanent) memory(AGENT, KEY, VERSION, expired) SOUP) = false .
+  eq holds("2-agent-memory:M5", SOUP) = true [owise] .
+
+  *** @stmt M7 @c39e797d delete is soft: kept in history, excluded from search
+  rl [memory-deleted] : { mayWrite(AGENT, KEY) memory(AGENT, KEY, VERSION, live) SOUP } =>
+    { mayWrite(AGENT, KEY) memory(AGENT, KEY, VERSION, deleted) SOUP } .
+  eq holds("2-agent-memory:M7", hit(ACTOR, AGENT, KEY, deleted) SOUP) = false .
+  eq holds("2-agent-memory:M7", SOUP) = true [owise] .
+
+  *** @stmt M6 @75692d37 read gives the latest version, all versions, or the one asked for
+  *** @stmt M8 @3489e784 list gives an agent's memories that are not deleted and not expired
+  op crudSaid : Soup -> Sayings .
+  eq crudSaid(memory(AGENT, KEY, VERSION, live) SOUP) =
+    answers("2-agent-memory:M6", "lore_read_memory " + called(AGENT, KEY), "version", string(VERSION, 10)) ;;
+    answers("2-agent-memory:M6", "lore_read_memory " + called(AGENT, KEY) + " version=all", "versions",
+      "1 to " + string(VERSION, 10)) ;;
+    answers("2-agent-memory:M6", "lore_read_memory " + called(AGENT, KEY) + " version=1", "version", "1") ;;
+    answers("2-agent-memory:M8", "lore_list_memories", "lists " + called(AGENT, KEY), "yes") ;;
+    crudSaid(SOUP) .
+  ceq crudSaid(memory(AGENT, KEY, VERSION, STATUS) SOUP) =
+    answers("2-agent-memory:M8", "lore_list_memories", "lists " + called(AGENT, KEY), "no") ;; crudSaid(SOUP)
+    if STATUS =/= live .
+  eq crudSaid(SOUP) = nothingSaid [owise] .
+
+  op agentName : Agent -> String .
+  eq agentName(alpha) = "Alpha" .
+  eq agentName(beta) = "Beta" .
+  op keyName : Key -> String .
+  eq keyName(planKey) = "plan" .
+  eq keyName(noteKey) = "note" .
+  eq keyName(taskKey) = "task" .
+  op called : Agent Key -> String .
+  eq called(AGENT, KEY) = agentName(AGENT) + "'s " + keyName(KEY) .
+  op writerName : Writer -> String .
+  eq writerName(toolPath) = "writeMemory" .
+  eq writerName(sharedPath) = "sharedWrite" .
+  eq writerName(storePath) = "PostgresMemoryStore" .
+
+  eq say(memory(AGENT, KEY, VERSION, live)) = called(AGENT, KEY) + " is at version " + string(VERSION, 10) + "." .
+  eq say(memory(AGENT, KEY, VERSION, deleted)) = called(AGENT, KEY) + " is deleted." .
+  eq say(memory(AGENT, KEY, VERSION, expired)) = called(AGENT, KEY) + " has expired." .
+  eq say(history(AGENT, KEY, VERSION)) = "" .
+  eq say(lifetime(AGENT, KEY, permanent)) = "" .
+  eq say(lifetime(AGENT, KEY, timed)) = called(AGENT, KEY) + " has a ttl." .
+  eq say(mayWrite(AGENT, KEY)) = "" .
+  eq say(connection(withClient)) = "The pool provides a client." .
+  eq say(connection(queryOnly)) = "The pool can only query." .
+  eq say(failing(WRITER)) = "" .
+  eq say(rolledBack(WRITER)) = writerName(WRITER) + " rolls the whole write back." .
+  eq say(versionless(WRITER)) = writerName(WRITER) + " leaves a memory without a version." .
+  eq say(unversioned(AGENT, KEY)) = called(AGENT, KEY) + " is overwritten with no new version." .
+  eq say(hit(ACTOR, AGENT, KEY, STATUS)) = agentName(ACTOR) + " is given " + called(AGENT, KEY) + "." .
+  eq act('memory-created) = "An agent writes a new key." .
+  eq act('memory-appended) = "An agent appends to a key." .
+  eq act('memory-upserted) = "An agent upserts a key that is at version 1." .
+  eq act('version-insert-fails) = "A version insert fails." .
+  eq act('ttl-given) = "An agent gives a memory a ttl." .
+  eq act('ttl-runs-out) = "The ttl runs out." .
+  eq act('memory-deleted) = "An agent deletes a memory." .
+  eq claim("2-agent-memory:M1") = "every write to an existing key creates a new version." .
+  eq claim("2-agent-memory:M2") = "writeMemory leaves no version-less memory when the pool gives a client." .
+  eq claim("2-agent-memory:M3") = "sharedWrite is atomic when the pool gives a client." .
+  eq claim("2-agent-memory:M4") = "the store backend is atomic when the pool gives a client." .
+  eq claim("2-agent-memory:M5") = "a memory written without ttl never expires." .
+  eq claim("2-agent-memory:M7") = "a deleted memory is not found by search." .
+endm

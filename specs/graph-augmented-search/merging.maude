@@ -1,0 +1,59 @@
+*** FR-3: graph results appended below the direct ones, without repeating them.
+*** @spec graph-augmented-search spec.md#FR-3
+mod GRAPH-AUGMENTED-SEARCH-MERGING is
+  including GRAPH-AUGMENTED-SEARCH-NEIGHBORS .
+
+  var LINK : Link .
+  vars LINKS STATED : Links .
+  var FLAG : Flag .
+  var ITEM : Item .
+  vars ITEMS RANKED FINAL : Items .
+  var SOUP : Soup .
+  var TEXT : String .
+  var NUM : Nat .
+
+  *** graph items for the links the direct results do not already state, at most so many
+  op fresh : Links Links Nat -> Items .
+  eq fresh(noLink, STATED, NUM) = noItem .
+  ceq fresh(LINKS, STATED, 0) = noItem if LINKS =/= noLink .
+  eq fresh(LINK & LINKS, STATED, s NUM) = if has(LINK, STATED) then fresh(LINKS, STATED, s NUM)
+    else related(LINK) ++ fresh(LINKS, STATED, NUM) fi .
+
+  op augment : Items Soup -> Items .
+  eq augment(RANKED, SOUP) =
+    RANKED ++ fresh(neighbors(found(cache(SOUP), RANKED), SOUP), stated(RANKED), 10) [owise] .
+
+  op source : Item -> String .
+  eq source(recalled(TEXT, STATED)) = "memory" .
+  eq source(related(LINK)) = "graph" .
+  op score : Item -> Nat .
+  eq score(recalled(TEXT, STATED)) = 2 .
+  eq score(related(LINK)) = 1 .
+  op size : Items -> Nat .
+  eq size(noItem) = 0 .
+  eq size(ITEM ++ ITEMS) = s size(ITEMS) .
+  op appended : Items Items -> Bool .
+  eq appended(RANKED, RANKED ++ ITEMS) = graphCount(ITEMS) == size(ITEMS) .
+  eq appended(RANKED, FINAL) = false [owise] .
+
+  *** @stmt C1 @71b5139d graph results are appended with source graph and a lower score than direct matches
+  eq holds("graph-augmented-search:C1", answered(FLAG, RANKED, FINAL) SOUP) =
+    appended(RANKED, FINAL) and score(related(link(database, "uses", database))) < score(recalled("", noLink)) .
+  eq holds("graph-augmented-search:C1", SOUP) = true [owise] .
+
+  op repeats : Items Links -> Bool .
+  ceq repeats(ITEMS ++ related(LINK) ++ FINAL, STATED) = true if has(LINK, STATED) .
+  eq repeats(ITEMS, STATED) = false [owise] .
+  *** @stmt C2 @16fe932f graph results that duplicate the direct results are deduplicated
+  eq holds("graph-augmented-search:C2", answered(FLAG, RANKED, FINAL) SOUP) = not repeats(FINAL, stated(RANKED)) .
+  eq holds("graph-augmented-search:C2", SOUP) = true [owise] .
+
+  op told : Items -> String .
+  eq told(noItem) = "" .
+  eq told(recalled(TEXT, STATED) ++ ITEMS) = " [memory] " + TEXT + ";" + told(ITEMS) .
+  eq told(related(LINK) ++ ITEMS) = " [graph] " + line(LINK) + ";" + told(ITEMS) .
+
+  eq say(answered(FLAG, RANKED, FINAL)) = "The search answers:" + told(FINAL) .
+  eq claim("graph-augmented-search:C1") = "graph results are appended below the direct matches." .
+  eq claim("graph-augmented-search:C2") = "graph results do not repeat the direct results." .
+endm

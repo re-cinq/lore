@@ -1,0 +1,161 @@
+*** Confidence tiers and the nightly sweep that ages facts.
+*** @spec 2-agent-memory spec.md#Confidence+lifecycle
+mod AGENT-MEMORY-CONFIDENCE is
+  including AGENT-MEMORY-SEARCH .
+  including PROMISE .
+
+  sorts Sweep Ending .
+  ops complete atLimit incomplete : -> Ending [ctor] .
+  op scanning : -> Sweep [ctor] .
+  op picked : FactId -> Sweep [ctor] .
+  op ended : Ending -> Sweep [ctor] .
+
+  *** statements run, facts aged, where the sweep is
+  op sweep : Nat Nat Sweep -> Fact [ctor] .
+  *** unretrieved for 30 days
+  op idle : FactId -> Fact [ctor] .
+  op retrievedMeanwhile : FactId -> Fact [ctor] .
+  op agedTonight : FactId -> Fact [ctor] .
+  op nightLeft : -> Fact [ctor] .
+  op faultLeft : -> Fact [ctor] .
+  op extractAsked : FactId -> Fact [ctor] .
+  op reviewer : FactId -> Fact [ctor] .
+  op confirmed : FactId -> Fact [ctor] .
+  *** bookkeeping for F1 and F2: the tier a fact started with
+  op bornAs : FactId Origin Confidence -> Fact [ctor] .
+  op sourced : FactId Origin -> Fact [ctor] .
+
+  vars OLDID : FactId .
+  vars CONF : Confidence .
+  vars VALID : Validity .
+  vars ORIGIN : Origin .
+  vars ENDING : Ending .
+  vars PHASE : Sweep .
+  vars STEPS COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt F1 @0bc332db episode-sourced facts start as observed
+  eq bornConfidence(fromEpisode) = observed .
+  eq holds("2-agent-memory:F1", bornAs(OLDID, fromEpisode, CONF) SOUP) = CONF == observed .
+  eq holds("2-agent-memory:F1", SOUP) = true [owise] .
+
+  *** @stmt F2 @416b632a memory-sourced extractions start as inferred
+  eq bornConfidence(fromMemory) = inferred .
+  eq holds("2-agent-memory:F2", bornAs(OLDID, fromMemory, CONF) SOUP) = CONF == inferred .
+  eq holds("2-agent-memory:F2", SOUP) = true [owise] .
+
+  rl [fact-extracted] : { extractAsked(OLDID) sourced(OLDID, ORIGIN) SOUP } =>
+    { bornAs(OLDID, ORIGIN, bornConfidence(ORIGIN)) factRow(OLDID, bornConfidence(ORIGIN), current) SOUP } .
+
+  *** @stmt F3 @460d302b verified is set by a human only
+  rl [human-verifies] : { reviewer(OLDID) factRow(OLDID, CONF, current) SOUP } =>
+    { confirmed(OLDID) factRow(OLDID, verified, current) SOUP } .
+  eq holds("2-agent-memory:F3", factRow(OLDID, verified, VALID) reviewer(OLDID) SOUP) = false .
+  eq holds("2-agent-memory:F3", SOUP) = true [owise] .
+
+  *** @stmt F4 @e89bbbae 30 days without retrieval makes a fact stale; a retrieval revives it to observed
+  eq afterRetrieval(stale) = observed .
+  eq afterRetrieval(CONF) = CONF [owise] .
+  eq holds("2-agent-memory:F4", factHit(OLDID, plain, current) factRow(OLDID, stale, current) SOUP) = false .
+  eq holds("2-agent-memory:F4", SOUP) = true [owise] .
+
+  op due : FactId Soup -> Bool .
+  ceq due(OLDID, idle(OLDID) factRow(OLDID, CONF, current) SOUP) = true if CONF =/= verified /\ CONF =/= stale .
+  eq due(OLDID, SOUP) = false [owise] .
+  op anyDue : Soup -> Bool .
+  eq anyDue(SOUP) = due(oldFact, SOUP) or due(newFact, SOUP) or due(thirdFact, SOUP) or due(fourthFact, SOUP) .
+
+  *** the limit of 200 statements, scaled down to 2
+  crl [sweep-picks-fact] : { sweep(STEPS, COUNT, scanning) idle(OLDID) SOUP } =>
+    { sweep(STEPS, COUNT, picked(OLDID)) idle(OLDID) SOUP }
+    if STEPS < 2 /\ due(OLDID, idle(OLDID) SOUP) .
+
+  op writeStatement : FactId Nat Nat Soup -> Soup .
+  ceq writeStatement(OLDID, STEPS, COUNT, idle(OLDID) factRow(OLDID, CONF, current) SOUP) =
+    sweep(s STEPS, s COUNT, scanning) agedTonight(OLDID) idle(OLDID) factRow(OLDID, stale, current) SOUP
+    if CONF =/= verified .
+  eq writeStatement(OLDID, STEPS, COUNT, SOUP) = sweep(s STEPS, COUNT, scanning) SOUP [owise] .
+  rl [sweep-writes] : { sweep(STEPS, COUNT, picked(OLDID)) SOUP } => { writeStatement(OLDID, STEPS, COUNT, SOUP) } .
+
+  *** @stmt F9 @2f3c4e26 a fact retrieved between scan and write is not aged
+  rl [fact-retrieved-meanwhile] : { sweep(STEPS, COUNT, picked(OLDID)) idle(OLDID) SOUP } =>
+    { sweep(STEPS, COUNT, picked(OLDID)) retrievedMeanwhile(OLDID) SOUP } .
+  eq holds("2-agent-memory:F9", retrievedMeanwhile(OLDID) factRow(OLDID, stale, current) SOUP) = false .
+  eq holds("2-agent-memory:F9", SOUP) = true [owise] .
+
+  *** @stmt F5 @de98d466 the nightly sweep ages every due fact, and only due facts
+  op dueNow : FactId -> Prop [ctor] .
+  eq { SOUP } |= dueNow(OLDID) = due(OLDID, SOUP) .
+  eq promise("2-agent-memory:F5") = [] (dueNow(oldFact) -> <> ~ dueNow(oldFact))
+    /\ [] (dueNow(newFact) -> <> ~ dueNow(newFact)) /\ [] (dueNow(thirdFact) -> <> ~ dueNow(thirdFact)) .
+  ceq holds("2-agent-memory:F5", agedTonight(OLDID) factRow(OLDID, CONF, VALID) SOUP) = false
+    if CONF =/= stale or VALID =/= current .
+  eq holds("2-agent-memory:F5", SOUP) = true [owise] .
+
+  *** @skip @62680418 heap pages, commit boundaries and index re-insertion are database storage, not behaviour
+
+  *** @stmt F7 @9532d13e the sweep ends as complete only when a statement finds no due fact
+  crl [sweep-finds-nothing] : { sweep(STEPS, COUNT, scanning) SOUP } => { sweep(STEPS, COUNT, ended(complete)) SOUP }
+    if not anyDue(SOUP) .
+  eq holds("2-agent-memory:F7", sweep(STEPS, COUNT, ended(complete)) SOUP) = not anyDue(SOUP) .
+  eq holds("2-agent-memory:F7", SOUP) = true [owise] .
+
+  op agedCount : Soup -> Nat .
+  eq agedCount(agedTonight(OLDID) SOUP) = s agedCount(SOUP) .
+  eq agedCount(SOUP) = 0 [owise] .
+
+  *** @stmt F8 @06610b78 a later failure keeps what was aged, reports it and marks the run incomplete
+  crl [sweep-statement-fails] : { sweep(STEPS, COUNT, picked(OLDID)) faultLeft SOUP } =>
+    { sweep(STEPS, COUNT, ended(incomplete)) SOUP } if STEPS > 0 .
+  eq holds("2-agent-memory:F8", sweep(STEPS, COUNT, ended(incomplete)) SOUP) = COUNT == agedCount(SOUP) .
+  eq holds("2-agent-memory:F8", SOUP) = true [owise] .
+
+  *** @stmt F10 @30f85c8d a sweep stops after 200 statements and leaves the rest for the next night
+  crl [sweep-reaches-limit] : { sweep(2, COUNT, scanning) SOUP } => { sweep(2, COUNT, ended(atLimit)) SOUP }
+    if anyDue(SOUP) .
+  op forgetTonight : Soup -> Soup .
+  eq forgetTonight(agedTonight(OLDID) SOUP) = forgetTonight(SOUP) .
+  eq forgetTonight(SOUP) = SOUP [owise] .
+  crl [next-night-sweeps] : { sweep(STEPS, COUNT, ended(ENDING)) nightLeft SOUP } =>
+    { sweep(0, 0, scanning) forgetTonight(SOUP) } if ENDING =/= complete .
+  ceq holds("2-agent-memory:F10", sweep(STEPS, COUNT, PHASE) SOUP) = false if STEPS > 2 .
+  eq holds("2-agent-memory:F10", SOUP) = true [owise] .
+
+  op endingName : Ending -> String .
+  eq endingName(complete) = "complete" .
+  eq endingName(atLimit) = "at its limit" .
+  eq endingName(incomplete) = "incomplete" .
+
+  eq say(sweep(STEPS, COUNT, scanning)) = "The sweep looks for a due fact." .
+  eq say(sweep(STEPS, COUNT, picked(OLDID))) = "The sweep picks " + factName(OLDID) + "." .
+  eq say(sweep(STEPS, COUNT, ended(ENDING))) =
+    "The sweep ends " + endingName(ENDING) + ", " + string(COUNT, 10) + " aged." .
+  eq say(idle(OLDID)) = "Unretrieved for 30 days: " + factName(OLDID) + "." .
+  eq say(retrievedMeanwhile(OLDID)) = "Retrieved meanwhile: " + factName(OLDID) + "." .
+  eq say(agedTonight(OLDID)) = "Aged tonight: " + factName(OLDID) + "." .
+  eq say(nightLeft) = "" .
+  eq say(faultLeft) = "" .
+  eq say(extractAsked(OLDID)) = "" .
+  eq say(sourced(OLDID, ORIGIN)) = "" .
+  eq say(reviewer(OLDID)) = "" .
+  eq say(confirmed(OLDID)) = "A human confirms " + factName(OLDID) + "." .
+  eq say(bornAs(OLDID, ORIGIN, CONF)) = "It starts as " + tierName(CONF) + "." .
+  eq act('fact-extracted) = "A fact is extracted." .
+  eq act('human-verifies) = "A human verifies a fact." .
+  eq act('sweep-picks-fact) = "A sweep statement picks a due fact." .
+  eq act('sweep-writes) = "The sweep statement writes." .
+  eq act('fact-retrieved-meanwhile) = "A search retrieves the picked fact." .
+  eq act('sweep-finds-nothing) = "A statement finds no due fact." .
+  eq act('sweep-statement-fails) = "A later statement fails." .
+  eq act('sweep-reaches-limit) = "The sweep reaches its statement limit." .
+  eq act('next-night-sweeps) = "The next night's sweep starts." .
+  eq claim("2-agent-memory:F1") = "an episode's fact starts as observed." .
+  eq claim("2-agent-memory:F2") = "a memory's fact starts as inferred." .
+  eq claim("2-agent-memory:F3") = "only a human makes a fact verified." .
+  eq claim("2-agent-memory:F4") = "a retrieved fact is not left stale." .
+  eq claim("2-agent-memory:F5") = "every due fact is aged, and only due facts." .
+  eq claim("2-agent-memory:F7") = "a complete sweep leaves no due fact." .
+  eq claim("2-agent-memory:F8") = "a failed sweep reports what it aged." .
+  eq claim("2-agent-memory:F9") = "a fact retrieved meanwhile is not aged." .
+  eq claim("2-agent-memory:F10") = "a sweep runs at most its limit of statements." .
+endm

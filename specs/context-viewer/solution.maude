@@ -1,0 +1,142 @@
+*** The Context tab's world: pages, filter, search and loading, as the Solution section describes them.
+*** @spec context-viewer spec.md#Solution,Architecture
+mod CONTEXT-VIEWER-SOLUTION is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Page ChunkType Filter Query Queries Trigger .
+  subsort Query < Queries .
+
+  ops repoList globalList repoDetail globalDetail unknownFile : -> Page [ctor] .
+  ops doc code : -> ChunkType [ctor] .
+  op allTypes : -> Filter [ctor] .
+  op only : ChunkType -> Filter [ctor] .
+  ops noQuery hit miss : -> Query [ctor] .
+  op _;_ : Queries Queries -> Queries [ctor assoc comm] .
+  ops byChip bySearch byClear : -> Trigger [ctor] .
+
+  op page : Page -> Fact [ctor] .
+  op url : Filter Query -> Fact [ctor] .
+  op ingested : ChunkType -> Fact [ctor] .
+  op manyChunks : -> Fact [ctor] .
+  op loaded : Nat -> Fact [ctor] .
+  *** a navigation in flight; bookkeeping: it remembers the filter and query it left
+  op busy : Trigger Filter Query -> Fact [ctor] .
+  op readFailed : -> Fact [ctor] .
+
+  vars KIND : ChunkType .
+  vars FILTER : Filter .
+  vars QUERY SOUGHT : Query .
+  vars SOUGHTS : Queries .
+  vars TRIGGER : Trigger .
+  vars PAGE : Page .
+  vars SOUP OTHERS : Soup .
+  vars COUNT : Nat .
+
+  op isList : Page -> Bool .
+  eq isList(repoList) = true .
+  eq isList(globalList) = true .
+  eq isList(PAGE) = false [owise] .
+
+  op isBusy : Soup -> Bool .
+  eq isBusy(busy(TRIGGER, FILTER, QUERY) SOUP) = true .
+  eq isBusy(SOUP) = false [owise] .
+
+  op accepts : Filter ChunkType -> Bool .
+  eq accepts(allTypes, KIND) = true .
+  eq accepts(only(KIND), KIND) = true .
+  eq accepts(FILTER, KIND) = false [owise] .
+
+  *** chunks of this type are in the list the url asks for
+  op listed : ChunkType Soup -> Bool .
+  eq listed(KIND, ingested(KIND) url(FILTER, QUERY) SOUP) = accepts(FILTER, KIND) and QUERY =/= miss .
+  eq listed(KIND, SOUP) = false [owise] .
+
+  op matching : Soup -> Bool .
+  eq matching(SOUP) = listed(doc, SOUP) or listed(code, SOUP) .
+
+  *** @stmt S1 @eec928f0 code is one chip among others, so the knowledge view (doc, spec, adr) is the default landing
+  eq holds("context-viewer:S1", page(PAGE) url(allTypes, noQuery) SOUP) =
+    not (isList(PAGE) and listed(code, url(allTypes, noQuery) SOUP)) .
+  eq holds("context-viewer:S1", SOUP) = true [owise] .
+
+  *** @stmt R3 @1c1998c5 chips and search navigate client-side with q and type, showing a loading state
+  crl [chip-clicked] : { page(PAGE) url(FILTER, QUERY) loaded(COUNT) SOUP } =>
+    { page(PAGE) url(only(KIND), QUERY) loaded(1) busy(byChip, FILTER, QUERY) SOUP }
+    if ingested(KIND) OTHERS := SOUP /\ isList(PAGE) /\ not isBusy(SOUP) /\ FILTER =/= only(KIND) .
+  crl [all-chip-clicked] : { page(PAGE) url(FILTER, QUERY) loaded(COUNT) SOUP } =>
+    { page(PAGE) url(allTypes, QUERY) loaded(1) busy(byChip, FILTER, QUERY) SOUP }
+    if isList(PAGE) /\ not isBusy(SOUP) /\ FILTER =/= allTypes .
+  crl [searched] : { page(PAGE) url(FILTER, QUERY) loaded(COUNT) SOUP } =>
+    { page(PAGE) url(FILTER, SOUGHT) loaded(1) busy(bySearch, FILTER, QUERY) SOUP }
+    if SOUGHT ; SOUGHTS := hit ; miss /\ isList(PAGE) /\ not isBusy(SOUP) /\ SOUGHT =/= QUERY .
+  rl [navigation-completes] : { busy(TRIGGER, FILTER, QUERY) SOUP } => { arrived(SOUP) } .
+
+  *** a read that arrives replaces the page a failed one left empty
+  op arrived : Soup -> Soup .
+  eq arrived(readFailed SOUP) = SOUP .
+  eq arrived(SOUP) = SOUP [owise] .
+
+  op searching : Soup -> Sayings .
+  eq searching(busy(bySearch, FILTER, QUERY) SOUP) = shows("context-viewer:R3", "search button", "state", "loading") .
+  eq searching(SOUP) = nothingSaid [owise] .
+
+  *** @skip @d8c2930e where the logic and the tests live is code organisation, not behaviour
+  *** @stmt R1 @6c5f377e markdown types render through ReactMarkdown, code highlighted, relative links go to GitHub
+  *** @stmt R4 @a3112d17 cards render only the lead block; the per-repo list pages in the rest, the global stays at 50
+  *** @stmt R5 @752bf987 one github.css highlight theme with a dark token patch
+  op solutionSaid : Soup -> Sayings .
+  eq solutionSaid(page(PAGE) SOUP) =
+    (if PAGE == unknownFile then nothingSaid else
+      shows("context-viewer:R1", "markdown chunk", "rendered by", "ReactMarkdown") ;;
+      shows("context-viewer:R1", "code chunk", "rendered by", "rehype-highlight") ;;
+      shows("context-viewer:R1", "relative link in a chunk of a known repo", "target", "GitHub blob URL") ;;
+      shows("context-viewer:R1", "relative link in a chunk of a known repo", "opens", "new tab") ;;
+      shows("context-viewer:R5", "code highlight", "light theme", "github.css") ;;
+      shows("context-viewer:R5", "code highlight", "dark theme", "token patch")
+    fi) ;;
+    (if isList(PAGE) then
+      searching(SOUP) ;;
+      shows("context-viewer:R3", "search box", "matches by", "keyword") ;;
+      shows("context-viewer:R4", "markdown card", "body", "lead block") ;;
+      shows("context-viewer:R4", "code card", "body", "lead block")
+    else nothingSaid fi) ;;
+    (if PAGE == globalList then hides("context-viewer:R4", "load more") else nothingSaid fi) .
+  eq solutionSaid(SOUP) = nothingSaid [owise] .
+
+  op typeName : ChunkType -> String .
+  eq typeName(doc) = "doc" .
+  eq typeName(code) = "code" .
+
+  op filterName : Filter -> String .
+  eq filterName(allTypes) = "All" .
+  eq filterName(only(KIND)) = typeName(KIND) .
+
+  op queryName : Query -> String .
+  eq queryName(noQuery) = "no search" .
+  eq queryName(hit) = "a search that finds chunks" .
+  eq queryName(miss) = "a search that finds nothing" .
+
+  op pageName : Page -> String .
+  eq pageName(repoList) = "the repo's Context list" .
+  eq pageName(globalList) = "the global Context list" .
+  eq pageName(repoDetail) = "a file's page in the repo" .
+  eq pageName(globalDetail) = "a file's page across repos" .
+  eq pageName(unknownFile) = "the page of an unknown file" .
+
+  eq say(page(PAGE)) = "The reader is on " + pageName(PAGE) + "." .
+  eq say(url(FILTER, QUERY)) = "The url asks for " + filterName(FILTER) + " with " + queryName(QUERY) + "." .
+  eq say(ingested(KIND)) = "Chunks of type " + typeName(KIND) + " are ingested." .
+  eq say(manyChunks) = "There is more than one page of chunks." .
+  eq say(loaded(COUNT)) = "Pages loaded: " + string(COUNT, 10) + "." .
+  eq say(busy(TRIGGER, FILTER, QUERY)) = "A navigation is in flight." .
+  eq say(readFailed) = "The read of the chunks fails." .
+  eq unsay(busy(TRIGGER, FILTER, QUERY), SOUP) = "The navigation has finished." .
+  eq act('chip-clicked) = "The reader clicks a type chip." .
+  eq act('all-chip-clicked) = "The reader clicks the All chip." .
+  eq act('searched) = "The reader searches." .
+  eq act('navigation-completes) = "The results arrive." .
+  eq claim("context-viewer:S1") = "the default landing is the knowledge view, without code." .
+endm

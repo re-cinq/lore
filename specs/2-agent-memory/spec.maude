@@ -1,0 +1,16 @@
+*** Agent runtime memory: all its parts.
+*** @spec 2-agent-memory spec.md
+mod AGENT-MEMORY is
+  including AGENT-MEMORY-CRUD .
+  including AGENT-MEMORY-IDENTITY .
+  including AGENT-MEMORY-FACTS .
+  including AGENT-MEMORY-SEARCH .
+  including AGENT-MEMORY-CONFIDENCE .
+  including AGENT-MEMORY-EPISODES .
+  including AGENT-MEMORY-DECAY .
+  including AGENT-MEMORY-SAFETY .
+  including AGENT-MEMORY-OPERATIONS .
+  including AGENT-MEMORY-GOALS .
+  including AGENT-MEMORY-CLARIFICATIONS .
+  including AGENT-MEMORY-DEPENDENCIES .
+endm

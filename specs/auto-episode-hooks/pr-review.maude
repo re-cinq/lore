@@ -1,0 +1,101 @@
+*** PR review capture: a human posts a review, the reactor job or a webhook writes it as an episode, once.
+*** @spec auto-episode-hooks spec.md#Scenario+2,FR-2
+mod AUTO-EPISODE-HOOKS-PR-REVIEW is
+  including AUTO-EPISODE-HOOKS-SESSION .
+
+  sorts Review Capturer .
+  ops reviewOne reviewTwo : -> Review [ctor] .
+  ops reactor webhook : -> Capturer [ctor] .
+  *** reviewer name, review body, inline comments with file paths and line numbers
+  op fullReview : Review -> Body [ctor] .
+
+  op unposted : Review -> Fact [ctor] .
+  op posted : Review -> Fact [ctor] .
+  *** bookkeeping: a capturer handles one review once
+  op handled : Capturer Review -> Fact [ctor] .
+
+  vars REVIEW : Review .
+  vars BODY : Body .
+  vars REF SOURCE : String .
+  vars SOUP : Soup .
+
+  *** @stmt P1 @1a2a21df a human posts a PR review with inline comments
+  rl [human-posts-review] : { unposted(REVIEW) SOUP } => { posted(REVIEW) SOUP } .
+
+  op reviewEpisode : Review -> Fact .
+  eq reviewEpisode(REVIEW) = episode("pr-review", "owner/repo#42", fullReview(REVIEW)) .
+
+  *** @stmt P2 @200ed8a5 the review-reactor job or a webhook captures the review text
+  *** @stmt G1 @947751cf the review-reactor job writes an episode when it detects a new review
+  op captureReview : Review Soup -> Soup .
+  ceq captureReview(REVIEW, SOUP) = SOUP if has(reviewEpisode(REVIEW), SOUP) .
+  eq captureReview(REVIEW, SOUP) = reviewEpisode(REVIEW) SOUP [owise] .
+  crl [reactor-captures-review] : { posted(REVIEW) SOUP } =>
+    { captureReview(REVIEW, posted(REVIEW) handled(reactor, REVIEW) SOUP) }
+    if not has(handled(reactor, REVIEW), SOUP) .
+  crl [webhook-captures-review] : { posted(REVIEW) SOUP } =>
+    { captureReview(REVIEW, posted(REVIEW) handled(webhook, REVIEW) SOUP) }
+    if not has(handled(webhook, REVIEW), SOUP) .
+  op captured : Review -> Formula .
+  eq captured(REVIEW) = [] (there(posted(REVIEW)) -> <> there(reviewEpisode(REVIEW))) .
+  eq promise("auto-episode-hooks:P2") = captured(reviewOne) /\ captured(reviewTwo) .
+  eq promise("auto-episode-hooks:G1") = captured(reviewOne) /\ captured(reviewTwo) .
+
+  *** @stmt P3 @6a43ef56 the episode has source pr-review and ref owner/repo#42
+  eq holds("auto-episode-hooks:P3", episode(SOURCE, REF, fullReview(REVIEW)) SOUP) =
+    SOURCE == "pr-review" and REF == "owner/repo#42" .
+  eq holds("auto-episode-hooks:P3", SOUP) = true [owise] .
+
+  *** @stmt P4 @f71c07aa facts like reviewer preferences are extracted and searchable org-wide
+  *** @stmt P6 @95aaa856 reviewer preferences become searchable facts
+  op searchable : Review -> Formula .
+  eq searchable(REVIEW) = [] (there(posted(REVIEW)) -> <> there(extracted(fullReview(REVIEW)))) .
+  eq promise("auto-episode-hooks:P4") = searchable(reviewOne) /\ searchable(reviewTwo) .
+  eq promise("auto-episode-hooks:P6") = searchable(reviewOne) /\ searchable(reviewTwo) .
+
+  *** @stmt P5 @774211da the review text is captured as an episode automatically
+  eq promise("auto-episode-hooks:P5") = captured(reviewOne) /\ captured(reviewTwo) .
+
+  *** @stmt P7 @6b64564e no duplicate episodes for the same review
+  eq holds("auto-episode-hooks:P7",
+    episode("pr-review", REF, BODY) episode("pr-review", REF, BODY) SOUP) = false .
+  eq holds("auto-episode-hooks:P7", SOUP) = true [owise] .
+
+  *** @stmt G2 @6b06cd3a the content is reviewer name, body and inline comments with paths and lines
+  op isFull : Body -> Bool .
+  eq isFull(fullReview(REVIEW)) = true .
+  eq isFull(BODY) = false [owise] .
+  eq holds("auto-episode-hooks:G2", episode("pr-review", REF, BODY) SOUP) = isFull(BODY) .
+  eq holds("auto-episode-hooks:G2", SOUP) = true [owise] .
+
+  *** @stmt G3 @1412e58a the source is pr-review and the ref is owner/repo#PR
+  eq holds("auto-episode-hooks:G3", episode(SOURCE, REF, fullReview(REVIEW)) SOUP) =
+    SOURCE == "pr-review" and REF == "owner/repo#42" .
+  eq holds("auto-episode-hooks:G3", SOUP) = true [owise] .
+
+  *** @stmt G4 @5aee123a deduplicated by content hash, the same review text is a no-op
+  eq holds("auto-episode-hooks:G4", episode(SOURCE, REF, fullReview(REVIEW))
+    episode(SOURCE, REF, fullReview(REVIEW)) SOUP) = false .
+  eq holds("auto-episode-hooks:G4", SOUP) = true [owise] .
+  eq scenario("auto-episode-hooks:G4") =
+    captureReview(reviewOne, captureReview(reviewOne, none)) == captureReview(reviewOne, none) .
+
+  eq say(unposted(REVIEW)) = "" .
+  eq say(posted(reviewOne)) = "A first review is posted." .
+  eq say(posted(reviewTwo)) = "A second review is posted." .
+  eq say(handled(reactor, REVIEW)) = "The review-reactor job has handled the review." .
+  eq say(handled(webhook, REVIEW)) = "The webhook has handled the review." .
+  eq act('human-posts-review) = "A human posts a PR review." .
+  eq act('reactor-captures-review) = "The review-reactor job captures the review." .
+  eq act('webhook-captures-review) = "The webhook captures the review." .
+  eq claim("auto-episode-hooks:P2") = "a posted review is captured." .
+  eq claim("auto-episode-hooks:G1") = "the job writes an episode for a new review." .
+  eq claim("auto-episode-hooks:P3") = "a review episode has source pr-review and ref owner/repo#42." .
+  eq claim("auto-episode-hooks:P4") = "a review's facts are searchable in the end." .
+  eq claim("auto-episode-hooks:P6") = "reviewer preferences become searchable." .
+  eq claim("auto-episode-hooks:P5") = "review text is captured automatically." .
+  eq claim("auto-episode-hooks:P7") = "one review never has two episodes." .
+  eq claim("auto-episode-hooks:G2") = "a review episode holds name, body and inline comments." .
+  eq claim("auto-episode-hooks:G3") = "a review episode has source pr-review and ref owner/repo#PR." .
+  eq claim("auto-episode-hooks:G4") = "the same review text is written once." .
+endm

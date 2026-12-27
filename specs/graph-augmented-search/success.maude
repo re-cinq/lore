@@ -1,0 +1,30 @@
+*** Success criteria: what an augmented search for database performance tells.
+*** @spec graph-augmented-search spec.md#Success
+mod GRAPH-AUGMENTED-SEARCH-SUCCESS is
+  including GRAPH-AUGMENTED-SEARCH-PARAMETER .
+
+  vars NODE OTHER : Node .
+  vars RANKED FINAL : Items .
+  vars SOUP REST : Soup .
+
+  op owners : Node Soup -> Links .
+  eq owners(NODE, edge(link(OTHER, "owns", NODE), active) SOUP) = link(OTHER, "owns", NODE) & owners(NODE, SOUP) .
+  eq owners(NODE, SOUP) = noLink [owise] .
+  *** every service using the database, and who owns each, among the edges of the whole soup (second argument)
+  op usersTold : Soup Soup Items -> Bool .
+  eq usersTold(edge(link(NODE, "uses", database), active) SOUP, REST, FINAL) =
+    covered(link(NODE, "uses", database) & owners(NODE, REST), FINAL) and usersTold(SOUP, REST, FINAL) .
+  eq usersTold(SOUP, REST, FINAL) = true [owise] .
+
+  *** @stmt H1 @fce30f27 an augmented search for database performance also tells which services use it and who owns them
+  eq holds("graph-augmented-search:H1", answered(setTrue, RANKED, FINAL) SOUP) = usersTold(SOUP, SOUP, FINAL) .
+  eq holds("graph-augmented-search:H1", SOUP) = true [owise] .
+
+  *** @skip @2951695e latency in milliseconds is outside what the model walks
+  *** @stmt H3 @f5b91caf no change in behavior when graph_augment is false
+  eq holds("graph-augmented-search:H3", SOUP) = holds("graph-augmented-search:D2", SOUP) .
+
+  eq claim("graph-augmented-search:H1") =
+    "an augmented search for database performance tells which services use the database and who owns them." .
+  eq claim("graph-augmented-search:H3") = "there is no change in behavior when graph_augment is false." .
+endm

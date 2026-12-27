@@ -1,0 +1,61 @@
+*** What the check of the agent memory spec runs: the kernel, the parts, where a search starts.
+load ../../kernel/all.maude
+load identity.maude
+load memory.maude
+load facts.maude
+load search.maude
+load confidence.maude
+load episodes.maude
+load decay.maude
+load safety.maude
+load operations.maude
+load goals.maude
+load clarifications.maude
+load dependencies.maude
+load spec.maude
+
+mod AGENT-MEMORY-CHECK is
+  including AGENT-MEMORY .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "2-agent-memory" .
+  eq start("identity") = unresolved offering(explicitParam) offering(envVariable) offering(idFile) .
+  eq start("crud") = connection(withClient) mayWrite(alpha, planKey) mayWrite(beta, noteKey) .
+  eq start("client") = connection(withClient) failing(toolPath) failing(sharedPath) failing(storePath) .
+  eq start("query-only") = connection(queryOnly) failing(toolPath) failing(sharedPath) failing(storePath) .
+  eq start("search") = leg(vectorUp) memory(alpha, planKey, 1, live) memory(beta, noteKey, 1, live)
+    memory(alpha, taskKey, 1, deleted) factRow(oldFact, observed, supersededBy(newFact))
+    factRow(newFact, stale, current) usage(newFact, 0, 362) usage(oldFact, 0, 30)
+    usage(memoryItem(alpha, planKey), 0, 30)
+    searcher(alpha, orgWide, plain) searcher(beta, scopedTo(beta), plain)
+    searcher(alpha, scopedTo(alpha), historical) .
+  eq start("ranking") = episodeWanted ranked(memoryKind, 1) ranked(episodeKind, 2) matching(0) .
+  eq start("episodes") = narrator(alpha, 92) narrator(beta, 40) factRow(oldFact, observed, current) .
+  eq start("extraction") = extractAsked(thirdFact) sourced(thirdFact, fromMemory) extractAsked(fourthFact)
+    sourced(fourthFact, fromEpisode) reviewer(thirdFact) .
+  eq start("eviction") = evictionDue(alpha) evictionDue(beta) deadFact(alpha, oldFact, aged)
+    deadFact(alpha, newFact, aged) deadFact(alpha, thirdFact, recent) deadFact(beta, fourthFact, aged) .
+  eq start("sweep") = sweep(0, 0, scanning) nightLeft faultLeft idle(oldFact) idle(newFact) idle(thirdFact)
+    idle(fourthFact) factRow(oldFact, observed, current) factRow(newFact, inferred, current)
+    factRow(thirdFact, observed, current) factRow(fourthFact, verified, current) .
+  eq start("decay") = decayDue(alpha) memory(alpha, planKey, 1, live) memory(alpha, noteKey, 1, live)
+    memory(alpha, taskKey, 1, live) candidate(planKey, 9, guidance, long) candidate(noteKey, 1, sessionNote, short)
+    candidate(taskKey, 5, plainTopic, medium) .
+  eq start("safety") = database(dbUp) outageLeft fileWriter draft(secretText) boundReader(loreRepo)
+    noteIn(loreRepo) noteIn(otherRepo) intruder .
+  eq start("crash") = unwritten(alpha, planKey) crashLeft .
+  eq start("sessions") = leg(vectorUp) connection(queryOnly) inSession(alpha) mayWrite(alpha, planKey) .
+  eq start("gaps") = triedBefore(alpha, taskKey) memory(alpha, taskKey, 1, live) gapRun(alpha, taskKey)
+    gapRun(alpha, noteKey) .
+  eq start("pool") = findingFor(alpha, planKey) findingFor(beta, noteKey) poolAsked(alpha) poolAsked(beta) .
+  eq start("engineer") = engineerAsks(alpha) memory(alpha, planKey, 1, live) memory(beta, noteKey, 1, live)
+    memory(beta, taskKey, 1, deleted) .
+  eq start("outage") = llmUnreachable narrator(alpha, 92) factRow(oldFact, observed, current)
+    memory(alpha, planKey, 1, live) factsWanted(alpha, planKey) .
+  eq start("snapshot") = connection(withClient) mayWrite(alpha, planKey) snapshotWanted .
+
+  eq said(SOUP) = crudSaid(SOUP) ;; searchSaid(SOUP) ;; graphSaid(SOUP) ;; statsSaid(alpha, SOUP) ;;
+    statsSaid(beta, SOUP) ;; safetySaid(SOUP) .
+endm

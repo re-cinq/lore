@@ -1,0 +1,11 @@
+*** What the check of the deployment testing spec runs: the kernel, the spec, where a search starts.
+load ../../kernel/all.maude
+load spec.maude
+
+mod DEPLOYMENT-TESTING-CHECK is
+  including DEPLOYMENT-TESTING .
+  including STORY .
+
+  eq checked = "deployment-testing" .
+  eq start("pipeline") = change(proposed) .
+endm

@@ -1,0 +1,19 @@
+*** CI incremental ingest: the whole: its requirements and its planned slices.
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST is
+  including CI-INCREMENTAL-INGEST-STATE .
+  including CI-INCREMENTAL-INGEST-DELTA .
+  including CI-INCREMENTAL-INGEST-REWRITE .
+  including CI-INCREMENTAL-INGEST-PRUNE .
+  including CI-INCREMENTAL-INGEST-PRESENT .
+  including CI-INCREMENTAL-INGEST-HELD .
+  including CI-INCREMENTAL-INGEST-RUNNER .
+  including CI-INCREMENTAL-INGEST-POSTING .
+  including CI-INCREMENTAL-INGEST-TREE .
+  including CI-INCREMENTAL-INGEST-DOCS .
+  including CI-INCREMENTAL-INGEST-SELECTION .
+  including CI-INCREMENTAL-INGEST-OWED .
+  including CI-INCREMENTAL-INGEST-LEASE .
+  including CI-INCREMENTAL-INGEST-MIRRORING .
+  including CI-INCREMENTAL-INGEST-PLANNED .
+endm

@@ -1,0 +1,44 @@
+*** What the check of the graph-augmented-search spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load detection.maude
+load neighbors.maude
+load merging.maude
+load parameter.maude
+load success.maude
+load spec.maude
+
+mod GRAPH-AUGMENTED-SEARCH-CHECK is
+  including GRAPH-AUGMENTED-SEARCH .
+  including STORY .
+
+  eq checked = "graph-augmented-search" .
+
+  *** the memory names only the database; one edge is retired; one entity is recorded after startup
+  eq start("database") = idle
+    memo("database performance degrades under load", noLink)
+    entity(database) cached(database) entity(billingService) cached(billingService)
+    entity(paymentsTeam) cached(paymentsTeam) entity(reportingService) cached(reportingService)
+    unrecorded(authService)
+    edge(link(billingService, "uses", database), active)
+    edge(link(paymentsTeam, "owns", billingService), active)
+    edge(link(reportingService, "uses", database), retired) .
+
+  *** the memory names the service and already states that it uses the database
+  eq start("mentioned") = idle
+    memo("database performance: billing-service uses the database", link(billingService, "uses", database))
+    entity(database) cached(database) entity(billingService) cached(billingService)
+    entity(paymentsTeam) cached(paymentsTeam)
+    edge(link(billingService, "uses", database), active)
+    edge(link(paymentsTeam, "owns", billingService), active) .
+
+  *** more than ten neighbours
+  eq start("crowded") = idle
+    memo("gateway database performance", noLink)
+    entity(gateway) cached(gateway)
+    edge(link(gateway, "uses", part(1)), active) edge(link(gateway, "uses", part(2)), active)
+    edge(link(gateway, "uses", part(3)), active) edge(link(gateway, "uses", part(4)), active)
+    edge(link(gateway, "uses", part(5)), active) edge(link(gateway, "uses", part(6)), active)
+    edge(link(gateway, "uses", part(7)), active) edge(link(gateway, "uses", part(8)), active)
+    edge(link(gateway, "uses", part(9)), active) edge(link(gateway, "uses", part(10)), active)
+    edge(link(gateway, "uses", part(11)), active) .
+endm

@@ -1,0 +1,73 @@
+*** The tree a full test delta names: present and tracked (FR5).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-TREE is
+  including SOUP .
+  including PHRASES .
+
+  sorts Upload .
+  ops noState badBase fullAsked diffed tooManyPaths bodyTooBig unreadableTree : -> Upload [ctor] .
+
+  op upload : Upload -> Fact [ctor] .
+  op sends : Upload -> Fact [ctor] .
+  ops naming presentOnLast trackedOnLast onEarlier fromCommitTree postedNothing loggedOmission : -> Fact [ctor] .
+
+  vars UPLOAD : Upload .
+  vars SOUP : Soup .
+
+  op full : Upload -> Bool .
+  eq full(diffed) = false .
+  eq full(UPLOAD) = true [owise] .
+  op overCap : Upload -> Bool .
+  eq overCap(tooManyPaths) = true .
+  eq overCap(bodyTooBig) = true .
+  eq overCap(UPLOAD) = false [owise] .
+
+  *** @stmt I38 @4e43b724 a delta no diff describes names every tracked path and the report's files in present
+  *** @stmt I39 @18f3cdd0 a diffed delta names no tree, and present rides the last chunk only
+  *** @stmt I40 @0e16d93c tracked rides the same chunk, an empty list; a diffed delta carries neither
+  *** @stmt I41 @16996d40 both lists are read from the reported commit's tree
+  *** @stmt I42 @7048e79d a tracked list past the caps is left out before the first post, and logged
+  *** @stmt I43 @fcbd650b a tree that cannot be read fails the upload before it posts anything
+  op named : Upload -> Soup .
+  eq named(diffed) = none .
+  eq named(unreadableTree) = postedNothing .
+  eq named(UPLOAD) =
+    if overCap(UPLOAD) then presentOnLast fromCommitTree loggedOmission
+    else presentOnLast trackedOnLast fromCommitTree fi [owise] .
+  op building : Upload -> Fact [ctor] .
+  eq say(building(UPLOAD)) = "" .
+  rl [runner-starts-upload] : { naming upload(UPLOAD) SOUP } => { building(UPLOAD) } .
+  rl [runner-reads-tree] : { building(UPLOAD) } => { sends(UPLOAD) named(UPLOAD) } .
+  eq holds("ci-incremental-ingest:I38", sends(UPLOAD) fromCommitTree SOUP) =
+    full(UPLOAD) and has(presentOnLast, SOUP) .
+  eq holds("ci-incremental-ingest:I38", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I39", sends(diffed) presentOnLast SOUP) = false .
+  eq holds("ci-incremental-ingest:I39", SOUP) = not has(onEarlier, SOUP) [owise] .
+  eq holds("ci-incremental-ingest:I40", sends(UPLOAD) trackedOnLast SOUP) =
+    full(UPLOAD) and has(presentOnLast, SOUP) .
+  eq holds("ci-incremental-ingest:I40", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I41", presentOnLast SOUP) = has(fromCommitTree, SOUP) .
+  eq holds("ci-incremental-ingest:I41", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I42", sends(UPLOAD) trackedOnLast SOUP) = not overCap(UPLOAD) .
+  eq holds("ci-incremental-ingest:I42", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I43", sends(unreadableTree) presentOnLast SOUP) = false .
+  eq holds("ci-incremental-ingest:I43", SOUP) = true [owise] .
+
+  eq say(upload(UPLOAD)) = "" .
+  eq say(sends(UPLOAD)) = "The runner builds a delta." .
+  eq say(naming) = "" .
+  eq say(presentOnLast) = "present rides the last chunk." .
+  eq say(trackedOnLast) = "tracked rides the last chunk." .
+  eq say(onEarlier) = "A list rides an earlier chunk." .
+  eq say(fromCommitTree) = "" .
+  eq say(postedNothing) = "Nothing is posted." .
+  eq say(loggedOmission) = "The run logs that tracked is left out." .
+  eq act('runner-starts-upload) = "An upload starts." .
+  eq act('runner-reads-tree) = "The runner reads the commit's tree." .
+  eq claim("ci-incremental-ingest:I38") = "only a full delta names the tree." .
+  eq claim("ci-incremental-ingest:I39") = "a diffed delta names no tree." .
+  eq claim("ci-incremental-ingest:I40") = "tracked goes with present." .
+  eq claim("ci-incremental-ingest:I41") = "the lists come from the commit's tree." .
+  eq claim("ci-incremental-ingest:I42") = "a list past the caps is not sent." .
+  eq claim("ci-incremental-ingest:I43") = "an unreadable tree posts nothing." .
+endm

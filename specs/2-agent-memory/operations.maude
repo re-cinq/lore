@@ -1,0 +1,38 @@
+*** Operational targets: latency, capacity and durability.
+*** @spec 2-agent-memory spec.md#Operational+Targets
+mod AGENT-MEMORY-OPERATIONS is
+  including AGENT-MEMORY-DECAY .
+
+  op unwritten : Agent Key -> Fact [ctor] .
+  *** bookkeeping for O3: the write's response was returned
+  op answered : Agent Key -> Fact [ctor] .
+  op crashLeft : -> Fact [ctor] .
+
+  vars AGENT : Agent .
+  vars KEY : Key .
+  vars SCORE : Nat .
+  vars SOUP : Soup .
+
+  *** @skip @4e4c0071 latency in milliseconds is wall time the model does not walk
+
+  *** @stmt O2 @8e2975ec up to 100,000 memories per agent; the 100 concurrent agents are not walked
+  *** eviction in the model starts at 3 memories, standing for 501, far below 100,000
+  eq holds("2-agent-memory:O2", evictedScore(SCORE) SOUP) = false .
+  eq holds("2-agent-memory:O2", SOUP) = true [owise] .
+
+  *** @stmt O3 @bcee07f9 a committed write is durable before the response, so a crash loses nothing
+  rl [write-answered] : { unwritten(AGENT, KEY) SOUP } => { memory(AGENT, KEY, 1, live) answered(AGENT, KEY) SOUP } .
+  op survive : Soup -> Soup .
+  eq survive(SOUP) = SOUP [owise] .
+  rl [pod-preempted] : { crashLeft SOUP } => { survive(SOUP) } .
+  eq holds("2-agent-memory:O3", answered(AGENT, KEY) SOUP) = hasKey(AGENT, KEY, SOUP) .
+  eq holds("2-agent-memory:O3", SOUP) = true [owise] .
+
+  eq say(unwritten(AGENT, KEY)) = "" .
+  eq say(answered(AGENT, KEY)) = "The write of " + called(AGENT, KEY) + " is answered." .
+  eq say(crashLeft) = "" .
+  eq act('write-answered) = "A write commits and is answered." .
+  eq act('pod-preempted) = "The agent crashes or its pod is preempted." .
+  eq claim("2-agent-memory:O2") = "an agent keeps its memories up to 100,000 of them." .
+  eq claim("2-agent-memory:O3") = "an answered write survives a crash." .
+endm

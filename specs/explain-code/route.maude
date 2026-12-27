@@ -1,0 +1,86 @@
+*** The explain route: what it reads, what it gives the model, what it answers.
+*** @spec explain-code spec.md#The+explain+route
+mod EXPLAIN-CODE-ROUTE is
+  including EXPLAIN-CODE-FINDING .
+
+  sorts Text Model Reply Item Items .
+  subsort Item < Items .
+  ops explanationText idkText : -> Text [ctor] .
+  ops modelName noModel : -> Model [ctor] .
+  op reply : Text Cites Model -> Reply [ctor] .
+  op refused400 : -> Reply [ctor] .
+  ops repository filePath lineSpan selectedCode : Span -> Item [ctor] .
+  op noItem : -> Items [ctor] .
+  op __ : Items Items -> Items [ctor assoc comm id: noItem] .
+
+  op post : Span -> Fact [ctor] .
+  op replied : Span Reply -> Fact [ctor] .
+  op asked : Span Items Cites -> Fact [ctor] .
+
+  vars SPAN : Span .
+  vars CITES : Cites .
+  vars TEXT : Text .
+  vars MODEL : Model .
+  vars REPLY : Reply .
+  vars ITEMS : Items .
+  vars SOUP : Soup .
+
+  op citesOf : Reply -> Cites .
+  eq citesOf(reply(TEXT, CITES, MODEL)) = CITES .
+  eq citesOf(refused400) = noCite .
+
+  op givenFor : Span -> Items .
+  eq givenFor(SPAN) = filePath(SPAN) lineSpan(SPAN) selectedCode(SPAN) .
+
+  *** @stmt E1 @dbdafb8c the route reads the statements for the posted file and line span of that repository
+  *** @stmt E2 @7f138edd reached: it answers the explanation with those statements and the model's name
+  *** @stmt E4 @a7038d14 none reaches: it answers I don't know and calls no model
+  *** @stmt E5 @32ca0347 an end line before the start line is refused with 400
+  op routeAnswer : Span Soup -> Reply .
+  eq routeAnswer(backwards, SOUP) = refused400 .
+  eq routeAnswer(SPAN, SOUP) =
+    if reached(SPAN, SOUP) == noCite then reply(idkText, noCite, noModel)
+    else reply(explanationText, reached(SPAN, SOUP), modelName) fi [owise] .
+
+  *** @stmt E3 @382082cd the model is given the path, the line span, every reaching statement and the code
+  op modelCall : Span Soup -> Soup .
+  eq modelCall(SPAN, SOUP) =
+    if SPAN == backwards or reached(SPAN, SOUP) == noCite then none
+    else asked(SPAN, givenFor(SPAN), reached(SPAN, SOUP)) fi [owise] .
+
+  rl [span-posted] : { post(SPAN) SOUP } => { replied(SPAN, routeAnswer(SPAN, SOUP)) modelCall(SPAN, SOUP) SOUP } .
+
+  ceq holds("explain-code:E1", replied(SPAN, reply(TEXT, CITES, MODEL)) SOUP) = false
+    if CITES =/= reached(SPAN, SOUP) .
+  eq holds("explain-code:E1", SOUP) = true [owise] .
+
+  ceq holds("explain-code:E2", replied(SPAN, reply(TEXT, CITES, MODEL)) SOUP) = false
+    if reached(SPAN, SOUP) =/= noCite and (TEXT =/= explanationText or CITES == noCite or MODEL =/= modelName) .
+  eq holds("explain-code:E2", SOUP) = true [owise] .
+
+  ceq holds("explain-code:E3", asked(SPAN, ITEMS, CITES) SOUP) = false
+    if ITEMS =/= givenFor(SPAN) or CITES =/= reached(SPAN, SOUP) .
+  eq holds("explain-code:E3", SOUP) = true [owise] .
+
+  op wasAsked : Span Soup -> Bool .
+  eq wasAsked(SPAN, asked(SPAN, ITEMS, CITES) SOUP) = true .
+  eq wasAsked(SPAN, SOUP) = false [owise] .
+  *** a backwards span is refused before anything reads it, so E4 does not speak of it
+  ceq holds("explain-code:E4", replied(SPAN, REPLY) SOUP) = false
+    if SPAN =/= backwards and reached(SPAN, SOUP) == noCite
+      and (REPLY =/= reply(idkText, noCite, noModel) or wasAsked(SPAN, SOUP)) .
+  eq holds("explain-code:E4", SOUP) = true [owise] .
+
+  ceq holds("explain-code:E5", replied(backwards, REPLY) SOUP) = false if REPLY =/= refused400 .
+  eq holds("explain-code:E5", SOUP) = true [owise] .
+
+  eq say(post(SPAN)) = "A request posts " + spanName(SPAN) + "." .
+  eq say(replied(SPAN, REPLY)) = "The route answers for " + spanName(SPAN) + "." .
+  eq say(asked(SPAN, ITEMS, CITES)) = "The model is asked about " + spanName(SPAN) + "." .
+  eq act('span-posted) = "The span is posted to the explain route." .
+  eq claim("explain-code:E1") = "the route reads the statements of the posted file and span of that repository." .
+  eq claim("explain-code:E2") = "a reached span is answered with explanation, statements and model name." .
+  eq claim("explain-code:E3") = "the model is given path, span, every reaching statement and code." .
+  eq claim("explain-code:E4") = "an unreached span is answered I don't know, with no model call." .
+  eq claim("explain-code:E5") = "a span ending before it starts is refused with 400." .
+endm

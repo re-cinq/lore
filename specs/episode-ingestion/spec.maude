@@ -1,0 +1,16 @@
+*** Passive episode ingestion: the whole model, made of its parts.
+*** @spec episode-ingestion spec.md
+mod EPISODE-INGESTION is
+  including EPISODE-INGESTION-STORAGE .
+  including EPISODE-INGESTION-WRITING .
+  including EPISODE-INGESTION-EXTRACTION .
+  including EPISODE-INGESTION-SEARCH .
+  including EPISODE-INGESTION-LISTING .
+  including EPISODE-INGESTION-PERFORMANCE .
+  including EPISODE-INGESTION-CAPTURE .
+  including EPISODE-INGESTION-REVIEW .
+  including EPISODE-INGESTION-BULK .
+  including EPISODE-INGESTION-NFR-STORAGE .
+  including EPISODE-INGESTION-SCOPE .
+  including EPISODE-INGESTION-SUCCESS .
+endm

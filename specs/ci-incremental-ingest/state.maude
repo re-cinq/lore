@@ -1,0 +1,123 @@
+*** The stored commit per kind, and its compare-and-set advance (FR1, FR2).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-STATE is
+  including SOUP .
+  including PROMISE .
+  protecting SERVICE .
+
+  sorts Commit DocKind Merge Phase .
+  ops noCommit baseCommit headOne headTwo : -> Commit [ctor] .
+  ops specsKind reportKind : -> DocKind [ctor] .
+  ops mergeOne mergeTwo : -> Merge [ctor] .
+  ops landed failed : -> Phase [ctor] .
+  op fresh : Nat -> Phase [ctor] .
+  ops based projected : Commit Nat -> Phase [ctor] .
+
+  op run : Merge DocKind Commit Phase -> Fact [ctor] .
+  op stored : DocKind Commit -> Fact [ctor] .
+  op graphHas : Commit -> Fact [ctor] .
+  op moved : Commit Commit -> Fact [ctor] .
+  op replied : Nat -> Fact [ctor] .
+  ops tableMissing mayVanish mayFail : -> Fact [ctor] .
+
+  vars WHO : Merge .
+  vars KIND : DocKind .
+  vars HEAD BASE COMMIT OTHER : Commit .
+  vars TRIES : Nat .
+  vars SOUP : Soup .
+
+  eq graphHas(COMMIT) graphHas(COMMIT) = graphHas(COMMIT) .
+  eq moved(COMMIT, OTHER) moved(COMMIT, OTHER) = moved(COMMIT, OTHER) .
+  eq replied(TRIES) replied(TRIES) = replied(TRIES) .
+
+  *** @stmt I1 @3faf61c3 the state route answers the stored commit, null for no row or no table
+  op current : DocKind Soup -> Commit .
+  eq current(KIND, stored(KIND, COMMIT) SOUP) = COMMIT .
+  eq current(KIND, SOUP) = noCommit [owise] .
+  rl [runner-fetches-state] : { run(WHO, KIND, HEAD, fresh(TRIES)) SOUP } =>
+    { run(WHO, KIND, HEAD, based(current(KIND, SOUP), TRIES)) SOUP } .
+  eq holds("ci-incremental-ingest:I1", tableMissing run(WHO, KIND, HEAD, based(BASE, TRIES)) SOUP) =
+    BASE == noCommit .
+  eq holds("ci-incremental-ingest:I1", SOUP) = true [owise] .
+  eq scenario("ci-incremental-ingest:I1") = current(specsKind, stored(reportKind, headOne)) == noCommit .
+
+  *** @stmt I2 @053a2729 the pointer moves only from the observed base, after projection; a mismatch is a 409
+  op advance : DocKind Commit Commit Soup -> Soup .
+  eq advance(KIND, BASE, HEAD, tableMissing SOUP) = tableMissing replied(200) SOUP .
+  eq advance(KIND, BASE, HEAD, stored(KIND, COMMIT) SOUP) =
+    stored(KIND, HEAD) moved(COMMIT, BASE) replied(200) SOUP .
+  eq advance(KIND, BASE, HEAD, SOUP) = stored(KIND, HEAD) moved(noCommit, BASE) replied(200) SOUP [owise] .
+  op again : Nat -> Phase .
+  eq again(0) = fresh(1) .
+  eq again(s TRIES) = failed .
+  crl [lore-projects-delta] : { run(WHO, KIND, HEAD, based(BASE, TRIES)) SOUP } =>
+    { run(WHO, KIND, HEAD, projected(BASE, TRIES)) graphHas(HEAD) SOUP }
+    if current(KIND, SOUP) == BASE .
+  crl [lore-refuses-stale-base] : { run(WHO, KIND, HEAD, based(BASE, TRIES)) SOUP } =>
+    { run(WHO, KIND, HEAD, again(TRIES)) replied(409) SOUP }
+    if current(KIND, SOUP) =/= BASE .
+  crl [lore-advances-pointer] : { run(WHO, KIND, HEAD, projected(BASE, TRIES)) SOUP } =>
+    { advance(KIND, BASE, HEAD, run(WHO, KIND, HEAD, landed) SOUP) }
+    if current(KIND, SOUP) == BASE .
+  crl [lore-loses-the-race] : { run(WHO, KIND, HEAD, projected(BASE, TRIES)) SOUP } =>
+    { run(WHO, KIND, HEAD, again(TRIES)) replied(409) SOUP }
+    if current(KIND, SOUP) =/= BASE .
+  rl [projection-fails] : { mayFail run(WHO, KIND, HEAD, based(BASE, TRIES)) SOUP } =>
+    { run(WHO, KIND, HEAD, failed) SOUP } .
+  rl [state-row-vanishes] : { mayVanish stored(KIND, COMMIT) SOUP } => { SOUP } .
+  op sound : Soup -> Bool .
+  eq sound(moved(COMMIT, OTHER) SOUP) = COMMIT == OTHER and sound(SOUP) .
+  eq sound(stored(KIND, headOne) SOUP) = has(graphHas(headOne), SOUP) and sound(SOUP) .
+  eq sound(stored(KIND, headTwo) SOUP) = has(graphHas(headTwo), SOUP) and sound(SOUP) .
+  eq sound(SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I2", SOUP) = sound(SOUP) .
+  op runsSettled : -> Prop [ctor] .
+  op unsettled : Soup -> Bool .
+  eq unsettled(run(WHO, KIND, HEAD, fresh(TRIES)) SOUP) = true .
+  eq unsettled(run(WHO, KIND, HEAD, based(BASE, TRIES)) SOUP) = true .
+  eq unsettled(run(WHO, KIND, HEAD, projected(BASE, TRIES)) SOUP) = true .
+  eq unsettled(SOUP) = false [owise] .
+  eq { SOUP } |= runsSettled = not unsettled(SOUP) .
+  eq promise("ci-incremental-ingest:I2") = <> [] runsSettled .
+
+  op stateSaid : Soup -> Sayings .
+  eq stateSaid(tableMissing replied(200) SOUP) =
+    answers("ci-incremental-ingest:I2", "POST /api/repos/{owner}/{repo}/ingest", "state", "unrecorded") .
+  eq stateSaid(replied(409) SOUP) =
+    answers("ci-incremental-ingest:I2", "POST /api/repos/{owner}/{repo}/ingest", "refusal", "409 naming current") .
+  eq stateSaid(tableMissing SOUP) = answers("ci-incremental-ingest:I1",
+    "GET /api/repos/{owner}/{repo}/ingest-state?kind=test-report", "commit", "null") [owise] .
+  eq stateSaid(mayFail SOUP) = answers("ci-incremental-ingest:I1",
+    "GET /api/repos/{owner}/{repo}/ingest-state?kind=unknown", "status", "400") [owise] .
+  eq stateSaid(SOUP) = nothingSaid [owise] .
+
+  op named : Merge -> String .
+  eq named(mergeOne) = "the first merge" .
+  eq named(mergeTwo) = "the second merge" .
+  op spoken : Commit -> String .
+  eq spoken(noCommit) = "no commit" .
+  eq spoken(baseCommit) = "the base commit" .
+  eq spoken(headOne) = "the first merge's commit" .
+  eq spoken(headTwo) = "the second merge's commit" .
+  eq say(run(WHO, KIND, HEAD, based(BASE, TRIES))) = named(WHO) + " diffs against " + spoken(BASE) + "." .
+  eq say(run(WHO, KIND, HEAD, projected(BASE, TRIES))) = named(WHO) + " is projected." .
+  eq say(run(WHO, KIND, HEAD, landed)) = named(WHO) + " lands." .
+  eq say(run(WHO, KIND, HEAD, failed)) = named(WHO) + " fails." .
+  eq say(run(WHO, KIND, HEAD, fresh(TRIES))) = named(WHO) + " starts over." .
+  eq say(stored(KIND, COMMIT)) = "The stored commit is " + spoken(COMMIT) + "." .
+  eq say(graphHas(COMMIT)) = "" .
+  eq say(moved(COMMIT, OTHER)) = "" .
+  eq say(replied(TRIES)) = "" .
+  eq say(tableMissing) = "The state table is not migrated." .
+  eq say(mayVanish) = "" .
+  eq say(mayFail) = "" .
+  eq act('runner-fetches-state) = "A runner fetches the ingest state." .
+  eq act('lore-projects-delta) = "lore-api projects the delta." .
+  eq act('lore-refuses-stale-base) = "lore-api refuses a stale base." .
+  eq act('lore-advances-pointer) = "lore-api advances the pointer." .
+  eq act('lore-loses-the-race) = "lore-api finds the pointer moved meanwhile." .
+  eq act('projection-fails) = "The projection fails." .
+  eq act('state-row-vanishes) = "The recorded state vanishes." .
+  eq claim("ci-incremental-ingest:I1") = "a missing state table reads as no recorded commit." .
+  eq claim("ci-incremental-ingest:I2") = "the pointer moves only from the observed base, past projected work." .
+endm

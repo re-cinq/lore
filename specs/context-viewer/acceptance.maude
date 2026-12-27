@@ -1,0 +1,176 @@
+*** What the acceptance criteria add: detail pages, clearing, paging, and what each screen shows.
+*** @spec context-viewer spec.md#Acceptance
+mod CONTEXT-VIEWER-ACCEPTANCE is
+  including CONTEXT-VIEWER-SOLUTION .
+
+  vars KIND : ChunkType .
+  vars FILTER OLD : Filter .
+  vars QUERY WAS : Query .
+  vars TRIGGER : Trigger .
+  vars PAGE : Page .
+  vars SOUP : Soup .
+  vars COUNT : Nat .
+
+  crl [file-path-clicked] : { page(PAGE) SOUP } =>
+    { page(if PAGE == repoList then repoDetail else globalDetail fi) SOUP }
+    if isList(PAGE) /\ matching(SOUP) /\ not isBusy(SOUP) /\ not has(readFailed, SOUP) .
+  rl [went-back-from-repo] : { page(repoDetail) SOUP } => { page(repoList) SOUP } .
+  rl [went-back-from-global] : { page(globalDetail) SOUP } => { page(globalList) SOUP } .
+  crl [unknown-file-visited] : { page(PAGE) SOUP } => { page(unknownFile) SOUP }
+    if isList(PAGE) /\ not isBusy(SOUP) .
+
+  crl [query-cleared] : { page(PAGE) url(FILTER, QUERY) loaded(COUNT) SOUP } =>
+    { page(PAGE) url(allTypes, noQuery) loaded(1) busy(byClear, FILTER, QUERY) SOUP }
+    if isList(PAGE) /\ not isBusy(SOUP) /\ QUERY =/= noQuery .
+  crl [filters-cleared] : { page(PAGE) url(FILTER, QUERY) loaded(COUNT) SOUP } =>
+    { page(PAGE) url(allTypes, noQuery) loaded(1) busy(byClear, FILTER, QUERY) SOUP }
+    if isList(PAGE) /\ not isBusy(SOUP) /\ (FILTER =/= allTypes or QUERY =/= noQuery) .
+
+  crl [more-loaded] : { page(repoList) loaded(1) SOUP } => { page(repoList) loaded(2) SOUP }
+    if has(manyChunks, SOUP) /\ matching(SOUP) /\ not isBusy(SOUP) /\ not has(readFailed, SOUP) .
+  rl [read-fails] : { page(repoList) busy(TRIGGER, FILTER, QUERY) SOUP } =>
+    { page(repoList) readFailed arrived(SOUP) } .
+
+  *** @stmt A4 @c616f278 a search keeps the type filter, a chip keeps the query, clearing goes to the bare path
+  eq holds("context-viewer:A4", busy(bySearch, OLD, WAS) url(FILTER, QUERY) SOUP) = FILTER == OLD .
+  eq holds("context-viewer:A4", busy(byChip, OLD, WAS) url(FILTER, QUERY) SOUP) = QUERY == WAS .
+  eq holds("context-viewer:A4", busy(byClear, OLD, WAS) url(FILTER, QUERY) SOUP) =
+    FILTER == allTypes and QUERY == noQuery .
+  eq holds("context-viewer:A4", SOUP) = true [owise] .
+
+  *** @stmt A8 @56483975 load more keeps query and type, advances page by page, and stops when there is no more
+  eq holds("context-viewer:A8", loaded(2) SOUP) = has(manyChunks, SOUP) and matching(SOUP) .
+  eq holds("context-viewer:A8", SOUP) = true [owise] .
+
+  *** @stmt B2 @07718cb4 a failed read renders an empty page instead of throwing
+  op failedSaid : Soup -> Sayings .
+  eq failedSaid(page(repoList) readFailed SOUP) =
+    shows("context-viewer:B2", "chunk list", "content", "empty page") ;; hides("context-viewer:B2", "thrown error") .
+  eq failedSaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt A1 @3f6340e7 markdown renders formatted; a relative link goes to GitHub in a new tab unless repo unknown
+  *** @stmt A2 @b3d31f3c a code or test chunk is highlighted, with a symbol and line header linking to the lines
+  *** @stmt A11 @eb784952 a non-code header shows the section title and a blob link without lines
+  *** @stmt A14 @014738eb prose is sanitized; highlighting and tables survive
+  op bodySaid : Page -> Sayings .
+  eq bodySaid(unknownFile) = nothingSaid .
+  eq bodySaid(PAGE) =
+    shows("context-viewer:A1", "markdown chunk", "format", "formatted markdown") ;;
+    shows("context-viewer:A1", "relative link in a chunk of a known repo", "target", "GitHub blob URL") ;;
+    shows("context-viewer:A1", "relative link in a chunk of a known repo", "opens", "new tab") ;;
+    shows("context-viewer:A1", "relative link in a chunk of an unknown repo", "target", "relative") ;;
+    shows("context-viewer:A1", "relative link in a chunk of an unknown repo", "opens", "same tab") ;;
+    shows("context-viewer:A2", "code chunk", "rendered by", "rehype-highlight") ;;
+    shows("context-viewer:A2", "test chunk", "rendered by", "rehype-highlight") ;;
+    shows("context-viewer:A2", "header of a code chunk", "text", "symbol_type symbol_name · L{start}–{end}") ;;
+    shows("context-viewer:A2", "header of a code chunk", "link to", "GitHub line range") ;;
+    shows("context-viewer:A11", "header of a non-code chunk", "text", "section title") ;;
+    shows("context-viewer:A11", "header of a non-code chunk", "link to", "GitHub blob, no lines") ;;
+    hides("context-viewer:A14", "injected script") ;;
+    hides("context-viewer:A14", "injected onerror attribute") ;;
+    hides("context-viewer:A14", "injected svg") ;;
+    shows("context-viewer:A14", "fenced code highlighting", "survives", "yes") ;;
+    shows("context-viewer:A14", "GFM table", "survives", "yes") [owise] .
+
+  *** @stmt A3 @fbf279ff one chip per type present, in canonical order, underscores as spaces, linking to its view
+  *** @stmt B1 @253ca4a6 the chip of the active type, or All, is active and every other inactive
+  *** @stmt A9 @4f684b39 a navigation in flight puts a spinner on the active chip, gone when idle
+  op chipSaid : Soup -> Sayings .
+  eq chipSaid(ingested(doc) url(FILTER, QUERY) SOUP) =
+    chip(doc, FILTER) ;; chipSaid(url(FILTER, QUERY) SOUP) .
+  eq chipSaid(ingested(code) url(FILTER, QUERY) SOUP) =
+    chip(code, FILTER) ;; chipSaid(url(FILTER, QUERY) SOUP) .
+  eq chipSaid(url(FILTER, QUERY) SOUP) =
+    shows("context-viewer:A3", "chip row", "order", "known types first, unknown after them alphabetically") ;;
+    shows("context-viewer:A3", "chip row", "underscores in labels", "shown as spaces") ;;
+    shows("context-viewer:B1", "chip All", "state", if FILTER == allTypes then "active" else "inactive" fi) [owise] .
+
+  op chip : ChunkType Filter -> Sayings .
+  eq chip(KIND, FILTER) =
+    shows("context-viewer:A3", "chip " + typeName(KIND), "label", typeName(KIND)) ;;
+    shows("context-viewer:B1", "chip " + typeName(KIND), "state",
+      if FILTER == only(KIND) then "active" else "inactive" fi) .
+
+  op spinnerSaid : Soup -> Sayings .
+  eq spinnerSaid(busy(TRIGGER, FILTER, QUERY) SOUP) = shows("context-viewer:A9", "spinner", "within", "active chip") .
+  eq spinnerSaid(SOUP) = hides("context-viewer:A9", "spinner") [owise] .
+
+  *** @stmt A5 @0e76f8d8 a path links to its file page with every chunk in full; missing data is left out
+  *** @stmt A7 @a349d7ce a card previews the lead block with a metadata header, its body headerless and clamped
+  *** @stmt A10 @cf11c706 a card badges its type in its color, plain if unknown; no type means one unknown stand-in
+  op cardSaid : Soup -> Sayings .
+  eq cardSaid(SOUP) =
+    shows("context-viewer:A5", "file path on a card", "link to", "file page") ;;
+    shows("context-viewer:A5", "file path of a chunk with no detail route", "link to", "nothing") ;;
+    shows("context-viewer:A5", "place of a missing file_path or ingested_at", "text", "em dash") ;;
+    hides("context-viewer:A5", "header of a chunk with no metadata") ;;
+    shows("context-viewer:A7", "markdown card", "body", "lead block") ;;
+    shows("context-viewer:A7", "markdown card", "lead block", "first paragraph with its leading heading") ;;
+    shows("context-viewer:A7", "code card", "body", "lead block") ;;
+    shows("context-viewer:A7", "code card", "lead block", "first lines") ;;
+    shows("context-viewer:A7", "metadata header of a card", "within", "card") ;;
+    hides("context-viewer:A7", "header inside a preview body") ;;
+    shows("context-viewer:A7", "preview body", "content", "clamped") ;;
+    shows("context-viewer:A10", "badge of a known type", "color", "the type's color") ;;
+    shows("context-viewer:A10", "badge of an unknown type", "color", "plain") ;;
+    shows("context-viewer:A10", "badge of a chunk with no type", "type", "unknown") ;;
+    shows("context-viewer:A10", "preview of a chunk with no type", "type", "unknown") .
+
+  *** @stmt A13 @73e4f4b0 first-run or scoped empty state when nothing matches; Not Found for an unknown file
+  op emptySaid : Soup -> Sayings .
+  eq emptySaid(url(FILTER, QUERY) SOUP) =
+    (if not (has(ingested(doc), SOUP) or has(ingested(code), SOUP)) then
+      shows("context-viewer:A13", "empty state", "message", "nothing ingested yet") ;;
+      hides("context-viewer:A13", "clear filters")
+    else nothingSaid fi) ;;
+    (if (FILTER =/= allTypes or QUERY =/= noQuery) and not matching(url(FILTER, QUERY) SOUP) then
+      shows("context-viewer:A13", "empty state", "message", "names the search or type filter") ;;
+      shows("context-viewer:A13", "clear filters", "label", "Clear filters") ;;
+      (if isBusy(SOUP) then nothingSaid
+       else shows("context-viewer:A13", "clear filters", "action", "filters-cleared") fi)
+    else nothingSaid fi) .
+  eq emptySaid(SOUP) = nothingSaid [owise] .
+
+  *** @stmt A6 @b48463da the global view labels chunks by repo and groups them; a single repo group has no header
+  *** @stmt A12 @a3ec7b4e the per-repo view shows a chunk count and a help popover
+  op pageSaid : Page Soup -> Sayings .
+  eq pageSaid(repoList, SOUP) =
+    hides("context-viewer:A6", "repo label on a card") ;;
+    shows("context-viewer:A12", "chunk count line", "derived from", "number of chunks") ;;
+    shows("context-viewer:A12", "help popover", "lead", "how the repo's context is used") ;;
+    (if has(manyChunks, SOUP) and matching(SOUP) and not has(loaded(2), SOUP) and not isBusy(SOUP)
+        and not has(readFailed, SOUP)
+     then shows("context-viewer:A8", "load more", "action", "more-loaded")
+     else nothingSaid fi) .
+  eq pageSaid(globalList, SOUP) = shows("context-viewer:A6", "repo label on a card", "text", "the chunk's repo") .
+  eq pageSaid(repoDetail, SOUP) =
+    hides("context-viewer:A6", "repo header") ;;
+    shows("context-viewer:A5", "chunks of the file", "content", "every chunk in full") ;;
+    shows("context-viewer:A5", "rule between chunks", "kind", "separator") .
+  eq pageSaid(globalDetail, SOUP) =
+    shows("context-viewer:A6", "repo header", "groups by", "repo") ;;
+    shows("context-viewer:A6", "view in repo →", "leads", "to the repo's page") ;;
+    shows("context-viewer:A5", "chunks of the file", "content", "every chunk in full") ;;
+    shows("context-viewer:A5", "rule between chunks", "kind", "separator") .
+  eq pageSaid(unknownFile, SOUP) = shows("context-viewer:A13", "file page", "state", "Not Found") .
+
+  op acceptanceSaid : Soup -> Sayings .
+  eq acceptanceSaid(page(PAGE) SOUP) =
+    bodySaid(PAGE) ;; pageSaid(PAGE, SOUP) ;; failedSaid(page(PAGE) SOUP) ;;
+    (if isList(PAGE) then
+      chipSaid(SOUP) ;; spinnerSaid(SOUP) ;; emptySaid(SOUP) ;;
+      (if matching(SOUP) and not has(readFailed, SOUP) then cardSaid(SOUP) else nothingSaid fi)
+    else nothingSaid fi) .
+  eq acceptanceSaid(SOUP) = nothingSaid [owise] .
+
+  eq act('file-path-clicked) = "The reader clicks a file path." .
+  eq act('went-back-from-repo) = "The reader goes back to the repo list." .
+  eq act('went-back-from-global) = "The reader goes back to the global list." .
+  eq act('unknown-file-visited) = "The reader visits the page of a file that is not there." .
+  eq act('query-cleared) = "The reader clears the search." .
+  eq act('filters-cleared) = "The reader clears the filters." .
+  eq act('more-loaded) = "The reader presses Load more." .
+  eq act('read-fails) = "The read fails." .
+  eq claim("context-viewer:A4") = "a search keeps the filter, a chip keeps the query, clearing drops both." .
+  eq claim("context-viewer:A8") = "no page is loaded past the last one." .
+endm

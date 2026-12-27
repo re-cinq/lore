@@ -1,0 +1,52 @@
+*** A worker that lost its lease writes nothing more (FR11).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-LEASE is
+  including SOUP .
+  including PHRASES .
+
+  sorts Age .
+  ops renewedNow renewedLongAgo ranOut : -> Age [ctor] .
+
+  op renewal : Age -> Fact [ctor] .
+  ops leaseLost mayOutage partStaysOwed : -> Fact [ctor] .
+  op wroteAt : Age Bool -> Fact [ctor] .
+
+  vars AGE : Age .
+  vars LOST : Bool .
+  vars SOUP : Soup .
+
+  *** @stmt I92 @712f91fc before each write the lease is renewed if old; a lost or failed lease stops every write
+  rl [time-on-lease] : { renewal(renewedNow) SOUP } => { renewal(renewedLongAgo) SOUP } .
+  rl [lease-expires] : { renewal(renewedLongAgo) SOUP } => { renewal(ranOut) SOUP } .
+  crl [worker-renews-lease] : { renewal(renewedLongAgo) SOUP } => { renewal(renewedNow) SOUP }
+    if not has(leaseLost, SOUP) .
+  crl [renewal-finds-lease-lost] : { renewal(ranOut) SOUP } => { renewal(ranOut) partStaysOwed leaseLost SOUP }
+    if not has(leaseLost, SOUP) .
+  rl [renewal-fails] : { mayOutage SOUP } => { leaseLost partStaysOwed SOUP } .
+  op written : Age Soup -> Soup .
+  eq written(renewedNow, leaseLost SOUP) = none .
+  eq written(renewedNow, SOUP) = wroteAt(renewedNow, has(leaseLost, SOUP)) [owise] .
+  eq written(AGE, SOUP) = none [owise] .
+  op hasWritten : Soup -> Bool .
+  eq hasWritten(wroteAt(AGE, LOST) SOUP) = true .
+  eq hasWritten(SOUP) = false [owise] .
+  crl [worker-writes-to-mirror] : { renewal(AGE) SOUP } => { renewal(AGE) written(AGE, SOUP) SOUP }
+    if written(AGE, SOUP) =/= none /\ not hasWritten(SOUP) .
+  eq holds("ci-incremental-ingest:I92", wroteAt(AGE, LOST) SOUP) = AGE == renewedNow and not LOST .
+  eq holds("ci-incremental-ingest:I92", SOUP) = true [owise] .
+
+  eq say(renewal(renewedNow)) = "The lease was just renewed." .
+  eq say(renewal(renewedLongAgo)) = "The lease was renewed 30 s ago or more." .
+  eq say(renewal(ranOut)) = "The lease ran out." .
+  eq say(leaseLost) = "The lease is marked lost." .
+  eq say(wroteAt(AGE, LOST)) = "The worker writes." .
+  eq say(mayOutage) = "" .
+  eq say(partStaysOwed) = "The part is left to its holder." .
+  eq act('time-on-lease) = "Time passes on the lease." .
+  eq act('lease-expires) = "The lease expires." .
+  eq act('worker-renews-lease) = "The worker renews the lease." .
+  eq act('renewal-finds-lease-lost) = "A renewal renews no row." .
+  eq act('renewal-fails) = "Postgres is gone for a moment." .
+  eq act('worker-writes-to-mirror) = "The worker writes to the mirror." .
+  eq claim("ci-incremental-ingest:I92") = "nothing is written for a part whose lease is lost." .
+endm

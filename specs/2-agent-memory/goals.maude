@@ -1,0 +1,101 @@
+*** What the shipped system is for: later sessions, gap runs, pools, episodes, inspection, bounds.
+*** @spec 2-agent-memory spec.md#Goals
+mod AGENT-MEMORY-GOALS is
+  including AGENT-MEMORY-EPISODES .
+  including AGENT-MEMORY-SAFETY .
+
+  op inSession : Agent -> Fact [ctor] .
+  op gapRun : Agent Key -> Fact [ctor] .
+  op triedBefore : Agent Key -> Fact [ctor] .
+  op triedNow : Agent Key -> Fact [ctor] .
+  op skipped : Agent Key -> Fact [ctor] .
+  op findingFor : Agent Key -> Fact [ctor] .
+  op pooled : Agent Key -> Fact [ctor] .
+  op poolAsked : Agent -> Fact [ctor] .
+  op poolSearched : Agent -> Fact [ctor] .
+  op poolHit : Agent Agent Key -> Fact [ctor] .
+  op engineerAsks : Agent -> Fact [ctor] .
+  op engineerSaw : Agent -> Fact [ctor] .
+
+  vars ACTOR AGENT : Agent .
+  vars KEY : Key .
+  vars OLDID : FactId .
+  vars CONF : Confidence .
+  vars VALID : Validity .
+  vars VERSION : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt P1 @25e7c873 a memory written in one session is found by search in a later one, nothing loaded by hand
+  crl [session-ends] : { inSession(AGENT) mayWrite(AGENT, KEY) memory(AGENT, KEY, VERSION, live) SOUP } =>
+    { memory(AGENT, KEY, VERSION, live) searcher(AGENT, scopedTo(AGENT), plain) SOUP }
+    if not has(searchLogged(AGENT), SOUP) .
+  ceq holds("2-agent-memory:P1", searchLogged(AGENT) memory(AGENT, KEY, VERSION, live) SOUP) = false
+    if not has(hit(AGENT, AGENT, KEY, live), SOUP) .
+  eq holds("2-agent-memory:P1", SOUP) = true [owise] .
+
+  *** @stmt P2 @ba9c0f74 a Lore agent remembers the candidates it tried and does not repeat them
+  op choose : Agent Key Soup -> Soup .
+  eq choose(AGENT, KEY, memory(AGENT, KEY, VERSION, live) SOUP) =
+    skipped(AGENT, KEY) memory(AGENT, KEY, VERSION, live) SOUP .
+  eq choose(AGENT, KEY, SOUP) = triedNow(AGENT, KEY) memory(AGENT, KEY, 1, live) SOUP [owise] .
+  rl [gap-run-considers] : { gapRun(AGENT, KEY) SOUP } => { choose(AGENT, KEY, SOUP) } .
+  eq holds("2-agent-memory:P2", triedBefore(AGENT, KEY) triedNow(AGENT, KEY) SOUP) = false .
+  eq holds("2-agent-memory:P2", SOUP) = true [owise] .
+
+  *** @stmt P3 @c5c182ca two agents share findings through a named pool
+  rl [finding-pooled] : { findingFor(AGENT, KEY) SOUP } => { memory(AGENT, KEY, 1, live) pooled(AGENT, KEY) SOUP } .
+  op poolHits : Agent Soup -> Soup .
+  eq poolHits(ACTOR, pooled(AGENT, KEY) SOUP) = poolHit(ACTOR, AGENT, KEY) poolHits(ACTOR, SOUP) .
+  eq poolHits(ACTOR, SOUP) = none [owise] .
+  op unshared : Soup -> Bool .
+  eq unshared(findingFor(AGENT, KEY) SOUP) = true .
+  eq unshared(SOUP) = false [owise] .
+  crl [pool-searched] : { poolAsked(ACTOR) SOUP } => { poolSearched(ACTOR) poolHits(ACTOR, SOUP) SOUP }
+    if not unshared(SOUP) .
+  ceq holds("2-agent-memory:P3", poolSearched(ACTOR) pooled(AGENT, KEY) SOUP) = false
+    if not has(poolHit(ACTOR, AGENT, KEY), SOUP) .
+  eq holds("2-agent-memory:P3", SOUP) = true [owise] .
+
+  *** @stmt P4 @925d6813 an episode's raw text becomes searchable facts and graph updates, unstructured
+  op factsStored : FactId -> Prop [ctor] .
+  op rowFor : FactId Soup -> Bool .
+  eq rowFor(OLDID, factRow(OLDID, CONF, VALID) SOUP) = true .
+  eq rowFor(OLDID, SOUP) = false [owise] .
+  eq { SOUP } |= factsStored(OLDID) = rowFor(OLDID, SOUP) .
+  eq promise("2-agent-memory:P4") = [] (there(unextracted(alpha)) -> <> factsStored(newFact))
+    /\ [] (there(ungraphed(alpha)) -> <> there(edge(alpha))) .
+
+  *** @stmt P5 @eeacef6d an engineer searches across all agents with no agent_id filter
+  rl [engineer-searches] : { engineerAsks(ACTOR) SOUP } =>
+    { engineerSaw(ACTOR) searchOf(ACTOR, orgWide, plain, SOUP) } .
+  ceq holds("2-agent-memory:P5", engineerSaw(ACTOR) memory(AGENT, KEY, VERSION, live) SOUP) = false
+    if not has(hit(ACTOR, AGENT, KEY, live), SOUP) .
+  eq holds("2-agent-memory:P5", SOUP) = true [owise] .
+
+  *** @stmt P6 @9b19337c memories stay bounded by the eviction policy; 100 concurrent agents are not walked
+  eq holds("2-agent-memory:P6", SOUP) = holds("2-agent-memory:R2", SOUP) .
+
+  eq say(inSession(AGENT)) = "" .
+  eq say(gapRun(AGENT, KEY)) = "" .
+  eq say(triedBefore(AGENT, KEY)) = agentName(AGENT) + " tried the " + keyName(KEY) + " candidate last week." .
+  eq say(triedNow(AGENT, KEY)) = agentName(AGENT) + " tries the " + keyName(KEY) + " candidate." .
+  eq say(skipped(AGENT, KEY)) = agentName(AGENT) + " skips the " + keyName(KEY) + " candidate." .
+  eq say(findingFor(AGENT, KEY)) = "" .
+  eq say(pooled(AGENT, KEY)) = called(AGENT, KEY) + " is in the pool." .
+  eq say(poolAsked(AGENT)) = "" .
+  eq say(poolSearched(AGENT)) = agentName(AGENT) + " searches the pool." .
+  eq say(poolHit(ACTOR, AGENT, KEY)) = "The pool gives " + agentName(ACTOR) + " " + called(AGENT, KEY) + "." .
+  eq say(engineerAsks(AGENT)) = "" .
+  eq say(engineerSaw(AGENT)) = "The engineer has searched all agents." .
+  eq act('session-ends) = "The session ends and a later one searches." .
+  eq act('gap-run-considers) = "A gap detection run considers a candidate." .
+  eq act('finding-pooled) = "An agent writes a finding to the pool." .
+  eq act('pool-searched) = "An agent searches the pool." .
+  eq act('engineer-searches) = "An engineer searches with no agent_id." .
+  eq claim("2-agent-memory:P1") = "a later session's search finds the memory." .
+  eq claim("2-agent-memory:P2") = "a tried candidate is not tried again." .
+  eq claim("2-agent-memory:P3") = "a pool search returns what was shared there." .
+  eq claim("2-agent-memory:P4") = "an episode ends up as facts and graph updates." .
+  eq claim("2-agent-memory:P5") = "a search with no agent_id covers every agent." .
+  eq claim("2-agent-memory:P6") = "eviction keeps an agent's memories bounded." .
+endm

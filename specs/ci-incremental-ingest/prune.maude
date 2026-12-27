@@ -1,0 +1,85 @@
+*** Deleted and replaced test files are pruned from the graph (FR4).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-PRUNE is
+  including SOUP .
+  including PHRASES .
+
+  sorts TestFile Row Code .
+  ops fileGone fileOther : -> TestFile [ctor] .
+  ops fileRow oldTitle newTitle : -> Row [ctor] .
+  ops onlyGoneCode sharedCode : -> Code [ctor] .
+
+  op row : TestFile Row -> Fact [ctor] .
+  op overlayRow : TestFile Row -> Fact [ctor] .
+  op covers : TestFile Code -> Fact [ctor] .
+  op codeNode : Code -> Fact [ctor] .
+  op cited : TestFile -> Fact [ctor] .
+  op brokenLink : TestFile -> Fact [ctor] .
+  op deletedPath : TestFile -> Fact [ctor] .
+  op carried : TestFile -> Fact [ctor] .
+  op pruned : TestFile -> Fact [ctor] .
+  op replaced : TestFile -> Fact [ctor] .
+
+  vars FILE OTHER : TestFile .
+  vars ROW : Row .
+  vars CODE : Code .
+  vars SOUP : Soup .
+
+  *** @stmt I8 @1821d71d a deleted file loses its subtree and citing edges; code another file covers survives
+  op pruneFile : TestFile Soup -> Soup .
+  eq pruneFile(FILE, row(FILE, ROW) SOUP) = pruneFile(FILE, SOUP) .
+  eq pruneFile(FILE, covers(FILE, CODE) SOUP) = collect(CODE, pruneFile(FILE, SOUP)) .
+  eq pruneFile(FILE, cited(FILE) SOUP) = brokenLink(FILE) pruneFile(FILE, SOUP) .
+  eq pruneFile(FILE, SOUP) = SOUP [owise] .
+  op collect : Code Soup -> Soup .
+  eq collect(CODE, covers(OTHER, CODE) SOUP) = covers(OTHER, CODE) SOUP .
+  eq collect(CODE, codeNode(CODE) SOUP) = SOUP [owise] .
+  eq collect(CODE, SOUP) = SOUP [owise] .
+  rl [lore-prunes-deleted-file] : { deletedPath(FILE) SOUP } => { pruned(FILE) pruneFile(FILE, SOUP) } .
+  op gone : TestFile Soup -> Bool .
+  eq gone(FILE, row(FILE, ROW) SOUP) = false .
+  eq gone(FILE, covers(FILE, CODE) SOUP) = false .
+  eq gone(FILE, cited(FILE) SOUP) = false .
+  eq gone(FILE, SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I8", pruned(FILE) SOUP) = gone(FILE, SOUP)
+    and (has(covers(fileOther, sharedCode), SOUP) implies has(codeNode(sharedCode), SOUP)) .
+  eq holds("ci-incremental-ingest:I8", SOUP) = true [owise] .
+
+  *** @stmt I9 @7e205d95 a report replaces the rows of each file it carries and leaves other files alone
+  op replaceRows : TestFile Soup -> Soup .
+  eq replaceRows(FILE, row(FILE, oldTitle) covers(FILE, onlyGoneCode) codeNode(onlyGoneCode) SOUP) =
+    row(FILE, newTitle) SOUP .
+  eq replaceRows(FILE, SOUP) = SOUP [owise] .
+  rl [report-replaces-file-rows] : { carried(FILE) SOUP } => { replaced(FILE) replaceRows(FILE, SOUP) } .
+  eq holds("ci-incremental-ingest:I9", replaced(FILE) row(FILE, oldTitle) SOUP) = false .
+  eq holds("ci-incremental-ingest:I9", replaced(fileGone) SOUP) =
+    has(row(fileOther, oldTitle), SOUP) or has(pruned(fileOther), SOUP) .
+  eq holds("ci-incremental-ingest:I9", SOUP) = true [owise] .
+
+  *** @stmt I10 @4f009357 the file's own row and every validated_by edge stay through a rename
+  eq holds("ci-incremental-ingest:I10", replaced(FILE) SOUP) =
+    has(pruned(FILE), SOUP) or (has(row(FILE, fileRow), SOUP) and not has(brokenLink(FILE), SOUP)) .
+  eq holds("ci-incremental-ingest:I10", SOUP) = true [owise] .
+
+  *** @stmt I11 @b62d67ec an overlay's report replaces rows in the overlay only, and no report reaches one now
+  eq holds("ci-incremental-ingest:I11", replaced(FILE) SOUP) =
+    has(overlayRow(fileGone, oldTitle), SOUP) .
+  eq holds("ci-incremental-ingest:I11", SOUP) = true [owise] .
+
+  eq say(row(FILE, ROW)) = "" .
+  eq say(overlayRow(FILE, ROW)) = "" .
+  eq say(covers(FILE, CODE)) = "" .
+  eq say(codeNode(CODE)) = "" .
+  eq say(cited(FILE)) = "A statement cites a test file." .
+  eq say(brokenLink(FILE)) = "The statement reports its link broken." .
+  eq say(deletedPath(FILE)) = "The delta names a deleted file." .
+  eq say(carried(FILE)) = "The report carries a file." .
+  eq say(pruned(FILE)) = "The file's subtree is pruned." .
+  eq say(replaced(FILE)) = "The file's rows are replaced." .
+  eq act('lore-prunes-deleted-file) = "lore-api prunes a deleted file." .
+  eq act('report-replaces-file-rows) = "lore-api replaces a carried file's rows." .
+  eq claim("ci-incremental-ingest:I8") = "a deleted file leaves nothing behind, and shared code survives." .
+  eq claim("ci-incremental-ingest:I9") = "a carried file keeps only the tests the report lists." .
+  eq claim("ci-incremental-ingest:I10") = "a rename breaks no statement's link." .
+  eq claim("ci-incremental-ingest:I11") = "no report touches an overlay." .
+endm

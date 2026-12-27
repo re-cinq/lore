@@ -1,0 +1,106 @@
+*** Episode storage: the facts every other part shares, and how a written episode is kept.
+*** @spec episode-ingestion spec.md#FR-1
+mod EPISODE-INGESTION-STORAGE is
+  including SOUP .
+  including CLOCK .
+  protecting SERVICE .
+
+  sorts Agent Content Given Source Ref .
+  subsort Source < Given .
+  ops claude nightly : -> Agent [ctor] .
+  *** kinds of text: two valid ones, an empty one and one of 50,000 characters or more
+  ops summary comment emptyText oversized : -> Content [ctor] .
+  ops session prReview ciRun manual : -> Source [ctor] .
+  op noSource : -> Given [ctor] .
+  ops noRef prOne prTwo : -> Ref [ctor] .
+
+  *** a write still to be made, and bookkeeping of one that was accepted
+  ops toWrite sent : Agent Content Given Ref -> Fact [ctor] .
+  op episode : Agent Content Source Ref Nat -> Fact [ctor] .
+  *** bookkeeping for FR-1.3: the row as it was first written
+  op original : Fact -> Fact [ctor] .
+  *** bookkeeping for FR-2.4: the row was made by a write that gave no source
+  op defaulted : Agent Content -> Fact [ctor] .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars GIVEN : Given .
+  vars SOURCE SOURCE2 : Source .
+  vars REF REF2 : Ref .
+  vars TIME TIME2 : Nat .
+  vars SOUP : Soup .
+  vars FACT : Fact .
+
+  eq sent(AGENT, CONTENT, GIVEN, REF) sent(AGENT, CONTENT, GIVEN, REF) = sent(AGENT, CONTENT, GIVEN, REF) .
+
+  op sourceOf : Given -> Source .
+  eq sourceOf(SOURCE) = SOURCE .
+  eq sourceOf(noSource) = manual .
+
+  op stored : Agent Content Soup -> Bool .
+  eq stored(AGENT, CONTENT, episode(AGENT, CONTENT, SOURCE, REF, TIME) SOUP) = true .
+  eq stored(AGENT, CONTENT, SOUP) = false [owise] .
+
+  *** every accepted write has its row
+  op allStored : Soup Soup -> Bool .
+  eq allStored(sent(AGENT, CONTENT, GIVEN, REF) SOUP, SOUP2:Soup) =
+    stored(AGENT, CONTENT, SOUP2:Soup) and allStored(SOUP, SOUP2:Soup) .
+  eq allStored(SOUP, SOUP2:Soup) = true [owise] .
+
+  *** @stmt E26 @2808b0ba the episodes table stores the raw data of each episode written
+  eq holds("episode-ingestion:E26", SOUP) = allStored(SOUP, SOUP) .
+
+  *** @stmt E27 @a6caee7b an episode has id, agent, content, source, optional ref, embedding and creation time
+  eq scenario("episode-ingestion:E27") =
+    original(episode(claude, summary, ciRun, prOne, 1)) episode(claude, summary, ciRun, prOne, 1)
+    == newRow(claude, summary, ciRun, prOne, 1) .
+
+  op newRow : Agent Content Given Ref Nat -> Soup .
+  eq newRow(AGENT, CONTENT, GIVEN, REF, TIME) =
+    episode(AGENT, CONTENT, sourceOf(GIVEN), REF, TIME)
+    original(episode(AGENT, CONTENT, sourceOf(GIVEN), REF, TIME)) .
+
+  *** @stmt E28 @6d7e224d an episode is never updated once written
+  op unchanged : Soup Soup -> Bool .
+  eq unchanged(original(FACT) SOUP, SOUP2:Soup) = has(FACT, SOUP2:Soup) and unchanged(SOUP, SOUP2:Soup) .
+  eq unchanged(SOUP, SOUP2:Soup) = true [owise] .
+  eq holds("episode-ingestion:E28", SOUP) = unchanged(SOUP, SOUP) .
+
+  *** @stmt E29 @70a20e42 writing the same content twice for one agent does nothing the second time
+  eq holds("episode-ingestion:E29",
+      episode(AGENT, CONTENT, SOURCE, REF, TIME) episode(AGENT, CONTENT, SOURCE2, REF2, TIME2) SOUP) = false .
+  eq holds("episode-ingestion:E29", SOUP) = true [owise] .
+
+  eq say(toWrite(AGENT, CONTENT, GIVEN, REF)) =
+    called(AGENT) + " has " + named(CONTENT) + " to write, " + marked(GIVEN) + ", " + cited(REF) + "." .
+  eq say(sent(AGENT, CONTENT, GIVEN, REF)) =
+    called(AGENT) + "'s write of " + named(CONTENT) + " (" + marked(GIVEN) + ", " + cited(REF) + ") is accepted." .
+  eq say(episode(AGENT, CONTENT, SOURCE, REF, TIME)) =
+    "An episode of " + named(CONTENT) + " by " + called(AGENT) + " is stored, " + marked(SOURCE) + ", " +
+    cited(REF) + "." .
+  eq say(original(FACT)) = "" .
+  eq say(defaulted(AGENT, CONTENT)) = "" .
+
+  op called : Agent -> String .
+  eq called(claude) = "Claude" .
+  eq called(nightly) = "The nightly job" .
+  op named : Content -> String .
+  eq named(summary) = "a session summary" .
+  eq named(comment) = "a review comment" .
+  eq named(emptyText) = "an empty text" .
+  eq named(oversized) = "an oversized text" .
+  op marked : Given -> String .
+  eq marked(noSource) = "no source given" .
+  eq marked(session) = "source session" .
+  eq marked(prReview) = "source pr-review" .
+  eq marked(ciRun) = "source ci" .
+  eq marked(manual) = "source manual" .
+  op cited : Ref -> String .
+  eq cited(noRef) = "no ref" .
+  eq cited(prOne) = "ref owner/repo#42" .
+  eq cited(prTwo) = "ref owner/repo#43" .
+
+  eq claim("episode-ingestion:E26") = "every accepted write has its episode in the table." .
+  eq claim("episode-ingestion:E28") = "an episode is never updated once written." .
+  eq claim("episode-ingestion:E29") = "one agent has at most one episode of the same content." .
+endm

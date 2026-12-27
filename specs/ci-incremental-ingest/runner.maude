@@ -1,0 +1,97 @@
+*** The runner's handshake: what it diffs against, and when it posts nothing (FR5).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-RUNNER is
+  including CI-INCREMENTAL-INGEST-SCOPE .
+
+  sorts Pointer .
+  ops absentState reachable unreachable laterOnBranch branchReset otherLine noFetch : -> Pointer [ctor] .
+
+  op recorded : Pointer -> Fact [ctor] .
+  op fullFlag : Bool -> Fact [ctor] .
+  op sentAlready : Bool -> Fact [ctor] .
+  op conflicts : Nat -> Fact [ctor] .
+  ops planning nullBase observedBase wholeContent diffContent stoppedQuietly sentPost failedStep
+    webhookUsed routesAbsent : -> Fact [ctor] .
+
+  vars RECORD : Pointer .
+  vars FULL SENT : Bool .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt I32 @b30ff3d3 a run older than the recorded commit posts nothing and succeeds
+  *** @stmt I33 @ac87f0f5 a reset branch, or a HEAD the record does not descend from, posts as before
+  *** @stmt I34 @d7924fe8 a branch that cannot be fetched posts as before
+  *** @stmt I35 @9721a512 a run that already sent a chunk never stops after a 409
+  *** @stmt I36 @3e997081 a --full run posts whatever is recorded
+  *** @stmt I25 @8978a9a0 no state is a full ingest; an unreachable one sends all with the observed base
+  op planned : Pointer Bool Bool -> Soup .
+  eq planned(laterOnBranch, false, false) = stoppedQuietly .
+  eq planned(absentState, FULL, SENT) = nullBase wholeContent sentPost .
+  eq planned(unreachable, FULL, SENT) = observedBase wholeContent sentPost .
+  eq planned(laterOnBranch, false, true) = observedBase wholeContent sentPost .
+  eq planned(RECORD, true, SENT) = observedBase wholeContent sentPost [owise] .
+  eq planned(RECORD, FULL, SENT) = observedBase diffContent sentPost [owise] .
+  rl [runner-plans-post] : { planning recorded(RECORD) fullFlag(FULL) sentAlready(SENT) SOUP } =>
+    { recorded(RECORD) fullFlag(FULL) sentAlready(SENT) planned(RECORD, FULL, SENT) conflicts(0) } .
+  rl [runner-rediffs-once] : { sentPost conflicts(0) SOUP } => { sentPost conflicts(1) SOUP } .
+  rl [runner-fails-on-second-409] : { sentPost conflicts(1) SOUP } => { failedStep conflicts(2) SOUP } .
+  rl [runner-falls-back-to-webhook] : { routesAbsent SOUP } => { webhookUsed SOUP } .
+
+  eq holds("ci-incremental-ingest:I25", recorded(RECORD) nullBase SOUP) = RECORD == absentState .
+  eq holds("ci-incremental-ingest:I25", recorded(unreachable) diffContent SOUP) = false .
+  *** a test whose run reported no coverage is always in the delta
+  eq holds("ci-incremental-ingest:I25", ranAffected SOUP) = has(bareTestPosted, SOUP) .
+  eq holds("ci-incremental-ingest:I25", SOUP) = not has(failedStep, SOUP) or has(conflicts(2), SOUP) [owise] .
+  eq holds("ci-incremental-ingest:I32",
+    recorded(laterOnBranch) fullFlag(false) sentAlready(false) sentPost SOUP) = false .
+  eq holds("ci-incremental-ingest:I32", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I33", recorded(branchReset) stoppedQuietly SOUP) = false .
+  eq holds("ci-incremental-ingest:I33", recorded(otherLine) stoppedQuietly SOUP) = false .
+  eq holds("ci-incremental-ingest:I33", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I34", recorded(noFetch) stoppedQuietly SOUP) = false .
+  eq holds("ci-incremental-ingest:I34", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I35", sentAlready(true) stoppedQuietly SOUP) = false .
+  eq holds("ci-incremental-ingest:I35", recorded(laterOnBranch) sentAlready(true) diffContent SOUP) = false .
+  eq holds("ci-incremental-ingest:I35", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I36", fullFlag(true) stoppedQuietly SOUP) = false .
+  eq holds("ci-incremental-ingest:I36", SOUP) = true [owise] .
+
+  *** @stmt I37 @070efee5 each ingest job runs one upload at a time, and a newer push replaces a queued run
+  op jobRuns : Nat -> Fact [ctor] .
+  ops pushWaiting queuedRun : -> Fact [ctor] .
+  eq queuedRun queuedRun = queuedRun .
+  rl [tests-push-queues] : { pushWaiting jobRuns(1) SOUP } => { queuedRun jobRuns(1) SOUP } .
+  eq holds("ci-incremental-ingest:I37", jobRuns(COUNT) SOUP) = COUNT <= 1 .
+  eq holds("ci-incremental-ingest:I37", SOUP) = true [owise] .
+
+  eq say(recorded(RECORD)) = "Lore holds a recorded state." .
+  eq say(fullFlag(FULL)) = "" .
+  eq say(sentAlready(SENT)) = "" .
+  eq say(conflicts(COUNT)) = "" .
+  eq say(planning) = "" .
+  eq say(nullBase) = "The test delta's base is null." .
+  eq say(observedBase) = "The test delta's base is the observed commit." .
+  eq say(wholeContent) = "Everything is sent." .
+  eq say(diffContent) = "Only the diff is sent." .
+  eq say(stoppedQuietly) = "The run posts nothing and succeeds." .
+  eq say(sentPost) = "The runner posts the test delta." .
+  eq say(failedStep) = "The step fails." .
+  eq say(webhookUsed) = "The runner uses the chunked webhook." .
+  eq say(routesAbsent) = "lore-api serves no delta route." .
+  eq say(jobRuns(COUNT)) = "" .
+  eq say(pushWaiting) = "" .
+  eq say(queuedRun) = "A run waits." .
+  eq act('runner-plans-post) = "The runner plans its post." .
+  eq act('runner-rediffs-once) = "A 409 makes the runner re-diff." .
+  eq act('runner-fails-on-second-409) = "A second 409 comes." .
+  eq act('runner-falls-back-to-webhook) = "The runner falls back." .
+  eq act('tests-push-queues) = "A newer push arrives." .
+  eq claim("ci-incremental-ingest:I25") =
+    "the runner diffs by the recorded state and always sends tests without coverage." .
+  eq claim("ci-incremental-ingest:I32") = "an overtaken run posts nothing." .
+  eq claim("ci-incremental-ingest:I33") = "a reset or unrelated branch posts as before." .
+  eq claim("ci-incremental-ingest:I34") = "an unfetchable branch posts as before." .
+  eq claim("ci-incremental-ingest:I35") = "a half-sent upload is finished." .
+  eq claim("ci-incremental-ingest:I36") = "a full run always posts." .
+  eq claim("ci-incremental-ingest:I37") = "one upload runs at a time." .
+endm

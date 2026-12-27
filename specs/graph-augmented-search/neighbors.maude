@@ -1,0 +1,76 @@
+*** FR-2: the one-hop neighbours of the matched entities, over active edges, in either direction.
+*** @spec graph-augmented-search spec.md#FR-2
+mod GRAPH-AUGMENTED-SEARCH-NEIGHBORS is
+  including GRAPH-AUGMENTED-SEARCH-DETECTION .
+
+  sort Validity .
+  ops active retired : -> Validity [ctor] .
+  op edge : Link Validity -> Fact [ctor] .
+  op related : Link -> Item [ctor] .
+
+  vars NODE OTHER : Node .
+  vars NODES KNOWN : Nodes .
+  var LINK : Link .
+  vars LINKS STATED : Links .
+  var FLAG : Flag .
+  var ITEM : Item .
+  vars ITEMS RANKED FINAL : Items .
+  var SOUP : Soup .
+  vars TEXT REL : String .
+
+  op kind : Node -> String .
+  eq kind(database) = "store" .
+  eq kind(paymentsTeam) = "team" .
+  eq kind(NODE) = "service" [owise] .
+
+  op line : Link -> String .
+  *** @stmt B2 @f97dffaa results are formatted entity (type) --relation--> neighbor (type)
+  eq line(link(NODE, REL, OTHER)) =
+    called(NODE) + " (" + kind(NODE) + ") --" + REL + "--> " + called(OTHER) + " (" + kind(OTHER) + ")" .
+  eq scenario("graph-augmented-search:B2") =
+    line(link(billingService, "uses", database)) == "billing-service (service) --uses--> database (store)" .
+
+  op touches : Link Nodes -> Bool .
+  eq touches(link(NODE, REL, OTHER), NODES) = member(NODE, NODES) or member(OTHER, NODES) .
+  op neighbors : Nodes Soup -> Links .
+  ceq neighbors(NODES, edge(LINK, active) SOUP) = LINK & neighbors(NODES, SOUP) if touches(LINK, NODES) .
+  eq neighbors(NODES, SOUP) = noLink [owise] .
+
+  op has : Link Links -> Bool .
+  eq has(LINK, (LINKS & LINK & STATED)) = true .
+  eq has(LINK, LINKS) = false [owise] .
+  op stated : Items -> Links .
+  eq stated(recalled(TEXT, STATED) ++ ITEMS) = STATED & stated(ITEMS) .
+  eq stated(ITEMS) = noLink [owise] .
+  op graphCount : Items -> Nat .
+  eq graphCount(related(LINK) ++ ITEMS) = s graphCount(ITEMS) .
+  eq graphCount(ITEM ++ ITEMS) = graphCount(ITEMS) [owise] .
+  eq graphCount(noItem) = 0 .
+
+  *** every one of these edges is told, by a graph result or by a direct one
+  op covered : Links Items -> Bool .
+  eq covered(noLink, FINAL) = true .
+  eq covered(LINK & LINKS, FINAL) = (has(LINK, stated(FINAL)) or isShown(LINK, FINAL)) and covered(LINKS, FINAL) .
+  op isShown : Link Items -> Bool .
+  eq isShown(LINK, ITEMS ++ related(LINK) ++ FINAL) = true .
+  eq isShown(LINK, ITEMS) = false [owise] .
+  op sound : Items Nodes Soup -> Bool .
+  eq sound(related(LINK) ++ ITEMS, NODES, SOUP) =
+    has(edge(LINK, active), SOUP) and touches(LINK, NODES) and sound(ITEMS, NODES, SOUP) .
+  eq sound(recalled(TEXT, STATED) ++ ITEMS, NODES, SOUP) = sound(ITEMS, NODES, SOUP) .
+  eq sound(noItem, NODES, SOUP) = true .
+
+  *** @stmt B1 @4e29d5c3 each matched entity gets its one-hop neighbors, over active edges only
+  eq holds("graph-augmented-search:B1", answered(setTrue, RANKED, FINAL) matched(NODES, KNOWN) SOUP) =
+    sound(FINAL, NODES, SOUP) and (graphCount(FINAL) >= 10 or covered(neighbors(NODES, SOUP), FINAL)) .
+  eq holds("graph-augmented-search:B1", SOUP) = true [owise] .
+
+  *** @stmt B3 @2d4776c6 at most 10 graph results in total
+  eq holds("graph-augmented-search:B3", answered(FLAG, RANKED, FINAL) SOUP) = graphCount(FINAL) <= 10 .
+  eq holds("graph-augmented-search:B3", SOUP) = true [owise] .
+
+  eq say(edge(LINK, active)) = "Active edge: " + line(LINK) + "." .
+  eq say(edge(LINK, retired)) = "Retired edge: " + line(LINK) + "." .
+  eq claim("graph-augmented-search:B1") = "each matched entity gets its one-hop neighbors over active edges." .
+  eq claim("graph-augmented-search:B3") = "there are at most 10 graph results." .
+endm

@@ -1,0 +1,72 @@
+*** FR-4 and the scope: the graph_augment parameter, what a search does with it, and what stays out.
+*** @spec graph-augmented-search spec.md#FR-4,In+Scope,Out+of+Scope
+mod GRAPH-AUGMENTED-SEARCH-PARAMETER is
+  including GRAPH-AUGMENTED-SEARCH-MERGING .
+
+  op idle : -> Fact [ctor] .
+  op asked : Flag -> Fact [ctor] .
+  op merged : Flag Items -> Fact [ctor] .
+  op contextGiven : Items -> Fact [ctor] .
+
+  vars NODES KNOWN : Nodes .
+  var FLAG : Flag .
+  vars ITEMS RANKED FINAL : Items .
+  var SOUP : Soup .
+
+  *** @stmt F1 @51b4d964 the graph_augment parameter on lore_search_memory
+  *** @stmt D1 @8110266b lore_search_memory takes graph_augment, false by default
+  rl [search-without-parameter] : { idle SOUP } => { asked(omitted) SOUP } .
+  rl [search-with-false] : { idle SOUP } => { asked(setFalse) SOUP } .
+  rl [search-with-true] : { idle SOUP } => { asked(setTrue) SOUP } .
+  rl [results-ranked] : { asked(FLAG) SOUP } => { merged(FLAG, direct(SOUP)) SOUP } .
+  crl [plain-answered] : { merged(FLAG, RANKED) SOUP } => { answered(FLAG, RANKED, RANKED) SOUP }
+    if FLAG =/= setTrue .
+  *** @stmt F2 @c511b3f1 entity names are detected in the results
+  *** @stmt F3 @953eb128 one-hop neighbors are retrieved
+  *** @stmt F4 @c5ff7ec8 results are merged with source tagging
+  rl [graph-augmented] : { merged(setTrue, RANKED) SOUP } =>
+    { answered(setTrue, RANKED, augment(RANKED, SOUP)) matched(found(cache(SOUP), RANKED), cache(SOUP)) SOUP } .
+
+  *** @stmt D2 @c5b41116 when false, behavior is unchanged
+  *** @stmt G2 @3e711808 augmentation is opt-in, never true by default
+  eq holds("graph-augmented-search:D2", answered(FLAG, RANKED, FINAL) SOUP) =
+    FLAG == setTrue or FINAL == direct(SOUP) .
+  eq holds("graph-augmented-search:D2", SOUP) = true [owise] .
+  eq holds("graph-augmented-search:G2", answered(omitted, RANKED, FINAL) SOUP) = graphCount(FINAL) == 0 .
+  eq holds("graph-augmented-search:G2", SOUP) = true [owise] .
+
+  *** @stmt D3 @1bed6202 when true, graph augmentation runs after the RRF merge
+  eq holds("graph-augmented-search:D3", matched(NODES, KNOWN) answered(FLAG, RANKED, FINAL) SOUP) =
+    FLAG == setTrue and RANKED == direct(SOUP) .
+  eq holds("graph-augmented-search:D3", matched(NODES, KNOWN) SOUP) = false [owise] .
+  eq holds("graph-augmented-search:D3", SOUP) = true [owise] .
+
+  *** @stmt G1 @9d2b4e9f no multi-hop traversal in search augmentation
+  eq holds("graph-augmented-search:G1", answered(setTrue, RANKED, FINAL) matched(NODES, KNOWN) SOUP) =
+    sound(FINAL, NODES, SOUP) .
+  eq holds("graph-augmented-search:G1", SOUP) = true [owise] .
+
+  *** @stmt G3 @69a085c6 lore_assemble_context gets no graph augmentation
+  rl [context-assembled] : { idle SOUP } => { contextGiven(direct(SOUP)) SOUP } .
+  eq holds("graph-augmented-search:G3", contextGiven(ITEMS) SOUP) = graphCount(ITEMS) == 0 .
+  eq holds("graph-augmented-search:G3", SOUP) = true [owise] .
+
+  eq say(idle) = "" .
+  eq say(asked(omitted)) = "The search is asked without graph_augment." .
+  eq say(asked(setFalse)) = "The search is asked with graph_augment=false." .
+  eq say(asked(setTrue)) = "The search is asked with graph_augment=true." .
+  eq say(merged(FLAG, RANKED)) = "RRF has ranked:" + told(RANKED) .
+  eq say(contextGiven(ITEMS)) = "The context holds:" + told(ITEMS) .
+  eq act('search-without-parameter) = "An agent searches for database performance." .
+  eq act('search-with-false) = "An agent searches for database performance with graph_augment=false." .
+  eq act('search-with-true) = "An agent searches for database performance with graph_augment=true." .
+  eq act('results-ranked) = "The results are ranked by RRF." .
+  eq act('plain-answered) = "The search answers without augmentation." .
+  eq act('graph-augmented) = "The results are augmented from the graph." .
+  eq act('context-assembled) = "An agent assembles context." .
+  eq claim("graph-augmented-search:D2") = "without graph_augment the search is unchanged." .
+  eq claim("graph-augmented-search:D3") = "augmentation runs after the RRF merge." .
+  eq claim("graph-augmented-search:G1") = "no traversal goes beyond one hop." .
+  eq claim("graph-augmented-search:G2") = "augmentation is never on by default." .
+  eq claim("graph-augmented-search:G3") = "context assembly is not augmented." .
+endm

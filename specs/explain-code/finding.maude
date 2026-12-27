@@ -1,0 +1,69 @@
+*** Which spec statements reach a span of selected lines.
+*** @spec explain-code spec.md#Finding
+mod EXPLAIN-CODE-FINDING is
+  including SOUP .
+  protecting PHRASES .
+
+  *** a span is some lines of a file, with the code they hold; backwards ends before it starts
+  sorts Span Way Cite Cites .
+  subsort Cite < Cites .
+  ops tested implemented covered bare busy backwards : -> Span [ctor] .
+  ops byTest byCode byCoverage : -> Way [ctor] .
+  op cite : Nat Way -> Cite [ctor] .
+  op noCite : -> Cites [ctor] .
+  op __ : Cites Cites -> Cites [ctor assoc comm id: noCite] .
+
+  *** linked: a statement of this repository; elsewhere: one of another repository on the same path and lines
+  ops linked elsewhere : Span Nat Way -> Fact [ctor] .
+  op find : Span -> Fact [ctor] .
+  op found : Span Cites -> Fact [ctor] .
+
+  vars SPAN : Span .
+  vars WAY : Way .
+  vars CITES : Cites .
+  vars NUMBER : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt F1 @9e44dc02 a statement validated by a test declared within the lines reaches them
+  *** @stmt F2 @1dd2dd6b a statement implemented by a code chunk within the lines reaches them
+  *** @stmt F3 @0810f695 a statement whose test coverage overlaps the lines reaches them
+  op reached : Span Soup -> Cites .
+  eq reached(SPAN, linked(SPAN, NUMBER, WAY) SOUP) = cite(NUMBER, WAY) reached(SPAN, SOUP) .
+  eq reached(SPAN, SOUP) = noCite [owise] .
+  rl [statements-looked-up] : { find(SPAN) SOUP } => { found(SPAN, reached(SPAN, SOUP)) SOUP } .
+
+  op missed : Way Soup -> Bool .
+  eq missed(WAY, linked(SPAN, NUMBER, WAY) found(SPAN, cite(NUMBER, WAY) CITES) SOUP) =
+    missed(WAY, found(SPAN, cite(NUMBER, WAY) CITES) SOUP) .
+  eq missed(WAY, linked(SPAN, NUMBER, WAY) found(SPAN, CITES) SOUP) = true [owise] .
+  eq missed(WAY, SOUP) = false [owise] .
+  eq holds("explain-code:F1", SOUP) = not missed(byTest, SOUP) .
+  eq holds("explain-code:F2", SOUP) = not missed(byCode, SOUP) .
+  eq holds("explain-code:F3", SOUP) = not missed(byCoverage, SOUP) .
+
+  *** @stmt F4 @2c1b14a8 lines no statement reaches have no statements
+  op linksAny : Span Soup -> Bool .
+  eq linksAny(SPAN, linked(SPAN, NUMBER, WAY) SOUP) = true .
+  eq linksAny(SPAN, SOUP) = false [owise] .
+  ceq holds("explain-code:F4", found(SPAN, CITES) SOUP) = false
+    if not linksAny(SPAN, SOUP) and CITES =/= noCite .
+  eq holds("explain-code:F4", SOUP) = true [owise] .
+
+  op spanName : Span -> String .
+  eq spanName(tested) = "the tested lines" .
+  eq spanName(implemented) = "the implementing lines" .
+  eq spanName(covered) = "the covered lines" .
+  eq spanName(bare) = "the unlinked lines" .
+  eq spanName(busy) = "the lines with four statements" .
+  eq spanName(backwards) = "a span ending before it starts" .
+
+  eq say(linked(SPAN, NUMBER, WAY)) = "Statement " + string(NUMBER, 10) + " links " + spanName(SPAN) + "." .
+  eq say(elsewhere(SPAN, NUMBER, WAY)) = "Another repository links " + spanName(SPAN) + "." .
+  eq say(find(SPAN)) = "Statements are wanted for " + spanName(SPAN) + "." .
+  eq say(found(SPAN, CITES)) = "The statements of " + spanName(SPAN) + " are found." .
+  eq act('statements-looked-up) = "The statements of the lines are looked up." .
+  eq claim("explain-code:F1") = "a statement with a test declared in the lines reaches them." .
+  eq claim("explain-code:F2") = "a statement implemented in the lines reaches them." .
+  eq claim("explain-code:F3") = "a statement whose test covers the lines reaches them." .
+  eq claim("explain-code:F4") = "lines no statement reaches have no statements." .
+endm

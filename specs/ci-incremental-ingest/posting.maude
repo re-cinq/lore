@@ -1,0 +1,102 @@
+*** How the runner cuts a delta into chunks and retries its posts (FR5).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-POSTING is
+  including SOUP .
+  including PROMISE .
+  protecting SERVICE .
+
+  sorts Fault .
+  ops transportError serverError tooMany staleConflict clientError ownTimeout : -> Fault [ctor] .
+
+  op fault : Fault -> Fact [ctor] .
+  op attempts : Nat -> Fact [ctor] .
+  op treeSize : Nat -> Fact [ctor] .
+  op budget : Nat -> Fact [ctor] .
+  ops inFlight delivered gaveUp sizing rolloutOver : -> Fact [ctor] .
+
+  vars FAULT : Fault .
+  vars COUNT TREE : Nat .
+  vars SOUP : Soup .
+
+  op transient : Fault -> Bool .
+  eq transient(transportError) = true .
+  eq transient(serverError) = true .
+  eq transient(tooMany) = true .
+  eq transient(FAULT) = false [owise] .
+
+  *** @stmt I30 @68968f5e a post that times out is never retried
+  *** @stmt I31 @79740525 a delta post gets 7 attempts where the webhook path gets 3
+  crl [post-fails-and-retries] : { inFlight fault(FAULT) attempts(COUNT) SOUP } =>
+    { inFlight fault(FAULT) attempts(upTo(7, COUNT)) SOUP }
+    if transient(FAULT) /\ COUNT < 7 .
+  crl [post-gives-up] : { inFlight fault(FAULT) attempts(COUNT) SOUP } =>
+    { gaveUp fault(FAULT) attempts(COUNT) SOUP }
+    if not transient(FAULT) or COUNT >= 7 .
+  rl [rollout-ends] : { inFlight fault(serverError) rolloutOver SOUP } => { delivered SOUP } .
+  eq holds("ci-incremental-ingest:I30", fault(ownTimeout) attempts(COUNT) SOUP) = COUNT <= 1 .
+  eq holds("ci-incremental-ingest:I30", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I31", gaveUp fault(serverError) attempts(COUNT) SOUP) = COUNT == 7 .
+  eq holds("ci-incremental-ingest:I31", SOUP) = true [owise] .
+  eq promise("ci-incremental-ingest:I31") = <> [] ~ there(inFlight) .
+
+  *** @stmt I26 @a31377b7 a chunk's report stays under 8 MB where it can
+  *** @stmt I27 @438a55bf chunk budgets shrink for a large tree, never below 900 KB
+  op budgetFor : Nat -> Nat .
+  eq budgetFor(TREE) =
+    if TREE + 8000 <= 16384 then 8000
+    else if TREE + 900 >= 16384 then 900
+    else sd(16384, TREE) fi fi .
+  rl [runner-sizes-chunks] : { sizing treeSize(TREE) SOUP } => { budget(budgetFor(TREE)) } .
+  eq holds("ci-incremental-ingest:I26", budget(COUNT) SOUP) = COUNT <= 8000 .
+  eq holds("ci-incremental-ingest:I26", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I27", budget(COUNT) SOUP) = COUNT >= 900 .
+  eq holds("ci-incremental-ingest:I27", SOUP) = true [owise] .
+  eq scenario("ci-incremental-ingest:I27") = budgetFor(10000) == 6384 and budgetFor(20000) == 900 .
+
+  *** @stmt I28 @0e35d0ad a chunk takes files while its JSON stays within the budget, to the byte
+  op takes : Nat Nat Nat -> Bool .
+  vars USED SIZE LIMIT : Nat .
+  eq takes(USED, SIZE, LIMIT) = USED + SIZE <= LIMIT .
+  eq scenario("ci-incremental-ingest:I28") = takes(5, 3, 8) and not takes(5, 4, 8) .
+  op filling : Nat Nat -> Fact [ctor] .
+  op testFile : Nat -> Fact [ctor] .
+  crl [runner-adds-test-file] : { filling(USED, LIMIT) testFile(SIZE) SOUP } =>
+    { filling(USED + SIZE, LIMIT) SOUP } if takes(USED, SIZE, LIMIT) .
+  eq holds("ci-incremental-ingest:I28", filling(USED, LIMIT) SOUP) = USED <= LIMIT .
+  eq holds("ci-incremental-ingest:I28", SOUP) = true [owise] .
+  eq say(filling(USED, LIMIT)) = "The chunk holds " + string(USED, 10) + " KB." .
+  eq say(testFile(SIZE)) = "" .
+  eq act('runner-adds-test-file) = "A test file joins the chunk." .
+
+  *** @stmt I29 @217b8a32 a test file stays whole; the ingest route takes 16 MiB, other routes keep their limits
+  op postingSaid : Soup -> Sayings .
+  eq postingSaid(inFlight SOUP) =
+    answers("ci-incremental-ingest:I29", "POST /api/repos/{owner}/{repo}/ingest", "body limit", "16 MiB") .
+  eq postingSaid(SOUP) = nothingSaid [owise] .
+
+  op told : Fault -> String .
+  eq told(transportError) = "a transport error" .
+  eq told(serverError) = "a 5xx" .
+  eq told(tooMany) = "a 429" .
+  eq told(staleConflict) = "a 409" .
+  eq told(clientError) = "a client error" .
+  eq told(ownTimeout) = "its own timeout" .
+  eq say(fault(FAULT)) = "The post meets " + told(FAULT) + "." .
+  eq say(attempts(COUNT)) = "Attempts so far: " + string(COUNT, 10) + "." .
+  eq say(treeSize(TREE)) = "" .
+  eq say(budget(COUNT)) = "The budget is " + string(COUNT, 10) + " KB." .
+  eq say(inFlight) = "A post is in flight." .
+  eq say(delivered) = "The chunk is delivered." .
+  eq say(gaveUp) = "The runner gives up." .
+  eq say(sizing) = "" .
+  eq say(rolloutOver) = "" .
+  eq act('post-fails-and-retries) = "The post is retried." .
+  eq act('post-gives-up) = "The post is not retried." .
+  eq act('rollout-ends) = "The new pod starts." .
+  eq act('runner-sizes-chunks) = "The runner sizes its chunks." .
+  eq claim("ci-incremental-ingest:I26") = "a chunk budget is at most 8 MB." .
+  eq claim("ci-incremental-ingest:I27") = "a chunk budget is at least 900 KB." .
+  eq claim("ci-incremental-ingest:I28") = "a chunk fills to exactly its budget." .
+  eq claim("ci-incremental-ingest:I30") = "a timed out post is not retried." .
+  eq claim("ci-incremental-ingest:I31") = "a post gets seven attempts." .
+endm

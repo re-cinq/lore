@@ -1,0 +1,21 @@
+*** What Verification and Out of Scope state about the Context tab.
+*** @spec context-viewer spec.md#Verification,Out+of
+mod CONTEXT-VIEWER-SCOPE is
+  including CONTEXT-VIEWER-SOLUTION .
+
+  vars PAGE : Page .
+  vars SOUP : Soup .
+
+  *** @skip @36bfe417 type checking and building are outside what the model walks
+  *** @skip @8b2ff0b5 test coverage is outside what the model walks
+  *** @skip @74c8374f ingestion happens outside this tab, which the model does not walk
+
+  *** @stmt O2 @15d7e13c keyword search only, no semantic search on this tab
+  *** @stmt O3 @103e0a55 GitHub links assume main
+  op scopeSaid : Soup -> Sayings .
+  eq scopeSaid(page(PAGE) SOUP) =
+    (if isList(PAGE) then shows("context-viewer:O2", "search box", "matches by", "keyword") else nothingSaid fi) ;;
+    (if PAGE == unknownFile then nothingSaid
+     else shows("context-viewer:O3", "GitHub links", "branch", "main") fi) .
+  eq scopeSaid(SOUP) = nothingSaid [owise] .
+endm

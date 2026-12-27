@@ -1,0 +1,198 @@
+*** The VS Code command: the request, the hover, the CodeLens and the cache of answers.
+*** @spec explain-code spec.md#The+VS+Code
+mod EXPLAIN-CODE-VSCODE is
+  including EXPLAIN-CODE-ROUTE .
+  protecting SCREEN .
+
+  *** here a span stands for one file and exact code: what an answer is cached by
+  sorts Place Entry Entries .
+  subsort Entry < Entries .
+  ops lineOne lineThree midLine : -> Place [ctor] .
+  op entry : Span Reply -> Entry [ctor] .
+  op noEntry : -> Entries [ctor] .
+  op _,_ : Entries Entries -> Entries [ctor assoc id: noEntry] .
+
+  op inFile : Span Place -> Fact [ctor] .
+  op store : Entries -> Fact [ctor] .
+  op hint : Span Place -> Fact [ctor] .
+  op hover : Span Text Cites Nat -> Fact [ctor] .
+  op movable : Span Place Place -> Fact [ctor] .
+  op editable : Span Span -> Fact [ctor] .
+  op restartable : -> Fact [ctor] .
+  *** bookkeeping: what was sent, sent twice, saved in order, and lost on a restart
+  ops sent sentTwice : Span -> Fact [ctor] .
+  op history : Entries -> Fact [ctor] .
+  op forgot : -> Fact [ctor] .
+
+  *** the newest answers kept; a check states a smaller one
+  op cacheLimit : -> Nat .
+  eq cacheLimit = 300 [owise] .
+
+  vars SPAN OTHER : Span .
+  vars PLACE NEXT : Place .
+  vars REPLY : Reply .
+  vars ENTRY : Entry .
+  vars ENTRIES REST : Entries .
+  vars TEXT : Text .
+  vars CITE ONE TWO THREE : Cite .
+  vars CITES LISTED : Cites .
+  vars MODEL : Model .
+  vars COUNT MORE : Nat .
+  vars SOUP WHOLE : Soup .
+
+  eq sent(SPAN) sent(SPAN) = sent(SPAN) .
+  eq sentTwice(SPAN) sentTwice(SPAN) = sentTwice(SPAN) .
+
+  op cached : Span Entries -> Bool .
+  eq cached(SPAN, (REST, entry(SPAN, REPLY), ENTRIES)) = true .
+  eq cached(SPAN, ENTRIES) = false [owise] .
+  op dropped : Span Entries -> Entries .
+  eq dropped(SPAN, (REST, entry(SPAN, REPLY), ENTRIES)) = dropped(SPAN, (REST, ENTRIES)) .
+  eq dropped(SPAN, ENTRIES) = ENTRIES [owise] .
+  op take : Nat Entries -> Entries .
+  eq take(s COUNT, (ENTRY, ENTRIES)) = ENTRY, take(COUNT, ENTRIES) .
+  eq take(COUNT, ENTRIES) = noEntry [owise] .
+  op size : Cites -> Nat .
+  eq size(noCite) = 0 .
+  eq size(CITE CITES) = s size(CITES) .
+
+  *** @stmt V6 @ff23cf0a an answer is cached by file and exact code, so the same code is never asked twice
+  *** @stmt V10 @218d6227 the cache keeps the newest answers, dropping the oldest first
+  op save : Entry Entries -> Entries .
+  eq save(entry(SPAN, REPLY), ENTRIES) = take(cacheLimit, (entry(SPAN, REPLY), dropped(SPAN, ENTRIES))) [owise] .
+
+  *** @stmt V4 @a18f9925 a CodeLens above an explained span says what it is, and clicking opens the hover
+  *** @stmt V7 @8039f8a0 changed code has no cached answer and its hint goes away
+  *** @stmt V9 @da8c42a7 the hint follows its code within the file, only where the code starts a line
+  op redraw : Soup -> Soup .
+  op hints : Soup Entries -> Soup .
+  op noHints : Soup -> Soup .
+  eq noHints(hint(SPAN, PLACE) SOUP) = noHints(SOUP) .
+  eq noHints(SOUP) = SOUP [owise] .
+  eq redraw(store(ENTRIES) SOUP) = store(ENTRIES) hints(noHints(SOUP), ENTRIES) noHints(SOUP) .
+  eq hints(inFile(SPAN, PLACE) SOUP, ENTRIES) =
+    (if PLACE =/= midLine and cached(SPAN, ENTRIES) then hint(SPAN, PLACE) else none fi) hints(SOUP, ENTRIES) .
+  eq hints(SOUP, ENTRIES) = none [owise] .
+
+  *** @stmt V1 @c2e846f3 the extension posts the span and code to the route and reads back the explanation
+  crl [command-asks] : { inFile(SPAN, PLACE) store(ENTRIES) history(REST) SOUP } =>
+    { redraw(inFile(SPAN, PLACE) store(save(entry(SPAN, routeAnswer(SPAN, SOUP)), ENTRIES))
+      history((entry(SPAN, routeAnswer(SPAN, SOUP)), dropped(SPAN, REST))) sent(SPAN)
+      (if has(sent(SPAN), SOUP) then sentTwice(SPAN) else none fi) SOUP) }
+    if not cached(SPAN, ENTRIES) .
+
+  *** @stmt V2 @b1f19dc8 the hover shows the answer, then each statement with how it reaches the lines
+  *** @stmt V3 @e20bba90 no statement: the hover shows the answer alone
+  *** @stmt V5 @a222b20f the hover lists at most three statements and counts the rest
+  op render : Span Reply -> Fact .
+  eq render(SPAN, reply(TEXT, ONE TWO THREE LISTED, MODEL)) = hover(SPAN, TEXT, ONE TWO THREE, size(LISTED)) .
+  eq render(SPAN, reply(TEXT, CITES, MODEL)) = hover(SPAN, TEXT, CITES, 0) [owise] .
+
+  op noHovers : Soup -> Soup .
+  eq noHovers(hover(SPAN, TEXT, CITES, MORE) SOUP) = noHovers(SOUP) .
+  eq noHovers(SOUP) = SOUP [owise] .
+  op open : Span Soup -> Bool .
+  eq open(SPAN, hover(SPAN, TEXT, CITES, MORE) SOUP) = true .
+  eq open(SPAN, SOUP) = false [owise] .
+
+  crl [lens-clicked] : { hint(SPAN, PLACE) store((REST, entry(SPAN, REPLY), ENTRIES)) SOUP } =>
+    { render(SPAN, REPLY) hint(SPAN, PLACE) store((REST, entry(SPAN, REPLY), ENTRIES)) noHovers(SOUP) }
+    if not open(SPAN, SOUP) .
+
+  rl [code-moved] : { inFile(SPAN, PLACE) movable(SPAN, PLACE, NEXT) SOUP } =>
+    { redraw(inFile(SPAN, NEXT) movable(SPAN, NEXT, PLACE) noHovers(SOUP)) } .
+  rl [code-edited] : { inFile(SPAN, PLACE) editable(SPAN, OTHER) SOUP } =>
+    { redraw(inFile(OTHER, PLACE) editable(OTHER, SPAN) noHovers(SOUP)) } .
+
+  *** @stmt V8 @938c1ef6 the cache survives a restart of the editor
+  op restarted : Entries -> Entries .
+  eq restarted(ENTRIES) = ENTRIES [owise] .
+  rl [editor-restarted] : { restartable store(ENTRIES) SOUP } =>
+    { redraw(store(restarted(ENTRIES)) (if restarted(ENTRIES) == ENTRIES then none else forgot fi)
+      noHovers(SOUP)) } .
+
+  *** the CodeLens of each hinted span, read against the whole state
+  op lensSaid : Soup Soup -> Sayings .
+  eq lensSaid(hint(SPAN, PLACE) SOUP, store((REST, entry(SPAN, REPLY), ENTRIES)) WHOLE) =
+    shows("explain-code:V4", "codelens of " + spanName(SPAN), "slot", "above " + spanName(SPAN)) ;;
+    shows("explain-code:V4", "codelens of " + spanName(SPAN), "label",
+      if citesOf(REPLY) == noCite then "Lore doesn't know" else "What this does" fi) ;;
+    (if open(SPAN, WHOLE) then nothingSaid
+     else shows("explain-code:V4", "codelens of " + spanName(SPAN), "action", "lens-clicked") fi) ;;
+    lensSaid(SOUP, store((REST, entry(SPAN, REPLY), ENTRIES)) WHOLE) .
+  eq lensSaid(SOUP, WHOLE) = nothingSaid [owise] .
+  op vscodeSaid : Soup -> Sayings .
+  eq vscodeSaid(SOUP) = lensSaid(SOUP, SOUP) .
+
+  op wrong : Entries Soup -> Bool .
+  eq wrong(noEntry, SOUP) = false .
+  eq wrong((entry(SPAN, REPLY), ENTRIES), SOUP) = REPLY =/= routeAnswer(SPAN, SOUP) or wrong(ENTRIES, SOUP) .
+  ceq holds("explain-code:V1", store(ENTRIES) SOUP) = false if wrong(ENTRIES, SOUP) .
+  eq holds("explain-code:V1", SOUP) = true [owise] .
+
+  ceq holds("explain-code:V2", hover(SPAN, TEXT, CITES, MORE) SOUP) = false
+    if reached(SPAN, SOUP) =/= noCite and (TEXT =/= explanationText or CITES =/= reached(SPAN, SOUP)) .
+  eq holds("explain-code:V2", SOUP) = true [owise] .
+
+  ceq holds("explain-code:V3", hover(SPAN, TEXT, CITES, MORE) SOUP) = false
+    if reached(SPAN, SOUP) == noCite and (TEXT =/= idkText or CITES =/= noCite or MORE =/= 0) .
+  eq holds("explain-code:V3", SOUP) = true [owise] .
+
+  ceq holds("explain-code:V4", inFile(SPAN, PLACE) store(ENTRIES) SOUP) = false
+    if PLACE =/= midLine and cached(SPAN, ENTRIES) and not has(hint(SPAN, PLACE), SOUP) .
+  eq holds("explain-code:V4", SOUP) = true [owise] .
+
+  ceq holds("explain-code:V5", hover(SPAN, TEXT, CITES, MORE) SOUP) = false
+    if size(CITES) > 3 or size(CITES) + MORE =/= size(reached(SPAN, SOUP)) .
+  eq holds("explain-code:V5", SOUP) = true [owise] .
+
+  eq holds("explain-code:V6", sentTwice(SPAN) SOUP) = false .
+  eq holds("explain-code:V6", SOUP) = true [owise] .
+
+  ceq holds("explain-code:V7", hint(SPAN, PLACE) store(ENTRIES) SOUP) = false
+    if not has(inFile(SPAN, PLACE), SOUP) or not cached(SPAN, ENTRIES) .
+  eq holds("explain-code:V7", SOUP) = true [owise] .
+
+  eq holds("explain-code:V8", forgot SOUP) = false .
+  eq holds("explain-code:V8", SOUP) = true [owise] .
+
+  eq holds("explain-code:V9", hint(SPAN, midLine) SOUP) = false .
+  ceq holds("explain-code:V9", inFile(SPAN, PLACE) store(ENTRIES) SOUP) = false
+    if PLACE =/= midLine and cached(SPAN, ENTRIES) and not has(hint(SPAN, PLACE), SOUP) .
+  eq holds("explain-code:V9", SOUP) = true [owise] .
+
+  eq holds("explain-code:V10", history(REST) store(ENTRIES) SOUP) = ENTRIES == take(cacheLimit, REST) .
+  eq holds("explain-code:V10", SOUP) = true [owise] .
+
+  eq say(inFile(SPAN, lineOne)) = "The file holds " + spanName(SPAN) + " at line 1." .
+  eq say(inFile(SPAN, lineThree)) = "The file holds " + spanName(SPAN) + " at line 3." .
+  eq say(inFile(SPAN, midLine)) = "The file holds " + spanName(SPAN) + " in the middle of a line." .
+  eq say(store(ENTRIES)) = "" .
+  eq say(history(ENTRIES)) = "" .
+  eq say(hint(SPAN, PLACE)) = "A hint marks " + spanName(SPAN) + "." .
+  eq unsay(hint(SPAN, PLACE), SOUP) = "The hint of " + spanName(SPAN) + " leaves its old place." .
+  eq say(hover(SPAN, TEXT, CITES, MORE)) =
+    "The hover of " + spanName(SPAN) + " lists " + string(size(CITES), 10) + " statements and counts "
+    + string(MORE, 10) + " more." .
+  eq say(movable(SPAN, PLACE, NEXT)) = "" .
+  eq say(editable(SPAN, OTHER)) = "" .
+  eq say(restartable) = "" .
+  eq say(sent(SPAN)) = "The code of " + spanName(SPAN) + " is sent to the route." .
+  eq say(sentTwice(SPAN)) = "The same code of " + spanName(SPAN) + " is sent a second time." .
+  eq say(forgot) = "The cache is lost." .
+  eq act('command-asks) = "The developer runs the command on code with no cached answer." .
+  eq act('lens-clicked) = "The developer clicks the CodeLens." .
+  eq act('code-moved) = "The code moves within the file." .
+  eq act('code-edited) = "The code is changed." .
+  eq act('editor-restarted) = "The editor restarts." .
+  eq claim("explain-code:V1") = "the extension posts span and code and reads back the explanation." .
+  eq claim("explain-code:V2") = "the hover shows the answer, then each statement it rests on." .
+  eq claim("explain-code:V3") = "with no statement the hover shows the answer alone." .
+  eq claim("explain-code:V4") = "an explained span has a CodeLens above it." .
+  eq claim("explain-code:V5") = "the hover lists at most three statements and counts the rest." .
+  eq claim("explain-code:V6") = "the same code is never asked about twice." .
+  eq claim("explain-code:V7") = "changed code has no cached answer and no hint." .
+  eq claim("explain-code:V8") = "the cache survives a restart of the editor." .
+  eq claim("explain-code:V9") = "the hint follows its code and sits only where the code starts a line." .
+  eq claim("explain-code:V10") = "the cache keeps the newest answers, dropping the oldest first." .
+endm

@@ -1,0 +1,35 @@
+*** What the check of the episode ingestion spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load storage.maude
+load writing.maude
+load extraction.maude
+load search.maude
+load listing.maude
+load performance.maude
+load capture.maude
+load review.maude
+load bulk.maude
+load nfr-storage.maude
+load scope.maude
+load success.maude
+load spec.maude
+
+mod EPISODE-INGESTION-CHECK is
+  including EPISODE-INGESTION .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "episode-ingestion" .
+  eq horizon = 1 .
+  eq start("two agents") =
+    now(0) memoryFact toWrite(claude, summary, noSource, noRef) toWrite(nightly, summary, ciRun, noRef)
+    toWrite(claude, emptyText, session, noRef) .
+  eq start("two reviews") =
+    now(0) memoryFact toWrite(nightly, comment, prReview, prOne) toWrite(nightly, comment, prReview, prTwo)
+    toWrite(nightly, oversized, ciRun, noRef) .
+  eq start("a secret") = now(0) memoryFact toWrite(nightly, secretLog, ciRun, noRef) .
+  eq said(SOUP) =
+    writingSaid(SOUP) ;; searchSaid(SOUP) ;; performanceSaid(SOUP) ;; captureSaid(SOUP) ;; bulkSaid(SOUP)
+    ;; atRestSaid(SOUP) ;; scopeSaid(SOUP) ;; successSaid(SOUP) .
+endm

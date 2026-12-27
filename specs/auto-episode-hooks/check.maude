@@ -1,0 +1,20 @@
+*** What the check of the auto-episode hooks spec runs: the kernel, the parts, where a search starts.
+load ../../kernel/all.maude
+load session.maude
+load pr-review.maude
+load ci-failure.maude
+load install.maude
+load success.maude
+load spec.maude
+
+mod AUTO-EPISODE-HOOKS-CHECK is
+  including AUTO-EPISODE-HOOKS .
+  including STORY .
+
+  eq checked = "auto-episode-hooks" .
+  *** one world per capture: the three share no facts, and apart they stay small
+  eq start("session") = session(working) calls(0) hooks(1) installs(1) .
+  eq start("install") = hooks(0) installs(0) .
+  eq start("review") = unposted(reviewOne) unposted(reviewTwo) .
+  eq start("ci") = notRun(runOne) notRun(runTwo) notRun(runMain) .
+endm

@@ -1,0 +1,92 @@
+*** What lore-api does with one posted delta (FR3).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-DELTA is
+  including SOUP .
+  including PHRASES .
+  protecting SERVICE .
+
+  sorts Delta Store .
+  ops docsDelta reportDelta partialChunk finalChunk unknownKind badCommit testsNotList reportNotObject
+    badTracked deletionOnly resultsMissing branchReport staleDelta : -> Delta [ctor] .
+  ops withDgraph noDgraph : -> Store [ctor] .
+
+  op offered : Delta -> Fact [ctor] .
+  op deployed : Store -> Fact [ctor] .
+  op posted : Delta -> Fact [ctor] .
+  ops awaiting projectedGraph savedReport mirroredDelta advancedPointer stampedRepo prunedMain : -> Fact [ctor] .
+  op status : Nat -> Fact [ctor] .
+  op answeredState : String -> Fact [ctor] .
+
+  vars DELTA : Delta .
+  vars STORE : Store .
+  vars SOUP : Soup .
+
+  op malformed : Delta -> Bool .
+  eq malformed(unknownKind) = true .
+  eq malformed(badCommit) = true .
+  eq malformed(testsNotList) = true .
+  eq malformed(reportNotObject) = true .
+  eq malformed(badTracked) = true .
+  eq malformed(DELTA) = false [owise] .
+
+  *** @stmt I3 @c080aed1 a delta is projected in-process; bad input is a 400; only a settled main delta advances
+  op taken : Delta Store -> Soup .
+  eq taken(branchReport, STORE) = savedReport status(200) answeredState("branch") .
+  eq taken(staleDelta, STORE) = status(409) .
+  eq taken(partialChunk, STORE) = projectedBy(STORE) status(200) .
+  eq taken(DELTA, STORE) =
+    if malformed(DELTA) then status(400)
+    else projectedBy(STORE) evidence(DELTA, STORE) advancedPointer stampedRepo status(200) fi [owise] .
+  op projectedBy : Store -> Soup .
+  eq projectedBy(withDgraph) = projectedGraph .
+  eq projectedBy(noDgraph) = mirroredDelta .
+  op evidence : Delta Store -> Soup .
+  eq evidence(reportDelta, noDgraph) = savedReport .
+  eq evidence(finalChunk, noDgraph) = savedReport .
+  eq evidence(DELTA, STORE) = none [owise] .
+  op arriving : Delta -> Fact [ctor] .
+  eq say(arriving(DELTA)) = "" .
+  rl [ci-posts-delta] : { awaiting offered(DELTA) deployed(STORE) SOUP } => { arriving(DELTA) deployed(STORE) } .
+  rl [lore-takes-delta] : { arriving(DELTA) deployed(STORE) } =>
+    { posted(DELTA) deployed(STORE) taken(DELTA, STORE) } .
+
+  op writes : Soup -> Bool .
+  eq writes(SOUP) = has(projectedGraph, SOUP) or has(savedReport, SOUP) or has(mirroredDelta, SOUP)
+    or has(advancedPointer, SOUP) or has(stampedRepo, SOUP) .
+  op fine : Delta Soup -> Bool .
+  eq fine(partialChunk, SOUP) = not (has(advancedPointer, SOUP) or has(stampedRepo, SOUP)) .
+  eq fine(staleDelta, SOUP) = not writes(SOUP) .
+  eq fine(branchReport, SOUP) = not (has(projectedGraph, SOUP) or has(mirroredDelta, SOUP)
+    or has(advancedPointer, SOUP) or has(stampedRepo, SOUP) or has(prunedMain, SOUP)) .
+  eq fine(DELTA, SOUP) = if malformed(DELTA) then not writes(SOUP) else true fi [owise] .
+  eq holds("ci-incremental-ingest:I3", posted(DELTA) SOUP) = fine(DELTA, SOUP)
+    and not (has(projectedGraph, SOUP) and has(deployed(noDgraph), SOUP)) .
+  eq holds("ci-incremental-ingest:I3", SOUP) = true [owise] .
+  eq scenario("ci-incremental-ingest:I3") =
+    taken(resultsMissing, noDgraph) == mirroredDelta advancedPointer stampedRepo status(200) .
+
+  op deltaSaid : Soup -> Sayings .
+  eq deltaSaid(posted(DELTA) status(400) SOUP) =
+    answers("ci-incremental-ingest:I3", "POST /api/repos/{owner}/{repo}/ingest", "status", "400") .
+  eq deltaSaid(posted(DELTA) status(200) SOUP) =
+    answers("ci-incremental-ingest:I3", "POST /api/repos/{owner}/{repo}/ingest", "status", "200") .
+  eq deltaSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(offered(DELTA)) = "" .
+  eq say(deployed(STORE)) = "" .
+  eq say(posted(DELTA)) = "CI posts a delta." .
+  eq say(awaiting) = "" .
+  eq say(projectedGraph) = "The graph takes the delta." .
+  eq say(savedReport) = "The test report's evidence is saved." .
+  eq say(mirroredDelta) = "The delta is mirrored to Utopia." .
+  eq say(advancedPointer) = "The stored commit advances." .
+  eq say(stampedRepo) = "The repo is stamped as ingested." .
+  eq say(prunedMain) = "Main's test files are pruned." .
+  eq say(status(400)) = "lore-api answers 400." .
+  eq say(status(200)) = "lore-api answers 200." .
+  eq say(status(409)) = "lore-api answers 409." .
+  eq say(answeredState("branch")) = "The answer says branch." .
+  eq act('ci-posts-delta) = "CI posts one delta." .
+  eq act('lore-takes-delta) = "lore-api takes the delta." .
+  eq claim("ci-incremental-ingest:I3") = "a delta writes only what its shape and the deployment allow." .
+endm

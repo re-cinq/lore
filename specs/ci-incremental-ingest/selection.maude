@@ -1,0 +1,100 @@
+*** Which files belong to a doc kind and how they are packed, and the workflow that posts them (FR8, FR10).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-SELECTION is
+  including SOUP .
+  including PROMISE .
+
+  sorts Folder .
+  ops specsFolder specifyFolder adrsFolder declaredGlob : -> Folder [ctor] .
+
+  op picked : Folder Bool -> Bool .
+  *** @stmt I59 @a70c000b a kind's files are the markdown under its built-in prefixes
+  *** @stmt I60 @812ce08b a kind declared in the ingest file is selected by its globs instead
+  vars DECLARED : Bool .
+  eq picked(specsFolder, DECLARED) = not DECLARED .
+  eq picked(specifyFolder, DECLARED) = not DECLARED .
+  eq picked(adrsFolder, DECLARED) = false .
+  eq picked(declaredGlob, DECLARED) = DECLARED .
+  eq scenario("ci-incremental-ingest:I59") = picked(specifyFolder, false) and not picked(adrsFolder, false) .
+  eq scenario("ci-incremental-ingest:I60") = picked(declaredGlob, true) and not picked(specsFolder, true) .
+  eq holds("ci-incremental-ingest:I59", SOUP) = picked(specsFolder, false) .
+  eq holds("ci-incremental-ingest:I60", SOUP) = not picked(specsFolder, true) .
+
+  *** @stmt I64 @916ef06c the files and tracked come from the commit's tree, not the index
+  ops inCommit droppedFromIndex listedFile : -> Fact [ctor] .
+  rl [runner-lists-commit-tree] : { inCommit droppedFromIndex SOUP } => { listedFile droppedFromIndex SOUP } .
+  eq promise("ci-incremental-ingest:I64") = [] (there(inCommit) -> <> there(listedFile)) .
+
+  *** @stmt I65 @fe09ebdc an oversize ingest is chunked, deleted paths on the first chunk only
+  *** @stmt I66 @3d9a308a a doc chunk takes files within 150,000 bytes
+  op docChunk : Nat Nat -> Fact [ctor] .
+  op deletedOn : Nat -> Fact [ctor] .
+  op queuedFile : Nat -> Fact [ctor] .
+  vars USED SIZE NUMBER : Nat .
+  vars SOUP : Soup .
+  crl [runner-packs-file] : { docChunk(NUMBER, USED) queuedFile(SIZE) SOUP } =>
+    { docChunk(NUMBER, USED + SIZE) SOUP } if USED + SIZE <= 150000 .
+  crl [runner-starts-next-chunk] : { docChunk(NUMBER, USED) queuedFile(SIZE) SOUP } =>
+    { docChunk(s NUMBER, SIZE) SOUP } if USED + SIZE > 150000 .
+  eq holds("ci-incremental-ingest:I65", deletedOn(NUMBER) SOUP) = NUMBER == 1 .
+  eq holds("ci-incremental-ingest:I65", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I66", docChunk(NUMBER, USED) SOUP) = USED <= 150000 .
+  eq holds("ci-incremental-ingest:I66", SOUP) = true [owise] .
+
+  *** @stmt I77 @b0dcc88b the workflow posts docs with lore-code-trace and lets its retries run out without failing
+  ops docPushWaiting graphRunning graphQueued changedFilesPosted postFailing jobGreen : -> Fact [ctor] .
+  rl [doc-post-retries-run-out] : { postFailing SOUP } => { jobGreen SOUP } .
+  eq promise("ci-incremental-ingest:I77") = [] (there(postFailing) -> <> there(jobGreen)) .
+
+  *** @stmt I78 @21cc25b1 the graph job runs one at a time, a newer push replacing the queued run
+  op running : Nat -> Fact [ctor] .
+  eq graphQueued graphQueued = graphQueued .
+  rl [doc-push-queues-graph-job] : { docPushWaiting running(1) SOUP } =>
+    { changedFilesPosted graphQueued running(1) SOUP } .
+  rl [graph-job-finishes] : { running(1) graphQueued SOUP } => { running(1) SOUP } .
+  eq holds("ci-incremental-ingest:I78", graphQueued SOUP) = has(changedFilesPosted, SOUP) .
+  eq holds("ci-incremental-ingest:I78", SOUP) = true [owise] .
+  eq promise("ci-incremental-ingest:I78") = <> [] ~ there(graphQueued) .
+
+  *** @stmt I79 @c7283a02 the runner binary gets 7 fetch attempts before a warning skips the projection
+  op fetchTries : Nat -> Fact [ctor] .
+  ops warnedSkip : -> Fact [ctor] .
+  crl [workflow-retries-fetch] : { fetchTries(NUMBER) SOUP } => { fetchTries(upTo(7, NUMBER)) SOUP }
+    if NUMBER < 7 /\ not has(warnedSkip, SOUP) .
+  crl [workflow-skips-projection] : { fetchTries(7) SOUP } => { fetchTries(7) warnedSkip SOUP }
+    if not has(warnedSkip, SOUP) .
+  eq holds("ci-incremental-ingest:I79", fetchTries(NUMBER) warnedSkip SOUP) = NUMBER == 7 .
+  eq holds("ci-incremental-ingest:I79", SOUP) = true [owise] .
+
+  eq say(docChunk(NUMBER, USED)) = "A chunk holds " + string(USED, 10) + " bytes." .
+  eq say(deletedOn(NUMBER)) = "" .
+  eq say(queuedFile(SIZE)) = "" .
+  eq say(inCommit) = "" .
+  eq say(droppedFromIndex) = "" .
+  eq say(listedFile) = "The file is listed." .
+  eq act('runner-lists-commit-tree) = "The runner lists the commit's tree." .
+  eq say(docPushWaiting) = "" .
+  eq say(graphRunning) = "" .
+  eq say(graphQueued) = "A graph run waits." .
+  eq say(changedFilesPosted) = "" .
+  eq say(postFailing) = "The post keeps failing." .
+  eq say(jobGreen) = "The job stays green." .
+  eq say(running(NUMBER)) = "" .
+  eq say(fetchTries(NUMBER)) = "Fetch attempts: " + string(NUMBER, 10) + "." .
+  eq say(warnedSkip) = "The projection is skipped with a warning." .
+  eq act('runner-packs-file) = "A file joins the chunk." .
+  eq act('runner-starts-next-chunk) = "A file starts the next chunk." .
+  eq act('doc-post-retries-run-out) = "The retries run out." .
+  eq act('doc-push-queues-graph-job) = "A newer doc push arrives." .
+  eq act('graph-job-finishes) = "The queued run takes its turn." .
+  eq act('workflow-retries-fetch) = "The fetch is retried." .
+  eq act('workflow-skips-projection) = "The workflow gives up fetching." .
+  eq claim("ci-incremental-ingest:I59") = "built-in prefixes select specs." .
+  eq claim("ci-incremental-ingest:I60") = "declared globs replace the prefixes." .
+  eq claim("ci-incremental-ingest:I64") = "files are read from the commit's tree." .
+  eq claim("ci-incremental-ingest:I65") = "deleted paths ride the first chunk." .
+  eq claim("ci-incremental-ingest:I66") = "a doc chunk stays within 150,000 bytes." .
+  eq claim("ci-incremental-ingest:I77") = "a failing doc post does not fail the job." .
+  eq claim("ci-incremental-ingest:I78") = "a queued graph run has its files posted and runs in the end." .
+  eq claim("ci-incremental-ingest:I79") = "the projection is skipped only after seven attempts." .
+endm

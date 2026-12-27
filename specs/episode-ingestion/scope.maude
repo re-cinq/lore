@@ -1,0 +1,58 @@
+*** What is in scope, what is left out, and what the feature depends on.
+*** @spec episode-ingestion spec.md#In+Scope,Out+of+Scope,Dependencies
+mod EPISODE-INGESTION-SCOPE is
+  including EPISODE-INGESTION-SEARCH .
+  including EPISODE-INGESTION-NFR-STORAGE .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars GIVEN : Given .
+  vars SOURCE : Source .
+  vars REF : Ref .
+  vars TIME : Nat .
+  vars SOUP REST : Soup .
+
+  *** @stmt E49 @ceb77e92 the memory.episodes table holds the episodes
+  eq holds("episode-ingestion:E49", SOUP) = allStored(SOUP, SOUP) .
+
+  op scopeSaid : Soup -> Sayings .
+  *** @stmt E50 @4eed1a5d lore_write_episode and list_episodes are MCP tools
+  *** @stmt E55 @6bf3a1e3 no streaming ingestion; a batch is made of lore_write_episode calls
+  eq scopeSaid(SOUP) =
+    answers("episode-ingestion:E50", "lore_write_episode", "offered as", "an MCP tool") ;;
+    answers("episode-ingestion:E50", "list_episodes", "offered as", "an MCP tool") ;;
+    answers("episode-ingestion:E55", "lore_write_episode", "takes a stream", "no") ;;
+    answers("episode-ingestion:E55", "batch episode write", "made of", "lore_write_episode calls") .
+
+  *** @stmt E51 @b9d3152a the fact extraction pipeline is extended to episodes
+  eq holds("episode-ingestion:E51", SOUP) = linked(SOUP, SOUP) .
+
+  *** @stmt E52 @8a208a69 search is integrated with episode facts
+  eq holds("episode-ingestion:E52", SOUP) = covered(SOUP, SOUP, searched(claude, anyOrigin, SOUP)) .
+
+  op asked : Agent Content Soup -> Bool .
+  eq asked(AGENT, CONTENT, sent(AGENT, CONTENT, GIVEN, REF) SOUP) = true .
+  eq asked(AGENT, CONTENT, SOUP) = false [owise] .
+
+  op allAsked : Soup Soup -> Bool .
+  eq allAsked(episode(AGENT, CONTENT, SOURCE, REF, TIME) REST, SOUP) =
+    asked(AGENT, CONTENT, SOUP) and allAsked(REST, SOUP) .
+  eq allAsked(REST, SOUP) = true [owise] .
+
+  *** @stmt E53 @16df28b6 no hook creates an episode; an agent calls explicitly
+  eq holds("episode-ingestion:E53", SOUP) = allAsked(SOUP, SOUP) .
+
+  *** @stmt E54 @7292c84e no summarization: episodes are stored as-is
+  eq holds("episode-ingestion:E54", redacted(AGENT, CONTENT) SOUP) = false .
+  eq holds("episode-ingestion:E54", SOUP) = true [owise] .
+
+  *** @skip @5ce8f946 contradiction detection belongs to the temporal-fact-invalidation spec, which has no model here
+  *** @skip @fb2933bf which code runs the extraction is outside what the model walks
+  *** @skip @201f60e8 which code runs the search is outside what the model walks
+
+  eq claim("episode-ingestion:E49") = "every accepted write has its row in memory.episodes." .
+  eq claim("episode-ingestion:E51") = "the pipeline links each fact to its episode." .
+  eq claim("episode-ingestion:E52") = "search includes the facts of episodes." .
+  eq claim("episode-ingestion:E53") = "an episode exists only where an agent called for it." .
+  eq claim("episode-ingestion:E54") = "an episode is stored as it was written." .
+endm

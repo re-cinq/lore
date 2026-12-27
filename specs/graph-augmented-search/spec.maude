@@ -1,0 +1,5 @@
+*** lore_search_memory with graph_augment: the whole spec, made of its parts.
+*** @spec graph-augmented-search spec.md
+mod GRAPH-AUGMENTED-SEARCH is
+  including GRAPH-AUGMENTED-SEARCH-SUCCESS .
+endm

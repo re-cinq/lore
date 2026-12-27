@@ -1,0 +1,199 @@
+*** The test gates a change passes on its way to production, and the helpers whose behaviour the spec states.
+*** @spec deployment-testing spec.md
+mod DEPLOYMENT-TESTING is
+  including SOUP .
+  protecting PHRASES .
+  including PROMISE .
+
+  sorts Stage Result TaskType Handler Cause Outcome Thrown .
+  ops proposed merged built deployed : -> Stage [ctor] .
+  ops passed failed : -> Result [ctor] .
+
+  op change : Stage -> Fact [ctor] .
+  ops unitTests integrationTests smokeTests : Result -> Fact [ctor] .
+  op githubIssue : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RESULT : Result .
+
+  *** @skip @c91300ba describes the repository before this feature, not behaviour of it
+  *** @skip @26fc715e describes the repository before this feature, not behaviour of it
+  *** @skip @58b0faa2 describes the repository before this feature, not behaviour of it
+  *** @skip @801860c2 describes the repository before this feature, not behaviour of it
+  *** @skip @536b12c8 describes the repository before this feature, not behaviour of it
+  *** @skip @f8513565 describes the repository before this feature, not behaviour of it
+
+  *** @skip @5442e079 what a test file covers is repository content, not a state the model walks
+  *** @skip @8c198f00 what a test file covers is repository content, not a state the model walks
+  *** @skip @4a6c37ef what a test file covers is repository content, not a state the model walks
+  *** @skip @d61a50f6 what a test file covers is repository content, not a state the model walks
+  *** @skip @d392ae11 what a test file covers is repository content, not a state the model walks
+  *** @skip @1185dd6c what a test file covers is repository content, not a state the model walks
+  *** @skip @8fd425ae what a test file covers is repository content, not a state the model walks
+  *** @skip @77ff324d what a test file covers is repository content, not a state the model walks
+  *** @skip @a8e66c9d what a test file covers is repository content, not a state the model walks
+  *** @skip @6f65f2d5 what a test file covers is repository content, not a state the model walks
+  *** @skip @f97a2ec8 what a test file covers is repository content, not a state the model walks
+  *** @skip @df25107b what a test file covers is repository content, not a state the model walks
+  *** @skip @174ab11e what a test file covers is repository content, not a state the model walks
+  *** @skip @0b8a78d7 what a test file covers is repository content, not a state the model walks
+  *** @skip @926652e1 what a test file covers is repository content, not a state the model walks
+
+  *** @skip @fdb7c763 a limit on what tests are written, not behaviour the model walks
+  *** @skip @9b9721e9 how a test is written (mocking) is inside the test code
+  *** @skip @0842a91f how a test is written (mocking) is inside the test code
+  *** @skip @4dbc7ed1 how a test is written (mocking) is inside the test code
+  *** @skip @cefae510 how a test is written (mocking) is inside the test code
+
+  *** @skip @ae661da8 the order the work is done in, not behaviour of the result
+  *** @skip @6d5c1731 the order the work is done in, not behaviour of the result
+  *** @skip @0d939075 the order the work is done in, not behaviour of the result
+  *** @skip @72b1e112 the order the work is done in, not behaviour of the result
+
+  rl [unit-tests-run] : { change(proposed) SOUP } => { change(proposed) unitRun(passed, SOUP) } .
+  rl [unit-tests-fail] : { change(proposed) SOUP } => { change(proposed) unitRun(failed, SOUP) } .
+
+  *** the first result of a run stands
+  op unitRun : Result Soup -> Soup .
+  eq unitRun(RESULT, unitTests(passed) SOUP) = unitTests(passed) SOUP .
+  eq unitRun(RESULT, unitTests(failed) SOUP) = unitTests(failed) SOUP .
+  eq unitRun(RESULT, SOUP) = unitTests(RESULT) SOUP [owise] .
+
+  *** @stmt A1 @bd3731bd CI blocks merge if unit tests fail
+  rl [change-merged] : { change(proposed) unitTests(passed) SOUP } => { change(merged) unitTests(passed) SOUP } .
+  eq holds("deployment-testing:A1", unitTests(failed) SOUP) = has(change(proposed), SOUP) .
+  eq holds("deployment-testing:A1", SOUP) = true [owise] .
+
+  *** @stmt C1 @7b90aed9 each build workflow runs the tests before the build step
+  rl [image-built] : { change(merged) unitTests(passed) SOUP } => { change(built) unitTests(passed) SOUP } .
+  eq holds("deployment-testing:C1", change(built) SOUP) = has(unitTests(passed), SOUP) .
+  eq holds("deployment-testing:C1", change(deployed) SOUP) = has(unitTests(passed), SOUP) .
+  eq holds("deployment-testing:C1", SOUP) = true [owise] .
+
+  *** @stmt A2 @66293d0d CI blocks deploy if integration tests fail
+  crl [integration-tests-pass] : { change(built) SOUP } => { change(built) integrationTests(passed) SOUP }
+    if not has(integrationTests(passed), SOUP) /\ not has(integrationTests(failed), SOUP) .
+  crl [integration-tests-fail] : { change(built) SOUP } => { change(built) integrationTests(failed) SOUP }
+    if not has(integrationTests(passed), SOUP) /\ not has(integrationTests(failed), SOUP) .
+  rl [change-deployed] : { change(built) integrationTests(passed) SOUP } =>
+    { change(deployed) integrationTests(passed) SOUP } .
+  eq holds("deployment-testing:A2", integrationTests(failed) change(deployed) SOUP) = false .
+  eq holds("deployment-testing:A2", SOUP) = true [owise] .
+
+  *** @stmt A3 @34d4dc2c smoke tests run after every deploy
+  crl [smoke-tests-pass] : { change(deployed) SOUP } => { change(deployed) smokeTests(passed) SOUP }
+    if not smokeRan(SOUP) .
+  crl [smoke-tests-fail] : { change(deployed) SOUP } => { change(deployed) smokeTests(failed) SOUP }
+    if not smokeRan(SOUP) .
+  op smokeRan : Soup -> Bool .
+  eq smokeRan(smokeTests(RESULT) SOUP) = true .
+  eq smokeRan(SOUP) = false [owise] .
+  op smoked : -> Prop [ctor] .
+  eq { SOUP } |= smoked = smokeRan(SOUP) .
+  eq promise("deployment-testing:A3") = [] (there(change(deployed)) -> <> smoked) .
+
+  *** @stmt C2 @c33ea6b9 the smoke test step comes at the end of a build workflow, after deploy
+  eq holds("deployment-testing:C2", SOUP) = not smokeRan(SOUP) or has(change(deployed), SOUP) .
+
+  *** @stmt A4 @cda2b719 smoke test failure creates a GitHub Issue
+  crl [issue-created] : { smokeTests(failed) SOUP } => { githubIssue smokeTests(failed) SOUP }
+    if not has(githubIssue, SOUP) .
+  eq promise("deployment-testing:A4") = [] (there(smokeTests(failed)) -> <> there(githubIssue)) .
+
+  *** @skip @94d13bdb test coverage is a measure of the test suite, not a state the model walks
+
+  *** @stmt A5 @348e75a2 each task type is routed to its handler
+  ops onboard featureRequest implementation review general runbook gapFill unknown : -> TaskType [ctor] .
+  ops handleOnboard handleFeatureRequest handleClaudeCodeTask : -> Handler [ctor] .
+  op handlerOf : TaskType -> Handler .
+  eq handlerOf(onboard) = handleOnboard .
+  eq handlerOf(featureRequest) = handleFeatureRequest .
+  eq handlerOf(TYPE:TaskType) = handleClaudeCodeTask [owise] .
+  eq scenario("deployment-testing:A5") =
+    handlerOf(onboard) == handleOnboard and handlerOf(featureRequest) == handleFeatureRequest
+    and handlerOf(implementation) == handleClaudeCodeTask and handlerOf(review) == handleClaudeCodeTask
+    and handlerOf(general) == handleClaudeCodeTask and handlerOf(runbook) == handleClaudeCodeTask
+    and handlerOf(gapFill) == handleClaudeCodeTask and handlerOf(unknown) == handleClaudeCodeTask .
+
+  *** slugify and the filling of {description} are text processing and are not modelled
+  *** @stmt A6 @bbc4dbec prompt falls back matching type, general, default; issueRef gives Refs #N or nothing
+  sorts Template Ref .
+  ops matchingType generalType hardcoded : -> Template [ctor] .
+  op templateFor : Bool Bool -> Template .
+  eq templateFor(true, HASGENERAL:Bool) = matchingType .
+  eq templateFor(false, true) = generalType .
+  eq templateFor(false, false) = hardcoded .
+  op noIssue : -> Ref [ctor] .
+  op issue : Nat -> Ref [ctor] .
+  op issueRef : Ref -> String .
+  eq issueRef(issue(NUMBER:Nat)) = "Refs #" + string(NUMBER:Nat, 10) .
+  eq issueRef(noIssue) = "" .
+  eq scenario("deployment-testing:A6") =
+    templateFor(true, true) == matchingType and templateFor(false, true) == generalType
+    and templateFor(false, false) == hardcoded and issueRef(issue(7)) == "Refs #7" and issueRef(noIssue) == "" .
+
+  *** @stmt A7 @35c4c913 a failed health server start logs port-in-use or a generic error, and exits 1
+  ops portTaken otherFailure : -> Cause [ctor] .
+  ops portInUseMessage genericError : -> Handler [ctor] .
+  op exits : Handler Nat -> Outcome [ctor] .
+  op startFailed : Cause -> Outcome .
+  eq startFailed(portTaken) = exits(portInUseMessage, 1) .
+  eq startFailed(otherFailure) = exits(genericError, 1) .
+  eq scenario("deployment-testing:A7") =
+    startFailed(portTaken) == exits(portInUseMessage, 1) and startFailed(otherFailure) == exits(genericError, 1) .
+
+  *** @skip @1f311821 retired on 2026-10-02
+
+  *** @skip @4b4732f6 that a test exists is repository content, not a state the model walks
+
+  *** @stmt A8 @e265229f isAlreadyExistsError is true for every shape of a conflict and false otherwise
+  ops inCode inStatusCode inResponseStatus bodyReason bodyCode : -> Thrown [ctor] .
+  ops httpCodeDump existsMessage reasonMessage : -> Thrown [ctor] .
+  ops serverError otherReason noFields nothingThrown plainString : -> Thrown [ctor] .
+  op isAlreadyExistsError : Thrown -> Bool .
+  eq isAlreadyExistsError(inCode) = true .
+  eq isAlreadyExistsError(inStatusCode) = true .
+  eq isAlreadyExistsError(inResponseStatus) = true .
+  eq isAlreadyExistsError(bodyReason) = true .
+  eq isAlreadyExistsError(bodyCode) = true .
+  eq isAlreadyExistsError(httpCodeDump) = true .
+  eq isAlreadyExistsError(existsMessage) = true .
+  eq isAlreadyExistsError(reasonMessage) = true .
+  eq isAlreadyExistsError(THROWN:Thrown) = false [owise] .
+  eq scenario("deployment-testing:A8") =
+    isAlreadyExistsError(inCode) and isAlreadyExistsError(inStatusCode)
+    and isAlreadyExistsError(inResponseStatus) and isAlreadyExistsError(bodyReason)
+    and isAlreadyExistsError(bodyCode) and isAlreadyExistsError(httpCodeDump)
+    and isAlreadyExistsError(existsMessage) and isAlreadyExistsError(reasonMessage)
+    and not isAlreadyExistsError(serverError) and not isAlreadyExistsError(otherReason)
+    and not isAlreadyExistsError(noFields) and not isAlreadyExistsError(nothingThrown)
+    and not isAlreadyExistsError(plainString) .
+
+  eq say(change(proposed)) = "A change is proposed." .
+  eq say(change(merged)) = "The change is merged." .
+  eq say(change(built)) = "The image is built." .
+  eq say(change(deployed)) = "The change is deployed." .
+  eq say(unitTests(passed)) = "The unit tests pass." .
+  eq say(unitTests(failed)) = "The unit tests fail." .
+  eq say(integrationTests(passed)) = "The integration tests pass." .
+  eq say(integrationTests(failed)) = "The integration tests fail." .
+  eq say(smokeTests(passed)) = "The smoke tests pass." .
+  eq say(smokeTests(failed)) = "The smoke tests fail." .
+  eq say(githubIssue) = "A GitHub Issue is created." .
+  eq act('unit-tests-run) = "CI runs the unit tests." .
+  eq act('unit-tests-fail) = "CI runs the unit tests and they fail." .
+  eq act('change-merged) = "The pull request is merged." .
+  eq act('image-built) = "CI builds the image." .
+  eq act('integration-tests-pass) = "CI runs the integration tests." .
+  eq act('integration-tests-fail) = "CI runs the integration tests and they fail." .
+  eq act('change-deployed) = "CI deploys the change." .
+  eq act('smoke-tests-pass) = "CI runs the smoke tests." .
+  eq act('smoke-tests-fail) = "CI runs the smoke tests and they fail." .
+  eq act('issue-created) = "A GitHub Issue is opened for the failure." .
+  eq claim("deployment-testing:C1") = "tests pass before the image is built." .
+  eq claim("deployment-testing:C2") = "the smoke test runs only after a deploy." .
+  eq claim("deployment-testing:A1") = "CI blocks merge if unit tests fail." .
+  eq claim("deployment-testing:A2") = "CI blocks deploy if integration tests fail." .
+  eq claim("deployment-testing:A3") = "smoke tests run after every deploy." .
+  eq claim("deployment-testing:A4") = "a smoke test failure creates a GitHub Issue." .
+endm

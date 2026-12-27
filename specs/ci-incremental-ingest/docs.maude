@@ -1,0 +1,119 @@
+*** The runner ingests specs and ADRs (FR8).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-DOCS is
+  including SOUP .
+  including PHRASES .
+
+  sorts DocRun .
+  ops freshRepo smallPush noDocChange lostBase ingestFileEdit forced badIngestFile noCredentials
+    dryRun oneKindFails : -> DocRun [ctor] .
+
+  op docRun : DocRun -> Fact [ctor] .
+  op ran : DocRun -> Fact [ctor] .
+  op docConflicts : Nat -> Fact [ctor] .
+  ops docsAsked everyFile changedFiles deletedNamed nullSent observedSent forceSent docPosted treeOnLast
+    docTrackedOnLast printedOnly refusedRun otherKindPosted kindReported docGaveUp : -> Fact [ctor] .
+
+  vars DOCS : DocRun .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt I52 @1b83b01f the docs run does the handshake per kind and posts content inline
+  *** @stmt I53 @35f9f396 with no state every tracked file of the kind is posted with a null base
+  *** @stmt I54 @2d84be01 against a reachable commit only changed files are posted, deleted ones named
+  *** @stmt I55 @5693e8ab a push that changed no file still posts an empty delta
+  *** @stmt I56 @460a17c3 an unreachable commit gets every file, with the observed base
+  *** @stmt I57 @3988e7ac a change to .lore/ingest.yml gets every file of the kind
+  *** @stmt I58 @885914e9 --force posts every file with force
+  *** @stmt I61 @c23790e5 an unparseable ingest file fails the run before anything is posted
+  *** @stmt I62 @9f696a8e a full ingest carries present with its last chunk
+  *** @stmt I63 @359bcc81 tracked rides with it; a diffed delta carries none
+  *** @stmt I68 @36e0da07 a failed kind is reported and the other still posted
+  *** @stmt I69 @e9cf3595 docs --post refuses to run without its URL and token
+  *** @stmt I70 @2238c934 without --post the selection is printed and nothing is called
+  op outcome : DocRun -> Soup .
+  eq outcome(freshRepo) = everyFile nullSent docPosted treeOnLast docTrackedOnLast .
+  eq outcome(smallPush) = changedFiles deletedNamed observedSent docPosted .
+  eq outcome(noDocChange) = observedSent docPosted .
+  eq outcome(lostBase) = everyFile observedSent docPosted treeOnLast docTrackedOnLast .
+  eq outcome(ingestFileEdit) = everyFile observedSent docPosted treeOnLast docTrackedOnLast .
+  eq outcome(forced) = everyFile observedSent forceSent docPosted treeOnLast docTrackedOnLast .
+  eq outcome(badIngestFile) = refusedRun .
+  eq outcome(noCredentials) = refusedRun .
+  eq outcome(dryRun) = printedOnly .
+  eq outcome(oneKindFails) = kindReported otherKindPosted docPosted .
+  rl [docs-run-starts] : { docsAsked docRun(DOCS) SOUP } => { ran(DOCS) docConflicts(0) } .
+  crl [docs-run-ends] : { ran(DOCS) SOUP } => { ran(DOCS) outcome(DOCS) SOUP }
+    if not has(docPosted, SOUP) /\ not has(refusedRun, SOUP) /\ not has(printedOnly, SOUP) .
+  eq holds("ci-incremental-ingest:I52", ran(dryRun) docPosted SOUP) = false .
+  eq holds("ci-incremental-ingest:I52", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I53", ran(freshRepo) docPosted SOUP) =
+    has(everyFile, SOUP) and has(nullSent, SOUP) .
+  eq holds("ci-incremental-ingest:I53", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I54", ran(smallPush) everyFile SOUP) = false .
+  eq holds("ci-incremental-ingest:I54", SOUP) = true [owise] .
+  eq scenario("ci-incremental-ingest:I55") = has(docPosted, outcome(noDocChange)) .
+  eq holds("ci-incremental-ingest:I55", ran(noDocChange) refusedRun SOUP) = false .
+  eq holds("ci-incremental-ingest:I55", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I56", ran(lostBase) nullSent SOUP) = false .
+  eq holds("ci-incremental-ingest:I56", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I57", ran(ingestFileEdit) changedFiles SOUP) = false .
+  eq holds("ci-incremental-ingest:I57", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I58", ran(forced) docPosted SOUP) = has(forceSent, SOUP) .
+  eq holds("ci-incremental-ingest:I58", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I61", ran(badIngestFile) docPosted SOUP) = false .
+  eq holds("ci-incremental-ingest:I61", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I62", everyFile docPosted SOUP) = has(treeOnLast, SOUP) .
+  eq holds("ci-incremental-ingest:I62", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I63", changedFiles docTrackedOnLast SOUP) = false .
+  eq holds("ci-incremental-ingest:I63", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I68", ran(oneKindFails) kindReported SOUP) = has(otherKindPosted, SOUP) .
+  eq holds("ci-incremental-ingest:I68", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I69", ran(noCredentials) docPosted SOUP) = false .
+  eq holds("ci-incremental-ingest:I69", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I70", printedOnly docPosted SOUP) = false .
+  eq holds("ci-incremental-ingest:I70", SOUP) = true [owise] .
+
+  *** @stmt I67 @9842137f on a 409 the runner re-diffs exactly once
+  rl [docs-rediff-once] : { docPosted docConflicts(0) SOUP } => { docPosted docConflicts(1) SOUP } .
+  rl [docs-give-up] : { docPosted docConflicts(1) SOUP } => { docGaveUp docConflicts(2) SOUP } .
+  eq holds("ci-incremental-ingest:I67", docGaveUp docConflicts(COUNT) SOUP) = COUNT == 2 .
+  eq holds("ci-incremental-ingest:I67", SOUP) = true [owise] .
+
+  eq say(docRun(DOCS)) = "" .
+  eq say(ran(DOCS)) = "A docs run starts." .
+  eq say(docConflicts(COUNT)) = "" .
+  eq say(docsAsked) = "" .
+  eq say(everyFile) = "Every file of the kind is taken." .
+  eq say(changedFiles) = "The changed files are taken." .
+  eq say(deletedNamed) = "" .
+  eq say(nullSent) = "The doc delta's base is null." .
+  eq say(observedSent) = "The doc delta's base is the observed commit." .
+  eq say(forceSent) = "The delta is forced." .
+  eq say(docPosted) = "The doc delta is posted." .
+  eq say(treeOnLast) = "" .
+  eq say(docTrackedOnLast) = "" .
+  eq say(printedOnly) = "The selection is printed." .
+  eq say(refusedRun) = "The run fails before posting." .
+  eq say(otherKindPosted) = "The other kind is posted." .
+  eq say(kindReported) = "The failed kind is named." .
+  eq say(docGaveUp) = "The run gives up." .
+  eq act('docs-run-starts) = "The docs subcommand runs." .
+  eq act('docs-run-ends) = "The docs run acts." .
+  eq act('docs-rediff-once) = "A 409 comes back." .
+  eq act('docs-give-up) = "A second 409 comes back." .
+  eq claim("ci-incremental-ingest:I52") = "content is posted only by a posting run." .
+  eq claim("ci-incremental-ingest:I53") = "with no state everything is posted." .
+  eq claim("ci-incremental-ingest:I54") = "a small push posts only changes." .
+  eq claim("ci-incremental-ingest:I55") = "an empty change still posts." .
+  eq claim("ci-incremental-ingest:I56") = "a lost base is never posted as null." .
+  eq claim("ci-incremental-ingest:I57") = "an ingest file change sends everything." .
+  eq claim("ci-incremental-ingest:I58") = "a forced run says so." .
+  eq claim("ci-incremental-ingest:I61") = "a bad ingest file posts nothing." .
+  eq claim("ci-incremental-ingest:I62") = "a full ingest names the tree." .
+  eq claim("ci-incremental-ingest:I63") = "a diffed delta carries no tracked list." .
+  eq claim("ci-incremental-ingest:I67") = "the runner gives up on the second 409." .
+  eq claim("ci-incremental-ingest:I68") = "one failed kind does not stop the other." .
+  eq claim("ci-incremental-ingest:I69") = "without credentials nothing is posted." .
+  eq claim("ci-incremental-ingest:I70") = "a dry run posts nothing." .
+endm

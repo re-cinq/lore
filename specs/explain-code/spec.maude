@@ -1,0 +1,8 @@
+*** Explain code from its specs: the four sections of the spec as one module.
+*** @spec explain-code spec.md
+mod EXPLAIN-CODE is
+  including EXPLAIN-CODE-FINDING .
+  including EXPLAIN-CODE-ROUTE .
+  including EXPLAIN-CODE-TOOL .
+  including EXPLAIN-CODE-VSCODE .
+endm

@@ -1,0 +1,6 @@
+*** The whole context-viewer spec: its parts together.
+*** @spec context-viewer spec.md
+mod CONTEXT-VIEWER is
+  including CONTEXT-VIEWER-ACCEPTANCE .
+  including CONTEXT-VIEWER-SCOPE .
+endm

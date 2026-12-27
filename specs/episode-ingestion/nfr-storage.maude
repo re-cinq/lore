@@ -1,0 +1,43 @@
+*** What is kept at rest: redacted text, no duplicates, and facts that point back to their episode.
+*** @spec episode-ingestion spec.md#NFR-2
+mod EPISODE-INGESTION-NFR-STORAGE is
+  including EPISODE-INGESTION-EXTRACTION .
+
+  *** a kind of text that carries a secret
+  op secretLog : -> Content [ctor] .
+  *** bookkeeping: the secrets were redacted from this episode's text before it was stored
+  op redacted : Agent Content -> Fact [ctor] .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars GIVEN : Given .
+  vars SOURCE SOURCE2 : Source .
+  vars REF REF2 : Ref .
+  vars TIME TIME2 : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt E46 @9d5e2b7c an episode is stored as uncompressed text, with secrets redacted at the write
+  eq store(AGENT, secretLog, GIVEN, REF, now(TIME) SOUP) =
+    now(TIME) newRow(AGENT, secretLog, GIVEN, REF, TIME) queued(AGENT, secretLog) noted(AGENT, secretLog, GIVEN)
+    redacted(AGENT, secretLog) SOUP .
+  eq holds("episode-ingestion:E46", episode(AGENT, secretLog, SOURCE, REF, TIME) SOUP) =
+    has(redacted(AGENT, secretLog), SOUP) and holds("episode-ingestion:E46", SOUP) .
+  eq holds("episode-ingestion:E46", SOUP) = true [owise] .
+  op atRestSaid : Soup -> Sayings .
+  eq atRestSaid(SOUP) = answers("episode-ingestion:E46", "lore_write_episode", "stored as", "uncompressed text") .
+
+  *** @stmt E47 @863a1d54 the content hash index prevents duplicates
+  eq holds("episode-ingestion:E47",
+      episode(AGENT, CONTENT, SOURCE, REF, TIME) episode(AGENT, CONTENT, SOURCE2, REF2, TIME2) SOUP) = false .
+  eq holds("episode-ingestion:E47", SOUP) = true [owise] .
+
+  *** @stmt E48 @11f70bfa a fact references its source episode
+  eq holds("episode-ingestion:E48", SOUP) = linked(SOUP, SOUP) .
+
+  eq named(secretLog) = "a CI log holding a secret" .
+  eq say(redacted(AGENT, CONTENT)) =
+    "The secrets in " + named(CONTENT) + " of " + called(AGENT) + " are redacted before it is stored." .
+  eq claim("episode-ingestion:E46") = "no stored text holds an unredacted secret." .
+  eq claim("episode-ingestion:E47") = "duplicates of an episode are prevented." .
+  eq claim("episode-ingestion:E48") = "every fact of an episode references it." .
+endm

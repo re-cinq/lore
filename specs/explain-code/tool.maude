@@ -1,0 +1,91 @@
+*** The lore_explain_code MCP tool: what it posts and what it answers its agent.
+*** @spec explain-code spec.md#The+MCP+tool
+mod EXPLAIN-CODE-TOOL is
+  including EXPLAIN-CODE-ROUTE .
+
+  sorts Source Answer .
+  ops withCode noCode : -> Source [ctor] .
+  op answerThen : Text Cites -> Answer [ctor] .
+  op textAlone : Text -> Answer [ctor] .
+  ops codeWanted refusal : -> Answer [ctor] .
+
+  op call : Span Source -> Fact [ctor] .
+  op inCheckout : Span -> Fact [ctor] .
+  op developerMachine : -> Fact [ctor] .
+  op toolPosted : Span Items -> Fact [ctor] .
+  op toolSays : Span Answer -> Fact [ctor] .
+  *** bookkeeping: a call came without code; the code a post carried was read from the checkout
+  ops calledBare readFromCheckout : Span -> Fact [ctor] .
+
+  vars SPAN : Span .
+  vars CITES : Cites .
+  vars TEXT : Text .
+  vars MODEL : Model .
+  vars ITEMS : Items .
+  vars ANSWER : Answer .
+  vars SOUP : Soup .
+
+  *** @stmt M2 @24dba152 the tool answers the explanation followed by the statements it rests on
+  *** @stmt M3 @0327a7e2 no statement: the tool answers the I don't know text alone
+  op toolAnswer : Reply -> Answer .
+  eq toolAnswer(reply(TEXT, noCite, MODEL)) = textAlone(TEXT) .
+  eq toolAnswer(reply(TEXT, CITES, MODEL)) = answerThen(TEXT, CITES) [owise] .
+  eq toolAnswer(refused400) = refusal .
+
+  *** @stmt M1 @78a1e20e the tool posts the repository, file path, line span and code to the route
+  op toolPost : Span Soup -> Soup .
+  eq toolPost(SPAN, SOUP) =
+    toolPosted(SPAN, repository(SPAN) givenFor(SPAN))
+    toolSays(SPAN, toolAnswer(routeAnswer(SPAN, SOUP))) modelCall(SPAN, SOUP) [owise] .
+
+  rl [tool-called-with-code] : { call(SPAN, withCode) SOUP } => { toolPost(SPAN, SOUP) SOUP } .
+
+  *** @stmt M4 @d35396de on a developer's machine a call without code reads the lines from the checkout
+  crl [tool-reads-checkout] : { call(SPAN, noCode) SOUP } =>
+    { calledBare(SPAN) readFromCheckout(SPAN) toolPost(SPAN, SOUP) SOUP }
+    if has(developerMachine, SOUP) /\ has(inCheckout(SPAN), SOUP) .
+
+  *** @stmt M5 @a28dd1ac file not in the checkout and no code: the tool asks for the code
+  crl [tool-asks-for-code] : { call(SPAN, noCode) SOUP } =>
+    { calledBare(SPAN) toolSays(SPAN, codeWanted) SOUP }
+    if not has(inCheckout(SPAN), SOUP) .
+
+  ceq holds("explain-code:M1", toolPosted(SPAN, ITEMS) SOUP) = false
+    if ITEMS =/= repository(SPAN) givenFor(SPAN) .
+  eq holds("explain-code:M1", SOUP) = true [owise] .
+
+  ceq holds("explain-code:M2", toolSays(SPAN, ANSWER) SOUP) = false
+    if ANSWER =/= codeWanted and SPAN =/= backwards and reached(SPAN, SOUP) =/= noCite
+      and ANSWER =/= answerThen(explanationText, reached(SPAN, SOUP)) .
+  eq holds("explain-code:M2", SOUP) = true [owise] .
+
+  ceq holds("explain-code:M3", toolSays(SPAN, ANSWER) SOUP) = false
+    if ANSWER =/= codeWanted and SPAN =/= backwards and reached(SPAN, SOUP) == noCite
+      and ANSWER =/= textAlone(idkText) .
+  eq holds("explain-code:M3", SOUP) = true [owise] .
+
+  ceq holds("explain-code:M4", calledBare(SPAN) inCheckout(SPAN) developerMachine toolSays(SPAN, ANSWER) SOUP) = false
+    if ANSWER == codeWanted or not has(readFromCheckout(SPAN), SOUP) .
+  eq holds("explain-code:M4", SOUP) = true [owise] .
+
+  ceq holds("explain-code:M5", calledBare(SPAN) toolSays(SPAN, ANSWER) SOUP) = false
+    if not has(inCheckout(SPAN), SOUP) and ANSWER =/= codeWanted .
+  eq holds("explain-code:M5", SOUP) = true [owise] .
+
+  eq say(call(SPAN, withCode)) = "An agent calls the tool with the code of " + spanName(SPAN) + "." .
+  eq say(call(SPAN, noCode)) = "An agent calls the tool without code for " + spanName(SPAN) + "." .
+  eq say(inCheckout(SPAN)) = "The checkout holds " + spanName(SPAN) + "." .
+  eq say(developerMachine) = "This is a developer's machine." .
+  eq say(calledBare(SPAN)) = "" .
+  eq say(toolPosted(SPAN, ITEMS)) = "The tool posts " + spanName(SPAN) + "." .
+  eq say(toolSays(SPAN, ANSWER)) = "The tool answers for " + spanName(SPAN) + "." .
+  eq say(readFromCheckout(SPAN)) = "The lines of " + spanName(SPAN) + " are read from the checkout." .
+  eq act('tool-called-with-code) = "The tool runs with the given code." .
+  eq act('tool-reads-checkout) = "The tool reads the lines from the checkout." .
+  eq act('tool-asks-for-code) = "The tool asks for the code." .
+  eq claim("explain-code:M1") = "the tool posts repository, path, span and code." .
+  eq claim("explain-code:M2") = "the tool answers the explanation followed by its statements." .
+  eq claim("explain-code:M3") = "with no statement the tool answers I don't know alone." .
+  eq claim("explain-code:M4") = "a developer's call without code reads the lines from the checkout." .
+  eq claim("explain-code:M5") = "with no file and no code the tool asks for the code." .
+endm

@@ -1,0 +1,117 @@
+*** Scoring, eviction of the least important memories, and what else the decay job does.
+*** @spec 2-agent-memory spec.md#Importance+Decay
+mod AGENT-MEMORY-DECAY is
+  including AGENT-MEMORY-CONFIDENCE .
+
+  sorts Topic Length .
+  ops guidance sessionNote plainTopic : -> Topic [ctor] .
+  ops short medium long : -> Length [ctor] .
+
+  op candidate : Key Nat Topic Length -> Fact [ctor] .
+  op scored : Key Nat -> Fact [ctor] .
+  op decayDue : Agent -> Fact [ctor] .
+  op evictedScore : Nat -> Fact [ctor] .
+  op jobDone : Agent -> Fact [ctor] .
+
+  vars AGENT : Agent .
+  vars KEY : Key .
+  vars TOPIC : Topic .
+  vars SIZE : Length .
+  vars CONF : Confidence .
+  vars OLDID : FactId .
+  vars VERSION BASE USE SCORE LOW : Nat .
+  vars TOTAL : Int .
+  vars SOUP : Soup .
+
+  op topicPoints : Topic -> Int .
+  eq topicPoints(guidance) = 2 .
+  eq topicPoints(sessionNote) = -1 .
+  eq topicPoints(plainTopic) = 0 .
+  op lengthPoints : Length -> Int .
+  eq lengthPoints(short) = -2 .
+  eq lengthPoints(medium) = 0 .
+  eq lengthPoints(long) = 1 .
+  op tierPoints : Confidence -> Int .
+  eq tierPoints(stale) = -1 .
+  eq tierPoints(CONF) = 0 [owise] .
+  op clamp : Int -> Nat .
+  eq clamp(TOTAL) = if TOTAL < 0 then 0 else (if TOTAL > 10 then 10 else TOTAL fi) fi .
+
+  *** base points, boost from retrieval, topic, length, tier
+  op score : Nat Nat Topic Length Confidence -> Nat .
+  eq score(BASE, USE, TOPIC, SIZE, CONF) =
+    clamp(BASE + USE + topicPoints(TOPIC) + lengthPoints(SIZE) + tierPoints(CONF)) .
+
+  *** @stmt D1 @d5e65222 retrieval count and last retrieval raise the score
+  eq scenario("2-agent-memory:D1") =
+    score(5, 1, plainTopic, medium, observed) > score(5, 0, plainTopic, medium, observed) .
+
+  *** @stmt D2 @c2f2e682 a stale fact gets one point less
+  eq scenario("2-agent-memory:D2") = score(5, 0, plainTopic, medium, stale) == 4 .
+
+  *** @stmt D3 @cc1eda0c guidance +2, sessions -1, short -2, long +1
+  eq scenario("2-agent-memory:D3") =
+    score(5, 0, guidance, medium, observed) == 7 and score(5, 0, sessionNote, medium, observed) == 4
+    and score(5, 0, plainTopic, short, observed) == 3 and score(5, 0, plainTopic, long, observed) == 6 .
+
+  *** @stmt D0 @614b5732 memories are scored from 0 to 10
+  *** @stmt D4 @96c246fa the final score is clamped to 0 through 10
+  rl [decay-scores-memory] : { candidate(KEY, BASE, TOPIC, SIZE) SOUP } =>
+    { scored(KEY, score(BASE, 0, TOPIC, SIZE, observed)) SOUP } .
+  ceq holds("2-agent-memory:D4", scored(KEY, SCORE) SOUP) = false if SCORE > 10 .
+  eq holds("2-agent-memory:D4", SOUP) = true [owise] .
+  eq holds("2-agent-memory:D0", SOUP) = holds("2-agent-memory:D4", SOUP) .
+  eq scenario("2-agent-memory:D4") =
+    score(9, 1, guidance, long, observed) == 10 and score(0, 0, sessionNote, short, stale) == 0 .
+
+  *** @stmt D5 @be9f82db age runs from the last retrieval, else from creation
+  op ageFrom : Nat Nat -> Nat .
+  eq ageFrom(0, BASE) = BASE .
+  eq ageFrom(USE, BASE) = USE [owise] .
+  eq scenario("2-agent-memory:D5") = ageFrom(0, 40) == 40 and ageFrom(3, 40) == 3 .
+
+  op waiting : Soup -> Bool .
+  eq waiting(candidate(KEY, BASE, TOPIC, SIZE) SOUP) = true .
+  eq waiting(SOUP) = false [owise] .
+  op lowestFrom : Nat Soup -> Nat .
+  eq lowestFrom(LOW, memory(AGENT, KEY, VERSION, live) scored(KEY, SCORE) SOUP) =
+    lowestFrom(min(LOW, SCORE), SOUP) .
+  eq lowestFrom(LOW, SOUP) = LOW [owise] .
+  op held : Soup -> Nat .
+  eq held(memory(AGENT, KEY, VERSION, live) scored(KEY, SCORE) SOUP) = s held(SOUP) .
+  eq held(SOUP) = 0 [owise] .
+
+  *** @stmt D6 @0a55b090 over 500 memories, the lowest scored are soft-deleted
+  *** the cap of 500, scaled down to 2
+  crl [decay-evicts-memory] : { decayDue(AGENT) memory(AGENT, KEY, VERSION, live) scored(KEY, SCORE) SOUP } =>
+    { decayDue(AGENT) memory(AGENT, KEY, VERSION, deleted) scored(KEY, SCORE) evictedScore(SCORE) SOUP }
+    if not waiting(SOUP) /\ held(memory(AGENT, KEY, VERSION, live) scored(KEY, SCORE) SOUP) > 2
+      /\ SCORE == lowestFrom(10, memory(AGENT, KEY, VERSION, live) scored(KEY, SCORE) SOUP) .
+  crl [decay-job-finishes] : { decayDue(AGENT) SOUP } => { jobDone(AGENT) SOUP }
+    if not waiting(SOUP) /\ held(SOUP) <= 2 .
+  ceq holds("2-agent-memory:D6", evictedScore(SCORE) SOUP) = false if lowestFrom(10, SOUP) < SCORE .
+  eq holds("2-agent-memory:D6", SOUP) = true [owise] .
+
+  *** @stmt D7 @63ea677d invalidated facts over the cap are hard-deleted only when older than 30 days
+  eq holds("2-agent-memory:D7", evicted(AGENT, AGENT, OLDID, recent) SOUP) = false .
+  eq holds("2-agent-memory:D7", SOUP) = true [owise] .
+
+  *** @stmt D8 @29a7d8f8 facts unretrieved for 30 days or more become stale
+  op freshThoughIdle : FactId -> Prop [ctor] .
+  eq { idle(OLDID) factRow(OLDID, CONF, current) SOUP } |= freshThoughIdle(OLDID) = CONF =/= stale .
+  eq promise("2-agent-memory:D8") = [] (freshThoughIdle(fourthFact) -> <> ~ freshThoughIdle(fourthFact)) .
+
+  eq say(candidate(KEY, BASE, TOPIC, SIZE)) = "" .
+  eq say(scored(KEY, SCORE)) = "The " + keyName(KEY) + " memory scores " + string(SCORE, 10) + "." .
+  eq say(decayDue(AGENT)) = "" .
+  eq say(evictedScore(SCORE)) = "A memory scoring " + string(SCORE, 10) + " is evicted." .
+  eq say(jobDone(AGENT)) = "The decay job is done for " + agentName(AGENT) + "." .
+  eq act('decay-scores-memory) = "The decay job scores a memory." .
+  eq act('decay-evicts-memory) = "The decay job evicts the lowest memory." .
+  eq act('decay-job-finishes) = "The decay job finishes." .
+  eq claim("2-agent-memory:D0") = "a score lies between 0 and 10." .
+  eq claim("2-agent-memory:D4") = "a score is clamped to 0 through 10." .
+  eq claim("2-agent-memory:D6") = "no memory is evicted while a lower one stays." .
+  eq claim("2-agent-memory:D7") = "a recent invalidated fact is not deleted." .
+  eq claim("2-agent-memory:D8") = "a fact unretrieved for 30 days becomes stale." .
+endm

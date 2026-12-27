@@ -1,0 +1,23 @@
+*** What the memory leans on. Also claims the problem statement, whose one list item is a wrapped line.
+*** @spec 2-agent-memory spec.md#Background:+Dependencies,Problem+Statement
+mod AGENT-MEMORY-DEPENDENCIES is
+  including SOUP .
+
+  sorts Setting Provider .
+  ops unset askClaude askOpenai askOllama : -> Setting [ctor] .
+  ops claude openai ollama : -> Provider [ctor] .
+
+  *** @skip @0a53424c not a statement: a sentence of the problem statement wrapped so a line starts with a plus
+  *** @skip @a0897a91 which database instance runs is infrastructure, not behaviour
+  *** @skip @bf29fa5c which server carries the tools is infrastructure, not behaviour
+  *** @skip @81f95878 which service computes the embeddings is outside what the model walks
+
+  *** @stmt B4 @96ddc194 LORE_FACT_LLM picks the extraction LLM: Claude by default, OpenAI or Ollama
+  op providerFor : Setting -> Provider .
+  eq providerFor(unset) = claude .
+  eq providerFor(askClaude) = claude .
+  eq providerFor(askOpenai) = openai .
+  eq providerFor(askOllama) = ollama .
+  eq scenario("2-agent-memory:B4") = providerFor(unset) == claude and providerFor(askClaude) == claude
+    and providerFor(askOpenai) == openai and providerFor(askOllama) == ollama .
+endm

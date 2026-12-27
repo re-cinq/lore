@@ -1,0 +1,70 @@
+*** Listing an agent's episodes with their fact counts.
+*** @spec episode-ingestion spec.md#FR-5
+mod EPISODE-INGESTION-LISTING is
+  including EPISODE-INGESTION-EXTRACTION .
+
+  sorts Row Rows .
+  subsort Row < Rows .
+  *** content, source, ref, number of facts
+  op row : Content Source Ref Nat -> Row [ctor] .
+  op noRow : -> Rows [ctor] .
+  op _+_ : Rows Rows -> Rows [ctor assoc comm id: noRow] .
+
+  vars AGENT : Agent .
+  vars CONTENT : Content .
+  vars GIVEN : Given .
+  vars SOURCE : Source .
+  vars REF : Ref .
+  vars TIME : Nat .
+  vars LIMIT : Nat .
+  vars SOUP REST : Soup .
+  vars ROW : Row .
+  vars ROWS : Rows .
+
+  op factCount : Agent Content Soup -> Nat .
+  eq factCount(AGENT, CONTENT, episodeFact(AGENT, CONTENT, TIME) SOUP) = s factCount(AGENT, CONTENT, SOUP) .
+  eq factCount(AGENT, CONTENT, SOUP) = 0 [owise] .
+
+  op wanted : Given Source -> Bool .
+  eq wanted(noSource, SOURCE) = true .
+  eq wanted(SOURCE, SOURCE) = true .
+  eq wanted(GIVEN, SOURCE) = false [owise] .
+
+  *** the rows of one agent; the second soup is where the facts are counted
+  op rowsOf : Agent Given Soup Soup -> Rows .
+  ceq rowsOf(AGENT, GIVEN, episode(AGENT, CONTENT, SOURCE, REF, TIME) REST, SOUP) =
+    row(CONTENT, SOURCE, REF, factCount(AGENT, CONTENT, SOUP)) + rowsOf(AGENT, GIVEN, REST, SOUP)
+    if wanted(GIVEN, SOURCE) .
+  eq rowsOf(AGENT, GIVEN, REST, SOUP) = noRow [owise] .
+
+  *** which rows count as the most recent is not modelled; only how many come back
+  op limited : Nat Rows -> Rows .
+  eq limited(0, ROWS) = noRow .
+  eq limited(LIMIT, noRow) = noRow .
+  eq limited(s LIMIT, ROW + ROWS) = ROW + limited(LIMIT, ROWS) .
+
+  op listed : Agent Given Nat Soup -> Rows .
+  eq listed(AGENT, GIVEN, LIMIT, SOUP) = limited(LIMIT, rowsOf(AGENT, GIVEN, SOUP, SOUP)) [owise] .
+
+  *** every episode of the agent has its row, with the number of its facts
+  op complete : Agent Soup Soup Rows -> Bool .
+  eq complete(AGENT, episode(AGENT, CONTENT, SOURCE, REF, TIME) REST, SOUP, row(CONTENT, SOURCE, REF, LIMIT) + ROWS) =
+    LIMIT == factCount(AGENT, CONTENT, SOUP) and complete(AGENT, REST, SOUP, ROWS) .
+  eq complete(AGENT, episode(AGENT, CONTENT, SOURCE, REF, TIME) REST, SOUP, ROWS) = false [owise] .
+  eq complete(AGENT, REST, SOUP, ROWS) = ROWS == noRow [owise] .
+
+  *** @stmt E41 @17c8ca00 list_episodes returns an agent's recent episodes, filtered by source and limited
+  *** @stmt E42 @20a7fc2a each listed episode includes its count of extracted facts
+  eq holds("episode-ingestion:E41", SOUP) =
+    complete(claude, SOUP, SOUP, listed(claude, noSource, 9, SOUP))
+    and complete(nightly, SOUP, SOUP, listed(nightly, noSource, 9, SOUP)) .
+  eq scenario("episode-ingestion:E41") =
+    listed(claude, ciRun, 9, episode(claude, summary, ciRun, noRef, 0) episode(claude, comment, manual, noRef, 0)
+        episode(nightly, summary, ciRun, noRef, 0) episodeFact(claude, summary, 0))
+      == row(summary, ciRun, noRef, 1)
+    and listed(claude, noSource, 1,
+        episode(claude, summary, ciRun, noRef, 0) episode(claude, comment, ciRun, prOne, 0))
+      =/= noRow .
+
+  eq claim("episode-ingestion:E41") = "an agent's listing holds exactly their episodes, each with its fact count." .
+endm

@@ -1,0 +1,127 @@
+*** With no graph store a full delta prunes against the ledger of what Utopia holds (FR4).
+*** @spec ci-incremental-ingest spec.md#Functional+Requirements
+mod CI-INCREMENTAL-INGEST-HELD is
+  including SOUP .
+  including PROMISE .
+
+  sorts Occasion Path .
+  ops fullLast olderJob headUnreadable noTracked emptyPresent ledgerDown earlyChunk diffedDelta
+    otherBranch withGraph massLoss forcedLoss : -> Occasion [ctor] .
+  ops specPath testPath owedPath rescopedPath : -> Path [ctor] .
+
+  op occasion : Occasion -> Fact [ctor] .
+  ops ledgerHolds atHead tombstoned keptPath mayRestore mirroredAgain leftToReport : Path -> Fact [ctor] .
+  op tracks : Path -> Fact [ctor] .
+  ops routeRead workerReads failedMirror partOwed : -> Fact [ctor] .
+
+  vars WHEN : Occasion .
+  vars PATH : Path .
+  vars SOUP : Soup .
+
+  op reads : Occasion -> Bool .
+  eq reads(fullLast) = true .
+  eq reads(massLoss) = true .
+  eq reads(forcedLoss) = true .
+  eq reads(olderJob) = true .
+  eq reads(headUnreadable) = true .
+  eq reads(ledgerDown) = true .
+  eq reads(WHEN) = false [owise] .
+  op prunes : Occasion -> Bool .
+  eq prunes(fullLast) = true .
+  eq prunes(forcedLoss) = true .
+  eq prunes(WHEN) = false [owise] .
+  op isTest : Path -> Bool .
+  eq isTest(testPath) = true .
+  eq isTest(owedPath) = true .
+  eq isTest(PATH) = false [owise] .
+
+  *** @stmt I13 @ef35b0d8 the last chunk tombstones ledger paths neither present nor tracked names
+  *** @stmt I14 @b9938125 only a delta at the default branch's head prunes
+  *** @stmt I15 @6cc6bc5e each tombstone waits on the head; a path the head holds is kept
+  *** @stmt I17 @d7816544 a file git still tracks stays in Utopia
+  *** @stmt I18 @dd316a86 the graph prune's refusal applies; force passes it, never for test files
+  *** @stmt I20 @cd6fccfd nothing beyond deleted without tracked, present or a readable ledger
+  crl [route-tombstones-held-path] : { occasion(WHEN) ledgerHolds(PATH) SOUP } =>
+    { occasion(WHEN) tombstoned(PATH) SOUP }
+    if prunes(WHEN) /\ not isTest(PATH) /\ not has(atHead(PATH), SOUP) /\ not has(tracks(PATH), SOUP)
+      /\ not has(headReadFails(PATH), SOUP) .
+  op headReadFails : Path -> Fact [ctor] .
+  eq say(headReadFails(PATH)) = "" .
+  eq promise("ci-incremental-ingest:I13") = [] ((there(occasion(fullLast)) /\ there(ledgerHolds(specPath))
+    /\ ~ there(atHead(specPath)) /\ ~ there(headReadFails(specPath))) -> <> there(tombstoned(specPath))) .
+  eq holds("ci-incremental-ingest:I14", occasion(olderJob) tombstoned(PATH) SOUP) = false .
+  eq holds("ci-incremental-ingest:I14", occasion(headUnreadable) tombstoned(PATH) SOUP) = false .
+  eq holds("ci-incremental-ingest:I14", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I15", tombstoned(PATH) atHead(PATH) SOUP) = has(routeRead, SOUP) .
+  eq holds("ci-incremental-ingest:I15", tombstoned(PATH) headReadFails(PATH) SOUP) = false .
+  eq holds("ci-incremental-ingest:I15", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I17", tracks(PATH) tombstoned(PATH) SOUP) = false .
+  eq holds("ci-incremental-ingest:I17", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I18", occasion(massLoss) tombstoned(PATH) SOUP) = false .
+  eq holds("ci-incremental-ingest:I18", occasion(forcedLoss) tombstoned(testPath) SOUP) = false .
+  eq holds("ci-incremental-ingest:I18", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I20", occasion(noTracked) tombstoned(PATH) SOUP) = false .
+  eq holds("ci-incremental-ingest:I20", occasion(emptyPresent) tombstoned(PATH) SOUP) = false .
+  eq holds("ci-incremental-ingest:I20", occasion(ledgerDown) tombstoned(PATH) SOUP) = false .
+  eq holds("ci-incremental-ingest:I20", SOUP) = true [owise] .
+
+  *** @stmt I16 @70a2850e a path back at the head is mirrored again, a test file left to the next report
+  op restored : Path -> Soup .
+  eq restored(PATH) = if isTest(PATH) then leftToReport(PATH) else mirroredAgain(PATH) fi .
+  rl [push-restores-path] : { tombstoned(PATH) mayRestore(PATH) SOUP } =>
+    { tombstoned(PATH) atHead(PATH) routeRead SOUP } .
+  crl [route-reads-head-again] : { tombstoned(PATH) atHead(PATH) SOUP } =>
+    { tombstoned(PATH) atHead(PATH) restored(PATH) SOUP }
+    if not has(restored(PATH), SOUP) .
+  eq promise("ci-incremental-ingest:I16") =
+    [] ((there(atHead(specPath)) /\ there(tombstoned(specPath))) -> <> there(mirroredAgain(specPath))) .
+
+  *** @stmt I19 @15f3d910 a test file whose tombstone is owed is tombstoned again by a full report
+  *** @stmt I21 @e25344ea for test files the worker, not the route, reads the ledger; a failed read keeps the part
+  crl [worker-tombstones-held-test] : { occasion(WHEN) ledgerHolds(PATH) SOUP } =>
+    { occasion(WHEN) tombstoned(PATH) workerReads SOUP }
+    if prunes(WHEN) /\ WHEN =/= forcedLoss /\ isTest(PATH) /\ not has(atHead(PATH), SOUP)
+      /\ not has(tracks(PATH), SOUP) .
+  crl [worker-cannot-read-ledger] : { occasion(ledgerDown) SOUP } =>
+    { occasion(ledgerDown) partOwed failedMirror SOUP } if not has(partOwed, SOUP) .
+  eq holds("ci-incremental-ingest:I19", occasion(fullLast) tombstoned(owedPath) SOUP) =
+    not has(tracks(owedPath), SOUP) .
+  eq holds("ci-incremental-ingest:I19", SOUP) = true [owise] .
+  eq holds("ci-incremental-ingest:I21", occasion(ledgerDown) workerReads SOUP) = false .
+  eq holds("ci-incremental-ingest:I21", SOUP) = true [owise] .
+  eq promise("ci-incremental-ingest:I21") = [] (there(occasion(ledgerDown)) -> <> there(partOwed)) .
+  eq scenario("ci-incremental-ingest:I19") = isTest(owedPath) and prunes(fullLast) .
+
+  *** @stmt I22 @85da82e2 earlier chunks, diffed, empty, branch and graph deltas do not read the ledger
+  eq holds("ci-incremental-ingest:I22", occasion(WHEN) tombstoned(PATH) SOUP) = reads(WHEN) .
+  eq holds("ci-incremental-ingest:I22", SOUP) = true [owise] .
+
+  eq say(occasion(WHEN)) = "A delta reaches a deployment." .
+  eq say(ledgerHolds(PATH)) = "" .
+  eq say(atHead(PATH)) = "The head holds the path again." .
+  eq say(tombstoned(PATH)) = "A path is tombstoned." .
+  eq say(keptPath(PATH)) = "" .
+  eq say(mayRestore(PATH)) = "" .
+  eq say(mirroredAgain(PATH)) = "The path is mirrored again." .
+  eq say(leftToReport(PATH)) = "The test file is left to the next report." .
+  eq say(tracks(PATH)) = "" .
+  eq say(routeRead) = "" .
+  eq say(workerReads) = "" .
+  eq say(failedMirror) = "A failed mirror is counted." .
+  eq say(partOwed) = "The part stays owed." .
+  eq act('route-tombstones-held-path) = "lore-api tombstones a path the tree lacks." .
+  eq act('push-restores-path) = "A push restores the path." .
+  eq act('route-reads-head-again) = "The head is read again." .
+  eq act('worker-tombstones-held-test) = "The worker tombstones a test file the tree lacks." .
+  eq act('worker-cannot-read-ledger) = "The worker cannot read the ledger." .
+  eq claim("ci-incremental-ingest:I13") = "an unnamed ledger path is tombstoned." .
+  eq claim("ci-incremental-ingest:I14") = "only a delta at the head prunes." .
+  eq claim("ci-incremental-ingest:I15") = "a path the head holds is not lost." .
+  eq claim("ci-incremental-ingest:I16") = "a restored file is mirrored again." .
+  eq claim("ci-incremental-ingest:I17") = "a tracked file stays in Utopia." .
+  eq claim("ci-incremental-ingest:I18") = "a mass deletion is refused unless forced." .
+  eq claim("ci-incremental-ingest:I19") = "an owed tombstone is retried for a file the tree lacks." .
+  eq claim("ci-incremental-ingest:I20") = "without a tree or a ledger nothing more is tombstoned." .
+  eq claim("ci-incremental-ingest:I21") = "a failed ledger read keeps the part owed." .
+  eq claim("ci-incremental-ingest:I22") = "only a full last chunk reads the ledger." .
+endm
