@@ -1,0 +1,134 @@
+*** The live fetch: what GitHub holds, what a page load gets of it, and the status computed from it.
+*** @spec in-the-ui-we-show-that-a-pr-ha spec.md#Approach,PR+State
+mod IN-THE-UI-WE-SHOW-THAT-A-PR-HA-APPROACH is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Page Result Record Pull Life Draft Checks Review .
+  ops runList taskPage : -> Page [ctor] .
+  op status : String -> Result [ctor] .
+  ops unavailable noIndicator : -> Result [ctor] .
+  *** what the task row holds of its PR: pr_url and pr_number
+  ops bothKnown urlOnly numberOnly : -> Record [ctor] .
+  ops stillOpen wasMerged : -> Life [ctor] .
+  op wasClosed : -> Life [ctor] .
+  ops isDraft ready : -> Draft [ctor] .
+  ops failing pending passing : -> Checks [ctor] .
+  ops noReview changesAsked approval : -> Review [ctor] .
+  op pull : Life Draft Checks Review -> Pull [ctor] .
+
+  op task : Record -> Fact [ctor] .
+  op onGithub : Pull -> Fact [ctor] .
+  ops githubUp githubDown card : -> Fact [ctor] .
+  op view : Page Result -> Fact [ctor] .
+  *** bookkeeping: how often the open page has asked for the status
+  op fetches : Nat -> Fact [ctor] .
+
+  vars PAGE : Page .
+  vars RESULT : Result .
+  vars RECORD : Record .
+  vars PULL : Pull .
+  vars LIFE : Life .
+  vars DRAFT : Draft .
+  vars CHECKS : Checks .
+  vars REVIEW : Review .
+  vars WORD : String .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt E1 @82c7105c state determination: merged, closed, draft, checks-failing, changes-requested, approved, open
+  op determined : Pull -> String .
+  eq determined(pull(wasMerged, DRAFT, CHECKS, REVIEW)) = "merged" .
+  eq determined(pull(wasClosed, DRAFT, CHECKS, REVIEW)) = "closed" .
+  eq determined(pull(stillOpen, isDraft, CHECKS, REVIEW)) = "draft" .
+  eq determined(pull(stillOpen, ready, failing, REVIEW)) = "checks-failing" .
+  ceq determined(pull(stillOpen, ready, CHECKS, changesAsked)) = "changes-requested" if CHECKS =/= failing .
+  eq determined(pull(stillOpen, ready, passing, approval)) = "approved" .
+  eq determined(pull(LIFE, DRAFT, CHECKS, REVIEW)) = "open" [owise] .
+  eq scenario("in-the-ui-we-show-that-a-pr-ha:E1") =
+    determined(pull(wasMerged, isDraft, failing, changesAsked)) == "merged"
+    and determined(pull(wasClosed, isDraft, failing, noReview)) == "closed"
+    and determined(pull(stillOpen, isDraft, failing, noReview)) == "draft"
+    and determined(pull(stillOpen, ready, failing, changesAsked)) == "checks-failing"
+    and determined(pull(stillOpen, ready, pending, changesAsked)) == "changes-requested"
+    and determined(pull(stillOpen, ready, pending, approval)) == "open" .
+
+  op fetched : Soup -> Result .
+  eq fetched(task(urlOnly) SOUP) = unavailable .
+  eq fetched(githubUp onGithub(PULL) task(RECORD) SOUP) = status(determined(PULL)) [owise] .
+  eq fetched(SOUP) = unavailable [owise] .
+
+  op opened : Soup -> Bool .
+  eq opened(view(PAGE, RESULT) SOUP) = true .
+  eq opened(SOUP) = false [owise] .
+
+  *** @stmt A3 @e7d33e87 a client component on the task page fetches the status on mount and renders a PR status card
+  op openTaskPage : Soup -> Soup .
+  eq openTaskPage(SOUP) = view(taskPage, fetched(SOUP)) fetches(1) card SOUP [owise] .
+  crl [developer-opens-task-page] : { SOUP } => { openTaskPage(SOUP) } if not opened(SOUP) .
+
+  op unmounted : Soup -> Soup .
+  eq unmounted(card SOUP) = SOUP .
+  eq unmounted(SOUP) = SOUP [owise] .
+  rl [developer-leaves-page] : { view(PAGE, RESULT) fetches(COUNT) SOUP } => { unmounted(SOUP) } .
+
+  rl [github-goes-down] : { githubUp SOUP } => { githubDown SOUP } .
+  rl [github-comes-back] : { githubDown SOUP } => { githubUp SOUP } .
+
+  op nextPull : Pull -> Pull .
+  eq nextPull(pull(stillOpen, isDraft, pending, noReview)) = pull(stillOpen, ready, failing, changesAsked) .
+  eq nextPull(pull(stillOpen, ready, failing, changesAsked)) = pull(stillOpen, ready, passing, changesAsked) .
+  eq nextPull(pull(stillOpen, ready, passing, changesAsked)) = pull(stillOpen, ready, passing, approval) .
+  eq nextPull(pull(stillOpen, ready, passing, approval)) = pull(wasMerged, ready, passing, approval) .
+  eq nextPull(PULL) = PULL [owise] .
+  crl [pull-request-moves-on] : { onGithub(PULL) SOUP } => { onGithub(nextPull(PULL)) SOUP }
+    if nextPull(PULL) =/= PULL .
+
+  *** @stmt P1 @e38e8e61 one live fetch on each page load, no polling while open, nothing kept between loads
+  eq holds("in-the-ui-we-show-that-a-pr-ha:P1", view(PAGE, RESULT) fetches(COUNT) SOUP) = COUNT <= 1 .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:P1", fetches(COUNT) SOUP) = false [owise] .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:P1", SOUP) = true [owise] .
+
+  op linkLabel : Record -> String .
+  eq linkLabel(urlOnly) = "the PR URL" .
+  eq linkLabel(RECORD) = "#42" [owise] .
+
+  *** @stmt A1 @e4c0f0aa a getPRDetails method calls GitHub and returns structured PR state
+  *** @stmt A2 @8591b50b an API route reads the task's PR number and repo and returns the computed PR state
+  *** @stmt A4 @fac0b310 an MCP tool lets agents query PR state
+  *** @stmt P2 @07b6db37 with GitHub down, Status unavailable and the PR link, labelled with the number or else the URL
+  op approachSaid : Soup -> Sayings .
+  eq approachSaid(view(PAGE, unavailable) task(RECORD) SOUP) =
+    shows("in-the-ui-we-show-that-a-pr-ha:P2", "pr status", "label", "Status unavailable") ;;
+    shows("in-the-ui-we-show-that-a-pr-ha:P2", "pr link", "label", linkLabel(RECORD)) ;;
+    interfaces .
+  eq approachSaid(SOUP) = interfaces [owise] .
+
+  op interfaces : -> Sayings .
+  eq interfaces =
+    answers("in-the-ui-we-show-that-a-pr-ha:A1", "getPRDetails", "returns", "PR details") ;;
+    answers("in-the-ui-we-show-that-a-pr-ha:A2", "GET /api/pipeline/{id}/pr-status", "returns", "PR details") ;;
+    answers("in-the-ui-we-show-that-a-pr-ha:A4", "lore_get_pr_status", "returns", "PR details") .
+
+  eq say(task(bothKnown)) = "A task has a PR, with its URL and number." .
+  eq say(task(urlOnly)) = "A task has a PR URL but no PR number." .
+  eq say(task(numberOnly)) = "A task has a PR number but no PR URL." .
+  eq say(onGithub(PULL)) = "On GitHub the PR now counts as " + determined(PULL) + "." .
+  eq say(githubUp) = "GitHub is up." .
+  eq say(githubDown) = "GitHub is down." .
+  eq say(card) = "The PR status card is on the page, with checks and reviews." .
+  eq say(view(runList, status(WORD))) = "The run list shows the PR as " + WORD + "." .
+  eq say(view(runList, unavailable)) = "The run list shows Status unavailable." .
+  eq say(view(runList, noIndicator)) = "The run list shows no status for the PR." .
+  eq say(view(taskPage, status(WORD))) = "The task page has fetched the status " + WORD + "." .
+  eq say(view(taskPage, unavailable)) = "The task page could not fetch the status." .
+  eq say(fetches(COUNT)) = "" .
+  eq act('developer-opens-task-page) = "A developer opens the task page." .
+  eq act('developer-leaves-page) = "The developer leaves the page." .
+  eq act('github-goes-down) = "GitHub goes down." .
+  eq act('github-comes-back) = "GitHub comes back." .
+  eq act('pull-request-moves-on) = "The PR moves on at GitHub." .
+  eq claim("in-the-ui-we-show-that-a-pr-ha:P1") = "a page load fetches once and nothing is kept between loads." .
+endm

@@ -1,0 +1,62 @@
+*** The problem statement: the costs of the old router, and how the server shuts down.
+*** @spec hapi-migration spec.md#Problem
+mod HAPI-MIGRATION-PROBLEM is
+  including SOUP .
+  protecting PHRASES .
+  including PROMISE .
+
+  sorts Phase Step Result .
+  ops running signalled exited : -> Phase [ctor] .
+  ops serverStop telemetryFlush : -> Step [ctor] .
+  ops succeeded failed : -> Result [ctor] .
+
+  op process : Phase -> Fact [ctor] .
+  op outcome : Step Result -> Fact [ctor] .
+
+  vars RESULT : Result .
+  vars SOUP : Soup .
+
+  *** @skip @3e3ae337 describes the router being replaced, no behaviour the migration has to keep
+  *** @skip @dd38a34b describes the duplication being replaced, no behaviour the migration has to keep
+  *** @skip @435ba572 describes how the old handlers are written
+  *** @skip @09a864e0 names what the old signature makes hard, no behaviour
+
+  op attempted : Step Soup -> Bool .
+  eq attempted(STEP:Step, outcome(STEP:Step, RESULT) SOUP) = true .
+  eq attempted(STEP:Step, SOUP) = false [owise] .
+
+  *** @stmt P5 @40a7cdf2 on SIGTERM the server drains, then telemetry is flushed, each best-effort, and it ends cleanly
+  rl [sigterm-arrives] : { process(running) SOUP } => { process(signalled) SOUP } .
+  crl [server-stops] : { process(signalled) SOUP } => { process(signalled) outcome(serverStop, succeeded) SOUP }
+    if not attempted(serverStop, SOUP) .
+  crl [server-refuses-to-stop] : { process(signalled) SOUP } =>
+    { process(signalled) outcome(serverStop, failed) SOUP }
+    if not attempted(serverStop, SOUP) .
+  crl [telemetry-exports] : { process(signalled) SOUP } =>
+    { process(signalled) outcome(telemetryFlush, succeeded) SOUP }
+    if attempted(serverStop, SOUP) /\ not attempted(telemetryFlush, SOUP) .
+  crl [telemetry-export-fails] : { process(signalled) SOUP } =>
+    { process(signalled) outcome(telemetryFlush, failed) SOUP }
+    if attempted(serverStop, SOUP) /\ not attempted(telemetryFlush, SOUP) .
+  crl [process-exits-cleanly] : { process(signalled) SOUP } => { process(exited) SOUP }
+    if attempted(telemetryFlush, SOUP) .
+  eq holds("hapi-migration:P5", SOUP) =
+    (not attempted(telemetryFlush, SOUP) or attempted(serverStop, SOUP))
+    and (not has(process(exited), SOUP) or attempted(telemetryFlush, SOUP)) .
+  eq promise("hapi-migration:P5") = [] (there(process(signalled)) -> <> there(process(exited))) .
+
+  eq say(process(running)) = "The server is running." .
+  eq say(process(signalled)) = "The server has been sent SIGTERM." .
+  eq say(process(exited)) = "The process has ended cleanly." .
+  eq say(outcome(serverStop, succeeded)) = "The server has drained and stopped." .
+  eq say(outcome(serverStop, failed)) = "The server would not stop." .
+  eq say(outcome(telemetryFlush, succeeded)) = "The last telemetry batch is exported." .
+  eq say(outcome(telemetryFlush, failed)) = "The telemetry export failed." .
+  eq act('sigterm-arrives) = "SIGTERM arrives." .
+  eq act('server-stops) = "The server stops." .
+  eq act('server-refuses-to-stop) = "Stopping the server fails." .
+  eq act('telemetry-exports) = "Telemetry is flushed." .
+  eq act('telemetry-export-fails) = "Flushing telemetry fails." .
+  eq act('process-exits-cleanly) = "The process exits." .
+  eq claim("hapi-migration:P5") = "the server drains, then flushes telemetry, and ends cleanly." .
+endm

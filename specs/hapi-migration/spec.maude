@@ -1,0 +1,10 @@
+*** The migration of lore-api to hapi, put together from its sections.
+*** @spec hapi-migration spec.md
+mod HAPI-MIGRATION is
+  including HAPI-MIGRATION-PROBLEM .
+  including HAPI-MIGRATION-ORDER .
+  including HAPI-MIGRATION-CONCERNS .
+  including HAPI-MIGRATION-REQUIREMENTS .
+  including HAPI-MIGRATION-SUCCESS .
+  including HAPI-MIGRATION-SCOPE .
+endm

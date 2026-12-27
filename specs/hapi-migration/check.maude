@@ -1,0 +1,32 @@
+*** What the check of the hapi migration spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load problem.maude
+load migration.maude
+load concerns.maude
+load requirements.maude
+load success.maude
+load scope.maude
+load spec.maude
+
+mod HAPI-MIGRATION-CHECK is
+  including HAPI-MIGRATION .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "hapi-migration" .
+
+  op untouched : Group -> Soup .
+  eq untouched(GROUP:Group) = rows(GROUP:Group) scopeEntry(GROUP:Group) .
+
+  eq start("migration") =
+    host(bareNode) dispatcher manualGates scopeMap
+    untouched(infra) untouched(reposRead) untouched(contextGraph) untouched(tasksRead) untouched(tasksWrite)
+    untouched(memoryGroup) untouched(ingestGroup) untouched(reposWrite) untouched(webhooks)
+    untouched(adminGroup) untouched(traceGroup) .
+  eq start("shutdown") = process(running) .
+  eq start("bucket") = used(0) .
+
+  eq said(SOUP) =
+    orderSaid(SOUP) ;; concernsSaid(SOUP) ;; requirementsSaid(SOUP) ;; successSaid(SOUP) ;; scopeSaid(SOUP) .
+endm

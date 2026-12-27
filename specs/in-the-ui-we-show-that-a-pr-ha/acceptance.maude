@@ -1,0 +1,51 @@
+*** The acceptance criteria, the removal of the task page's card among them, and what is out of scope.
+*** @spec in-the-ui-we-show-that-a-pr-ha spec.md#Out+of,Acceptance
+mod IN-THE-UI-WE-SHOW-THAT-A-PR-HA-ACCEPTANCE is
+  including IN-THE-UI-WE-SHOW-THAT-A-PR-HA-APPROACH .
+
+  vars PAGE : Page .
+  vars RESULT : Result .
+  vars WORD : String .
+  vars SOUP : Soup .
+
+  *** @skip @58e8f00f caching and polling are not built; P1 checks that a load fetches once and keeps nothing
+  *** @skip @45c6547f issue state sync already works and is not part of this feature
+  *** @skip @87b27b11 no webhook is built
+  *** @skip @bed0649d auto-merge is another feature
+  *** @skip @164acad6 comment parsing is another feature
+  *** @skip @d5bf8ce2 state history is deferred
+  *** @skip @23538f0b database migrations are not something the model walks
+
+  *** @stmt C1 @98c94bf4 the run list shows a live PR status badge when a PR exists
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C1", view(runList, noIndicator) SOUP) = false .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C1", SOUP) = true [owise] .
+
+  *** @stmt C2 @84e44c6f check results (pass/fail) are visible without going to GitHub
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C2", view(PAGE, status(WORD)) SOUP) = has(card, openTaskPage(SOUP)) .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C2", SOUP) = true [owise] .
+
+  *** @stmt C3 @df358bb3 who approved and who requested changes is visible
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C3", view(PAGE, status(WORD)) SOUP) = has(card, openTaskPage(SOUP)) .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C3", SOUP) = true [owise] .
+
+  *** @stmt C5 @f316c33b the task page and its PR status card are removed; the run list keeps the badge
+  ceq openTaskPage(SOUP) = SOUP if not withdrawn("in-the-ui-we-show-that-a-pr-ha:A3", SOUP) .
+  eq amendedBy("in-the-ui-we-show-that-a-pr-ha:A3") = "in-the-ui-we-show-that-a-pr-ha:C5" .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C5", card SOUP) = false .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C5", view(taskPage, RESULT) SOUP) = false .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:C5", SOUP) = true [owise] .
+
+  *** @stmt C4 @07e8d4e5 the MCP tool lore_get_pr_status returns structured PR state
+  op acceptanceSaid : Soup -> Sayings .
+  eq acceptanceSaid(view(runList, status(WORD)) SOUP) =
+    shows("in-the-ui-we-show-that-a-pr-ha:C1", "pr status", "label", WORD) ;; toolSaid .
+  eq acceptanceSaid(SOUP) = toolSaid [owise] .
+
+  op toolSaid : -> Saying .
+  eq toolSaid = answers("in-the-ui-we-show-that-a-pr-ha:C4", "lore_get_pr_status", "returns", "PR details") .
+
+  eq claim("in-the-ui-we-show-that-a-pr-ha:C1") = "the run list shows a status badge when a PR exists." .
+  eq claim("in-the-ui-we-show-that-a-pr-ha:C2") = "check results are visible without going to GitHub." .
+  eq claim("in-the-ui-we-show-that-a-pr-ha:C3") = "who approved and who requested changes is visible." .
+  eq claim("in-the-ui-we-show-that-a-pr-ha:C5") = "there is no task page and no PR status card any more." .
+endm

@@ -1,0 +1,73 @@
+*** The functional requirements: what holds after every merged pull request.
+*** @spec hapi-migration spec.md#Functional
+mod HAPI-MIGRATION-REQUIREMENTS is
+  including HAPI-MIGRATION-ORDER .
+
+  vars GROUP : Group .
+  vars SOUP : Soup .
+
+  op anyMerged : Soup -> Bool .
+  eq anyMerged(merged(GROUP) SOUP) = true .
+  eq anyMerged(SOUP) = false [owise] .
+
+  *** a group's routes answer through native hapi routes, or through the dispatcher when something reaches it
+  op served : Group Soup -> Bool .
+  eq served(GROUP, SOUP) =
+    live(GROUP, SOUP)
+    or (has(rows(GROUP), SOUP) and has(dispatcher, SOUP) and (has(host(bareNode), SOUP) or has(bridge, SOUP))) .
+
+  op allServed : Soup -> Bool .
+  eq allServed(SOUP) =
+    served(infra, SOUP) and served(reposRead, SOUP) and served(contextGraph, SOUP) and served(tasksRead, SOUP)
+    and served(tasksWrite, SOUP) and served(memoryGroup, SOUP) and served(ingestGroup, SOUP)
+    and served(reposWrite, SOUP) and served(webhooks, SOUP) and served(adminGroup, SOUP)
+    and served(traceGroup, SOUP) .
+
+  *** @stmt FR1 @5a63b14a from the first PR on, hapi serves all traffic
+  eq holds("hapi-migration:FR1", SOUP) = not anyMerged(SOUP) or has(host(hapi), SOUP) .
+
+  *** @stmt FR2 @602cbd53 every merged PR leaves paths, status codes, auth outcomes and rate limits as they were
+  eq holds("hapi-migration:FR2", SOUP) = allServed(SOUP) .
+  op unchangedSaid : Soup -> Sayings .
+  eq unchangedSaid(SOUP) =
+    if has(host(hapi), SOUP) then
+      answers("hapi-migration:FR2", "POST /api/webhook/slack", "per-minute", "30") ;;
+      answers("hapi-migration:FR2", "POST /api/task", "per-minute", "60") ;;
+      answers("hapi-migration:FR2", "GET /api/repos", "per-minute", "200")
+    else nothingSaid fi .
+
+  *** @stmt FR3 @3efaf987 buildServer is the one place a server is built, for production and for the tests
+  eq holds("hapi-migration:FR3", merged(infra) SOUP) = has(prodUsesFactory, SOUP) and has(testsUseFactory, SOUP) .
+  eq holds("hapi-migration:FR3", SOUP) = true [owise] .
+
+  *** @stmt FR4 @7e223274 native routes are guarded by bearer-scope; webhooks keep HMAC with auth off
+  op guardSaid : Group String String Soup -> Sayings .
+  eq guardSaid(GROUP, REQUEST:String, GUARD:String, SOUP) =
+    if live(GROUP, SOUP) then answers("hapi-migration:FR4", REQUEST:String, "guard", GUARD:String)
+    else nothingSaid fi .
+
+  *** @stmt FR5 @c9b30032 migrating a group deletes its legacy rows and scope entries in the same PR
+  eq holds("hapi-migration:FR5", merged(GROUP) rows(GROUP) SOUP) = false .
+  eq holds("hapi-migration:FR5", merged(GROUP) scopeEntry(GROUP) SOUP) = false .
+  eq holds("hapi-migration:FR5", SOUP) = true [owise] .
+
+  *** @stmt FR6 @e4b6e8a0 the teardown removes the dispatcher, the gates, the scope map and bare node:http
+  eq holds("hapi-migration:FR6", merged(teardown) SOUP) =
+    has(host(hapi), SOUP) and not has(dispatcher, SOUP) and not has(manualGates, SOUP)
+    and not has(scopeMap, SOUP) and not has(bridge, SOUP) .
+  eq holds("hapi-migration:FR6", SOUP) = true [owise] .
+
+  op requirementsSaid : Soup -> Sayings .
+  eq requirementsSaid(SOUP) =
+    unchangedSaid(SOUP) ;;
+    guardSaid(infra, "GET /healthz", "bearer-scope", SOUP) ;;
+    guardSaid(reposRead, "GET /api/repos", "bearer-scope", SOUP) ;;
+    guardSaid(tasksWrite, "POST /api/task", "bearer-scope", SOUP) ;;
+    guardSaid(webhooks, "POST /api/webhook/slack", "hmac", SOUP) .
+
+  eq claim("hapi-migration:FR1") = "once a pull request of the migration is merged, hapi serves all traffic." .
+  eq claim("hapi-migration:FR2") = "every route answers after every merged pull request." .
+  eq claim("hapi-migration:FR3") = "production and the tests build the server with buildServer." .
+  eq claim("hapi-migration:FR5") = "a migrated group leaves no legacy rows or scope entries behind." .
+  eq claim("hapi-migration:FR6") = "after the teardown no legacy dispatcher, gate or scope map is left." .
+endm

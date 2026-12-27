@@ -1,0 +1,124 @@
+*** The migration order: one pull request per route group, then the teardown.
+*** @spec hapi-migration spec.md#Migration+order
+mod HAPI-MIGRATION-ORDER is
+  including SOUP .
+  protecting SCREEN .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Group Host .
+  ops infra reposRead contextGraph tasksRead tasksWrite memoryGroup : -> Group [ctor] .
+  ops ingestGroup reposWrite webhooks adminGroup traceGroup teardown : -> Group [ctor] .
+  ops bareNode hapi : -> Host [ctor] .
+
+  op host : Host -> Fact [ctor] .
+  op merged : Group -> Fact [ctor] .
+  op native : Group -> Fact [ctor] .
+  op rows : Group -> Fact [ctor] .
+  op scopeEntry : Group -> Fact [ctor] .
+  ops bridge dispatcher manualGates scopeMap : -> Fact [ctor] .
+  op reverted : Group -> Fact [ctor] .
+  ops prodUsesFactory testsUseFactory : -> Fact [ctor] .
+
+  vars GROUP : Group .
+  vars SOUP : Soup .
+
+  op anyReverted : Soup -> Bool .
+  eq anyReverted(reverted(GROUP) SOUP) = true .
+  eq anyReverted(SOUP) = false [owise] .
+
+  op ready : Group Group Soup -> Bool .
+  eq ready(GROUP, BEFORE:Group, SOUP) =
+    has(merged(BEFORE:Group), SOUP) and not has(merged(GROUP), SOUP) and not anyReverted(SOUP) .
+
+  *** a group's pull request: native routes in, its legacy rows and scope entries out
+  op moveGroup : Group Soup -> Soup .
+  eq moveGroup(GROUP, rows(GROUP) scopeEntry(GROUP) SOUP) = merged(GROUP) native(GROUP) SOUP [owise] .
+
+  *** @stmt M1 @98e4f7fc the first PR puts hapi in front with the catch-all and moves the infra routes, no auth
+  crl [infra-migrated] : { host(bareNode) SOUP } =>
+    { moveGroup(infra, host(hapi) bridge prodUsesFactory testsUseFactory SOUP) }
+    if not has(merged(infra), SOUP) /\ not anyReverted(SOUP) .
+  *** @stmt M2 @37565522 then the repository reads move
+  crl [repos-read-migrated] : { SOUP } => { moveGroup(reposRead, SOUP) } if ready(reposRead, infra, SOUP) .
+  *** @stmt M3 @5f2cacf6 then context and graph move
+  crl [context-migrated] : { SOUP } => { moveGroup(contextGraph, SOUP) } if ready(contextGraph, reposRead, SOUP) .
+  *** @stmt M4 @1a823aad then the task reads move
+  crl [tasks-read-migrated] : { SOUP } => { moveGroup(tasksRead, SOUP) } if ready(tasksRead, contextGraph, SOUP) .
+  *** @stmt M5 @ec5a4b58 then the task writes move
+  crl [tasks-write-migrated] : { SOUP } => { moveGroup(tasksWrite, SOUP) } if ready(tasksWrite, tasksRead, SOUP) .
+  *** @stmt M6 @a464a8f6 then memory moves
+  crl [memory-migrated] : { SOUP } => { moveGroup(memoryGroup, SOUP) } if ready(memoryGroup, tasksWrite, SOUP) .
+  *** @stmt M7 @6aa7aca5 then ingest moves
+  crl [ingest-migrated] : { SOUP } => { moveGroup(ingestGroup, SOUP) } if ready(ingestGroup, memoryGroup, SOUP) .
+  *** @stmt M8 @9a7b14a6 then the repository write moves
+  crl [repos-write-migrated] : { SOUP } => { moveGroup(reposWrite, SOUP) } if ready(reposWrite, ingestGroup, SOUP) .
+  *** @stmt M9 @cff85083 then the webhooks move, keeping their HMAC auth
+  crl [webhooks-migrated] : { SOUP } => { moveGroup(webhooks, SOUP) } if ready(webhooks, reposWrite, SOUP) .
+  *** @stmt M10 @7079e873 then admin and settings move
+  crl [admin-migrated] : { SOUP } => { moveGroup(adminGroup, SOUP) } if ready(adminGroup, webhooks, SOUP) .
+  *** @stmt M11 @3b0207b7 then trace, impact and features move
+  crl [trace-migrated] : { SOUP } => { moveGroup(traceGroup, SOUP) } if ready(traceGroup, adminGroup, SOUP) .
+  *** @stmt M12 @8a0f6eae the teardown deletes the catch-all, the dispatcher, the gates and the scope map
+  crl [legacy-torn-down] : { bridge dispatcher manualGates scopeMap SOUP } => { merged(teardown) SOUP }
+    if ready(teardown, traceGroup, SOUP) .
+
+  op live : Group Soup -> Bool .
+  eq live(GROUP, SOUP) = has(native(GROUP), SOUP) and has(host(hapi), SOUP) .
+
+  op infraSaid : Soup -> Sayings .
+  eq infraSaid(SOUP) =
+    if live(infra, SOUP) then
+      answers("hapi-migration:M1", "GET /healthz", "guard", "none") ;;
+      answers("hapi-migration:M1", "GET /healthz", "without-bearer", "served")
+    else nothingSaid fi .
+
+  op webhookSaid : Soup -> Sayings .
+  eq webhookSaid(SOUP) =
+    if live(webhooks, SOUP) then
+      answers("hapi-migration:M9", "POST /api/webhook/slack", "guard", "hmac") ;;
+      answers("hapi-migration:M9", "POST /api/webhook/slack", "without-bearer", "judged by HMAC")
+    else nothingSaid fi .
+
+  op orderSaid : Soup -> Sayings .
+  eq orderSaid(SOUP) = infraSaid(SOUP) ;; webhookSaid(SOUP) .
+
+  op called : Group -> String .
+  eq called(infra) = "infra" .
+  eq called(reposRead) = "repository read" .
+  eq called(contextGraph) = "context and graph" .
+  eq called(tasksRead) = "task read" .
+  eq called(tasksWrite) = "task write" .
+  eq called(memoryGroup) = "memory" .
+  eq called(ingestGroup) = "ingest" .
+  eq called(reposWrite) = "repository write" .
+  eq called(webhooks) = "webhook" .
+  eq called(adminGroup) = "admin and settings" .
+  eq called(traceGroup) = "trace, impact and features" .
+  eq called(teardown) = "teardown" .
+
+  eq say(host(bareNode)) = "Bare node:http serves lore-api." .
+  eq say(host(hapi)) = "hapi serves lore-api." .
+  eq say(merged(GROUP)) = "The " + called(GROUP) + " pull request is merged." .
+  eq say(native(GROUP)) = "" .
+  eq say(rows(GROUP)) = "The legacy rows of the " + called(GROUP) + " group are there." .
+  eq say(scopeEntry(GROUP)) = "" .
+  eq say(bridge) = "The catch-all route bridges to the legacy dispatcher." .
+  eq say(dispatcher) = "" .
+  eq say(manualGates) = "" .
+  eq say(scopeMap) = "" .
+  eq say(prodUsesFactory) = "" .
+  eq say(testsUseFactory) = "" .
+  eq act('infra-migrated) = "The first pull request puts hapi in front and moves the infra routes." .
+  eq act('repos-read-migrated) = "The repository reads move to hapi." .
+  eq act('context-migrated) = "Context and graph move to hapi." .
+  eq act('tasks-read-migrated) = "The task reads move to hapi." .
+  eq act('tasks-write-migrated) = "The task writes move to hapi." .
+  eq act('memory-migrated) = "The memory routes move to hapi." .
+  eq act('ingest-migrated) = "The ingest routes move to hapi." .
+  eq act('repos-write-migrated) = "The repository write moves to hapi." .
+  eq act('webhooks-migrated) = "The webhooks move to hapi." .
+  eq act('admin-migrated) = "Admin and settings move to hapi." .
+  eq act('trace-migrated) = "Trace, impact and features move to hapi." .
+  eq act('legacy-torn-down) = "The teardown deletes the legacy code." .
+endm

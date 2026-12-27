@@ -1,0 +1,46 @@
+*** The cross-cutting concerns: auth, rate limiting, the body cap and validation.
+*** @spec hapi-migration spec.md#Cross-cutting
+mod HAPI-MIGRATION-CONCERNS is
+  including HAPI-MIGRATION-ORDER .
+
+  vars SOUP : Soup .
+
+  *** @stmt C1 @d29d3a4e bearer-scope: ingest and admin tokens pass, too little scope is denied, a lookup error is 503
+  op authSaid : Soup -> Sayings .
+  eq authSaid(SOUP) =
+    if live(tasksWrite, SOUP) then
+      answersTo("hapi-migration:C1", "LORE_INGEST_TOKEN", "POST /api/task", "status", "200") ;;
+      answersTo("hapi-migration:C1", "admin token", "POST /api/task", "status", "200") ;;
+      answersTo("hapi-migration:C1", "under-scoped token", "POST /api/task", "status", "403") ;;
+      answersTo("hapi-migration:C1", "token whose lookup throws", "POST /api/task", "status", "503") ;;
+      answersTo("hapi-migration:C1", "token with no active row", "POST /api/task", "scopes", "none")
+    else nothingSaid fi .
+
+  *** @stmt C2 @170611d1 rate limiting moves into an onPreAuth extension with the webhook, task and default buckets
+  op bucketSaid : Soup -> Sayings .
+  eq bucketSaid(SOUP) =
+    if has(host(hapi), SOUP) then
+      answers("hapi-migration:C2", "POST /api/webhook/slack", "bucket", "webhook") ;;
+      answers("hapi-migration:C2", "POST /api/task", "bucket", "task") ;;
+      answers("hapi-migration:C2", "GET /api/repos", "bucket", "default")
+    else nothingSaid fi .
+
+  *** @stmt C3 @51348531 hapi caps the body at 1 MB; the manual caps stay while a legacy route depends on them
+  op capSaid : Soup -> Sayings .
+  eq capSaid(SOUP) =
+    if live(tasksWrite, SOUP) then answers("hapi-migration:C3", "POST /api/task", "max-bytes", "1048576")
+    else nothingSaid fi .
+  eq holds("hapi-migration:C3", bridge rows(GROUP:Group) SOUP) = has(manualGates, SOUP) .
+  eq holds("hapi-migration:C3", SOUP) = true [owise] .
+
+  *** @stmt C4 @dfb0bb28 validation stays with zod, and joi is not introduced
+  op validatorSaid : Soup -> Sayings .
+  eq validatorSaid(SOUP) =
+    if live(tasksWrite, SOUP) then answers("hapi-migration:C4", "POST /api/task", "validator", "zod")
+    else nothingSaid fi .
+
+  op concernsSaid : Soup -> Sayings .
+  eq concernsSaid(SOUP) = authSaid(SOUP) ;; bucketSaid(SOUP) ;; capSaid(SOUP) ;; validatorSaid(SOUP) .
+
+  eq claim("hapi-migration:C3") = "the manual body cap stays while a legacy route depends on it." .
+endm

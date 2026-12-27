@@ -1,0 +1,26 @@
+*** What is out of scope: the things the migration must not change.
+*** @spec hapi-migration spec.md#Out
+mod HAPI-MIGRATION-SCOPE is
+  including HAPI-MIGRATION-ORDER .
+
+  vars SOUP : Soup .
+
+  *** @skip @76b27c9c which applications a pull request edits is outside what the model walks
+  *** @stmt O2 @4d9102af zod is not swapped for joi, and no OpenAPI generation is added
+  op zodSaid : Soup -> Sayings .
+  eq zodSaid(SOUP) =
+    if live(tasksWrite, SOUP) then answers("hapi-migration:O2", "POST /api/task", "validator", "zod")
+    else nothingSaid fi .
+
+  *** @stmt O3 @313a4b23 no route's path, contract, auth scope or rate-limit budget changes
+  op budgetSaid : Soup -> Sayings .
+  eq budgetSaid(SOUP) =
+    if has(host(hapi), SOUP) then
+      answers("hapi-migration:O3", "POST /api/webhook/slack", "per-minute", "30") ;;
+      answers("hapi-migration:O3", "POST /api/task", "per-minute", "60") ;;
+      answers("hapi-migration:O3", "GET /api/repos", "per-minute", "200")
+    else nothingSaid fi .
+
+  op scopeSaid : Soup -> Sayings .
+  eq scopeSaid(SOUP) = zodSaid(SOUP) ;; budgetSaid(SOUP) .
+endm

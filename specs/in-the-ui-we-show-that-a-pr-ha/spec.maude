@@ -1,0 +1,7 @@
+*** The UI shows where a Lore-created PR stands, fetched live from GitHub when a page loads.
+*** @spec in-the-ui-we-show-that-a-pr-ha spec.md
+mod IN-THE-UI-WE-SHOW-THAT-A-PR-HA is
+  including IN-THE-UI-WE-SHOW-THAT-A-PR-HA-APPROACH .
+  including IN-THE-UI-WE-SHOW-THAT-A-PR-HA-CHANGES .
+  including IN-THE-UI-WE-SHOW-THAT-A-PR-HA-ACCEPTANCE .
+endm

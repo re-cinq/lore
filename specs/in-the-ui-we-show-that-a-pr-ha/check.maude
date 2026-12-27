@@ -1,0 +1,19 @@
+*** What the check of the PR state visibility spec runs: the kernel, the spec's parts, where a search starts.
+load ../../kernel/all.maude
+load approach.maude
+load changes.maude
+load acceptance.maude
+load spec.maude
+
+mod IN-THE-UI-WE-SHOW-THAT-A-PR-HA-CHECK is
+  including IN-THE-UI-WE-SHOW-THAT-A-PR-HA .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "in-the-ui-we-show-that-a-pr-ha" .
+  eq start("url and number") = task(bothKnown) githubUp onGithub(pull(stillOpen, isDraft, pending, noReview)) .
+  eq start("number only") = task(numberOnly) githubUp onGithub(pull(stillOpen, isDraft, pending, noReview)) .
+  eq start("url only") = task(urlOnly) githubUp onGithub(pull(stillOpen, isDraft, pending, noReview)) .
+  eq said(SOUP) = approachSaid(SOUP) ;; changesSaid(SOUP) ;; acceptanceSaid(SOUP) .
+endm

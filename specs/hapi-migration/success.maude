@@ -1,0 +1,93 @@
+*** The success criteria: reverting a pull request, the auth matrix and the rate limits.
+*** @spec hapi-migration spec.md#Success
+mod HAPI-MIGRATION-SUCCESS is
+  including HAPI-MIGRATION-REQUIREMENTS .
+
+  *** bookkeeping: one bucket with a small limit stands for every bucket
+  op used : Nat -> Fact [ctor] .
+  op turnedAway : -> Fact [ctor] .
+  op limit : -> Nat .
+  eq limit = 2 .
+
+  vars GROUP : Group .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt SC1 @1ca950de after the teardown no createServer is left and hapi is what serves
+  eq holds("hapi-migration:SC1", merged(teardown) SOUP) = has(host(hapi), SOUP) .
+  eq holds("hapi-migration:SC1", SOUP) = true [owise] .
+
+  *** @stmt SC2 @10c91858 the integration tests drive the hapi server through buildServer
+  eq holds("hapi-migration:SC2", merged(infra) SOUP) = has(host(hapi), SOUP) and has(testsUseFactory, SOUP) .
+  eq holds("hapi-migration:SC2", SOUP) = true [owise] .
+
+  *** @stmt SC3 @82636b9f for every route: too little scope 403, no token 401, the ingest token passes
+  op matrixSaid : Soup -> Sayings .
+  eq matrixSaid(SOUP) =
+    if has(host(hapi), SOUP) then
+      answers("hapi-migration:SC3", "GET /healthz", "without-bearer", "401") ;;
+      answers("hapi-migration:SC3", "GET /api/repos", "without-bearer", "401") ;;
+      answers("hapi-migration:SC3", "POST /api/task", "without-bearer", "401") ;;
+      answers("hapi-migration:SC3", "POST /api/webhook/slack", "without-bearer", "401") ;;
+      answersTo("hapi-migration:SC3", "under-scoped token", "POST /api/task", "status", "403") ;;
+      answersTo("hapi-migration:SC3", "LORE_INGEST_TOKEN", "POST /api/task", "status", "200")
+    else nothingSaid fi .
+
+  *** @stmt SC4 @f430e383 429 with Retry-After 60 at webhook 30, task 60, default 200; open again after the window
+  crl [request-admitted] : { used(COUNT) SOUP } => { used(s COUNT) SOUP } if COUNT < limit .
+  crl [request-refused] : { used(COUNT) SOUP } => { used(COUNT) turnedAway SOUP }
+    if COUNT >= limit /\ not has(turnedAway, SOUP) .
+  crl [window-slides] : { used(COUNT) SOUP } => { used(0) drop(SOUP) } if COUNT > 0 .
+  op drop : Soup -> Soup .
+  eq drop(turnedAway SOUP) = SOUP .
+  eq drop(SOUP) = SOUP [owise] .
+  eq holds("hapi-migration:SC4", used(COUNT) turnedAway SOUP) = COUNT >= limit .
+  eq holds("hapi-migration:SC4", used(COUNT) SOUP) = COUNT <= limit [owise] .
+  eq holds("hapi-migration:SC4", SOUP) = true [owise] .
+  op limitSaid : Soup -> Sayings .
+  eq limitSaid(used(2) SOUP) =
+    answers("hapi-migration:SC4", "a request over its bucket", "status", "429") ;;
+    answers("hapi-migration:SC4", "a request over its bucket", "retry-after", "60") .
+  eq limitSaid(SOUP) =
+    if has(host(hapi), SOUP) then
+      answers("hapi-migration:SC4", "POST /api/webhook/slack", "per-minute", "30") ;;
+      answers("hapi-migration:SC4", "POST /api/task", "per-minute", "60") ;;
+      answers("hapi-migration:SC4", "GET /api/repos", "per-minute", "200")
+    else nothingSaid fi [owise] .
+
+  *** @stmt SC4a @f29aecb5 a person's session token spends a session bucket of 600 a minute instead of the default
+  op sessionSaid : Soup -> Sayings .
+  eq sessionSaid(SOUP) =
+    if has(host(hapi), SOUP) then
+      answersTo("hapi-migration:SC4a", "person session token", "GET /api/repos", "per-minute", "600") ;;
+      answersTo("hapi-migration:SC4a", "person session token", "GET /api/repos", "bucket", "session") ;;
+      answersTo("hapi-migration:SC4a", "service token", "GET /api/repos", "per-minute", "200") ;;
+      answersTo("hapi-migration:SC4a", "service token", "GET /api/repos", "bucket", "default")
+    else nothingSaid fi .
+  eq amendedBy("hapi-migration:SC4") = "hapi-migration:SC4a" .
+  eq amendedBy("hapi-migration:C2") = "hapi-migration:SC4a" .
+
+  *** @stmt SC5 @842bb981 each PR can be reverted on its own, and no route is lost mid-migration
+  op undo : Group Soup -> Soup .
+  eq undo(infra, merged(infra) native(infra) host(hapi) bridge prodUsesFactory testsUseFactory SOUP) =
+    host(bareNode) rows(infra) scopeEntry(infra) reverted(infra) SOUP .
+  eq undo(teardown, merged(teardown) SOUP) = bridge dispatcher manualGates scopeMap reverted(teardown) SOUP .
+  eq undo(GROUP, merged(GROUP) native(GROUP) SOUP) = rows(GROUP) scopeEntry(GROUP) reverted(GROUP) SOUP [owise] .
+  crl [pr-reverted] : { merged(GROUP) SOUP } => { undo(GROUP, merged(GROUP) SOUP) } if not anyReverted(SOUP) .
+  eq holds("hapi-migration:SC5", SOUP) = not has(dispatcher, SOUP) and not anyReverted(SOUP) or allServed(SOUP) .
+
+  op successSaid : Soup -> Sayings .
+  eq successSaid(SOUP) = matrixSaid(SOUP) ;; limitSaid(SOUP) ;; sessionSaid(SOUP) .
+
+  eq say(used(COUNT)) = string(COUNT, 10) + " requests are counted in the window." .
+  eq say(turnedAway) = "A request is refused." .
+  eq say(reverted(GROUP)) = "The " + called(GROUP) + " pull request is reverted." .
+  eq act('request-admitted) = "A request is let through." .
+  eq act('request-refused) = "A request over the limit is refused." .
+  eq act('window-slides) = "The 60 second window slides past." .
+  eq act('pr-reverted) = "One merged pull request is reverted on its own." .
+  eq claim("hapi-migration:SC1") = "after the teardown hapi serves and no createServer is left." .
+  eq claim("hapi-migration:SC2") = "the integration tests drive the hapi server through buildServer." .
+  eq claim("hapi-migration:SC4") = "a bucket refuses only when full, and never counts past its limit." .
+  eq claim("hapi-migration:SC5") = "any pull request can be reverted on its own without losing a route." .
+endm

@@ -1,0 +1,50 @@
+*** What changes: the route, the status card and what it renders, the MCP tool, the list indicator.
+*** @spec in-the-ui-we-show-that-a-pr-ha spec.md#What+Changes
+mod IN-THE-UI-WE-SHOW-THAT-A-PR-HA-CHANGES is
+  including IN-THE-UI-WE-SHOW-THAT-A-PR-HA-APPROACH .
+
+  vars PAGE : Page .
+  vars WORD : String .
+  vars SOUP : Soup .
+
+  *** @stmt V1 @5d75d4a3 the pipeline list shows a status indicator next to the PR link for tasks with pr_url
+  op loadList : Soup -> Soup .
+  eq loadList(task(numberOnly) SOUP) = view(runList, noIndicator) fetches(0) task(numberOnly) SOUP .
+  eq loadList(SOUP) = view(runList, fetched(SOUP)) fetches(1) SOUP [owise] .
+  crl [developer-loads-run-list] : { SOUP } => { loadList(SOUP) } if not opened(SOUP) .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:V1", view(runList, noIndicator) task(bothKnown) SOUP) = false .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:V1", view(runList, noIndicator) task(urlOnly) SOUP) = false .
+  eq holds("in-the-ui-we-show-that-a-pr-ha:V1", SOUP) = true [owise] .
+
+  *** @stmt W1 @1deccba7 the route reads the task's repo and pr_number from the database
+  *** @stmt W2 @3575c404 the route calls GitHub through the platform abstraction
+  *** @stmt W3 @8ca99b5d the route returns JSON with PR details
+  *** @stmt T1 @d26deb36 lore_get_pr_status calls GitHub and returns the same PRDetails structure
+  *** @stmt W4 @17b21012 the card renders a color-coded status badge
+  *** @stmt W5 @d3c633cc the card renders check results as pass and fail counts
+  *** @stmt W6 @caf850a4 the card renders who approved and who requested changes
+  *** the card's PR link (spec line 109) is too short to carry a tag of its own; it is said under A3
+  op changesSaid : Soup -> Sayings .
+  eq changesSaid(card view(PAGE, status(WORD)) SOUP) =
+    routeSaid ;;
+    shows("in-the-ui-we-show-that-a-pr-ha:W4", "status badge", "within", "pr status card") ;;
+    shows("in-the-ui-we-show-that-a-pr-ha:W4", "status badge", "label", WORD) ;;
+    shows("in-the-ui-we-show-that-a-pr-ha:W5", "check counts", "within", "pr status card") ;;
+    shows("in-the-ui-we-show-that-a-pr-ha:W6", "review verdicts", "within", "pr status card") ;;
+    shows("in-the-ui-we-show-that-a-pr-ha:A3", "card pr link", "within", "pr status card") .
+  eq changesSaid(view(runList, status(WORD)) SOUP) =
+    routeSaid ;;
+    shows("in-the-ui-we-show-that-a-pr-ha:V1", "pr status", "within", "run list") .
+  eq changesSaid(SOUP) = routeSaid [owise] .
+
+  op routeSaid : -> Sayings .
+  eq routeSaid =
+    answers("in-the-ui-we-show-that-a-pr-ha:W1", "GET /api/pipeline/{id}/pr-status", "reads",
+      "target_repo, pr_number") ;;
+    answers("in-the-ui-we-show-that-a-pr-ha:W2", "GET /api/pipeline/{id}/pr-status", "asks", "CodePlatform") ;;
+    answers("in-the-ui-we-show-that-a-pr-ha:W3", "GET /api/pipeline/{id}/pr-status", "returns", "PR details") ;;
+    answers("in-the-ui-we-show-that-a-pr-ha:T1", "lore_get_pr_status", "returns", "PR details") .
+
+  eq act('developer-loads-run-list) = "A developer loads the run list." .
+  eq claim("in-the-ui-we-show-that-a-pr-ha:V1") = "a task with a PR URL gets a status indicator in the list." .
+endm
