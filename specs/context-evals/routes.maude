@@ -1,0 +1,198 @@
+*** The routes: what a document eval, a side-by-side eval, the document list and a ticket eval answer.
+*** @spec context-evals spec.md#The+routes
+mod CONTEXT-EVALS-ROUTES is
+  including CONTEXT-EVALS-DOCUMENT .
+
+  sorts Request Ticket .
+  ops plainPost pinnedPost lorePost utopiaPost bothPost unknownBackendPost readerPost badRepoPost noPathPost
+    noDatabasePost refusedModelPost unheldPost : -> Request [ctor] .
+  ops offered posted : Request -> Fact [ctor] .
+  ops idleRoute started : -> Fact [ctor] .
+  *** which store alone answered, once both are graded
+  op sideBySide : Backend -> Fact [ctor] .
+  *** ticket evals: where a block came from, and what the builder may do and the judge may report
+  op loreV2 : -> Backend [ctor] .
+  ops builderWrote builderOff builderThrew builderEmpty templates : -> Ticket [ctor] .
+  op ticketAsked : Backend -> Fact [ctor] .
+  op ticketBlock : Ticket Bool -> Fact [ctor] .
+  op builderCan : Ticket -> Fact [ctor] .
+  op judgeCan : Nat Bool -> Fact [ctor] .
+  *** items quoted from the block, background, score
+  op ticketScore : Nat Bool Nat -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars STORE OTHER : Backend .
+  vars TEMPLATE : Template .
+  vars REQUEST : Request .
+  vars RETURN : Return .
+  vars FOUND ANSWERED OTHERFOUND OTHERANSWERED BACKGROUND FELL : Bool .
+  vars COUNTED SCORE SHARED UNION TOKENS HEAT : Nat .
+  vars JOB MODEL : String .
+  vars SOURCE : Ticket .
+
+  eq named(loreV2) = "lore-v2" .
+  op namedBy : Request -> Backend .
+  eq namedBy(utopiaPost) = utopia .
+  eq namedBy(lorePost) = lore .
+  eq namedBy(bothPost) = lore .
+  eq namedBy(REQUEST) = unset [owise] .
+  op evaluates : Request -> Bool .
+  eq evaluates(REQUEST) = REQUEST == plainPost or REQUEST == pinnedPost or REQUEST == lorePost
+    or REQUEST == utopiaPost or REQUEST == bothPost .
+
+  *** @stmt H1 @b0001658 POST takes repo and path; a pinned question is graded and none is written
+  eq questionFor(posted(pinnedPost) SOUP) = posted(pinnedPost) question(pinned) SOUP .
+  eq holds("context-evals:H1", posted(pinnedPost) modelCall(questionStep, JOB, HEAT, MODEL, STORE) SOUP) = false .
+  eq holds("context-evals:H1", SOUP) = true [owise] .
+
+  crl [developer-posts-eval] : { idleRoute offered(REQUEST) SOUP } =>
+    { posted(REQUEST) (if REQUEST == unheldPost then unheldAsked else none fi) SOUP }
+    if not has(idleRoute, SOUP) .
+  crl [route-starts-eval] : { posted(REQUEST) SOUP } =>
+    { grading(chosen(namedBy(REQUEST), SOUP)) started questionFor(posted(REQUEST) SOUP) }
+    if evaluates(REQUEST) /\ not has(started, SOUP) .
+  crl [side-by-side-goes-on-to-utopia] : { posted(bothPost) grading(lore) verdict(lore, FOUND, ANSWERED) SOUP } =>
+    { posted(bothPost) grading(utopia) verdict(lore, FOUND, ANSWERED) SOUP }
+    if not graded(utopia, SOUP) .
+
+  op onlyBy : Bool Bool -> Backend .
+  eq onlyBy(true, false) = lore .
+  eq onlyBy(false, true) = utopia .
+  eq onlyBy(ANSWERED, OTHERANSWERED) = unset [owise] .
+  op overlapOf : Nat Nat -> Nat .
+  eq overlapOf(SHARED, 0) = 0 .
+  ceq overlapOf(SHARED, UNION) = (SHARED * 100 + UNION quo 2) quo UNION if UNION > 0 .
+
+  op compared : Soup -> Bool .
+  eq compared(sideBySide(STORE) SOUP) = true .
+  eq compared(SOUP) = false [owise] .
+  crl [side-by-side-answers] : { verdict(lore, FOUND, ANSWERED) verdict(utopia, OTHERFOUND, OTHERANSWERED) SOUP } =>
+    { sideBySide(onlyBy(ANSWERED, OTHERANSWERED)) verdict(lore, FOUND, ANSWERED)
+      verdict(utopia, OTHERFOUND, OTHERANSWERED) SOUP }
+    if not compared(SOUP) .
+
+  *** @stmt H5 @99c86e47 a body names lore, utopia or both; without one the repo's context_backend, then Utopia
+  ceq holds("context-evals:H5", posted(plainPost) contextBackend(STORE) assembled(OTHER, TEMPLATE, TOKENS) SOUP)
+    = false if OTHER =/= (if STORE == unset then utopia else STORE fi) .
+  eq holds("context-evals:H5", SOUP) = true [owise] .
+  *** @stmt H6 @b3e47f7f both: one question, lore then utopia, each at the full budget and judged on its own
+  ceq holds("context-evals:H6", posted(bothPost) assembled(STORE, TEMPLATE, TOKENS) SOUP) = false
+    if TOKENS =/= 16000 .
+  ceq holds("context-evals:H6", posted(bothPost) returned(utopia, RETURN) SOUP) = false
+    if not graded(lore, SOUP) .
+  eq holds("context-evals:H6", SOUP) = true [owise] .
+  *** @stmt H7 @4fbfb01d the side-by-side response, with overlap and the store that alone answered
+  ceq holds("context-evals:H7", sideBySide(STORE) verdict(lore, FOUND, ANSWERED)
+    verdict(utopia, OTHERFOUND, OTHERANSWERED) SOUP) = false if STORE =/= onlyBy(ANSWERED, OTHERANSWERED) .
+  eq holds("context-evals:H7", SOUP) = true [owise] .
+  eq scenario("context-evals:H7") = overlapOf(1, 3) == 33 and overlapOf(0, 0) == 0
+    and onlyBy(false, true) == utopia and onlyBy(true, true) == unset and onlyBy(false, false) == unset .
+
+  op score : Nat Bool -> Nat .
+  eq score(0, BACKGROUND) = if BACKGROUND then 1 else 0 fi .
+  eq score(COUNTED, BACKGROUND) = if COUNTED >= 3 then 3 else 2 fi [owise] .
+  op blockFor : Ticket -> Fact .
+  eq blockFor(SOURCE) = ticketBlock(SOURCE, SOURCE =/= builderWrote and SOURCE =/= templates) .
+  op blocked : Soup -> Bool .
+  eq blocked(ticketBlock(SOURCE, FELL) SOUP) = true .
+  eq blocked(SOUP) = false [owise] .
+  op scored : Soup -> Bool .
+  eq scored(ticketScore(COUNTED, BACKGROUND, SCORE) SOUP) = true .
+  eq scored(SOUP) = false [owise] .
+
+  crl [ticket-is-posted] : { ticketAsked(STORE) SOUP } => { ticketAsked(STORE) blockFor(templates) SOUP }
+    if STORE =/= loreV2 /\ not blocked(SOUP) .
+  crl [builder-answers] : { ticketAsked(loreV2) builderCan(SOURCE) SOUP } =>
+    { ticketAsked(loreV2) blockFor(SOURCE) SOUP } if not blocked(SOUP) .
+  crl [judge-reads-the-block] : { judgeCan(COUNTED, BACKGROUND) SOUP } =>
+    { ticketScore(COUNTED, BACKGROUND, score(COUNTED, BACKGROUND)) SOUP } if blocked(SOUP) /\ not scored(SOUP) .
+
+  *** @stmt H8 @4d8e83a7 a ticket is graded with the implementation template; code scores only items quoted in the block
+  ceq holds("context-evals:H8", ticketScore(COUNTED, BACKGROUND, SCORE) SOUP) = false
+    if SCORE =/= score(COUNTED, BACKGROUND) .
+  eq holds("context-evals:H8", SOUP) = true [owise] .
+  eq scenario("context-evals:H8") = score(0, false) == 0 and score(0, true) == 1 and score(1, false) == 2
+    and score(2, true) == 2 and score(3, false) == 3 .
+  *** @stmt H9 @89e37127 lore-v2 grades the builder's block, or the template assembly marked as a fallback
+  ceq holds("context-evals:H9", ticketBlock(SOURCE, FELL) SOUP) = false
+    if FELL =/= (SOURCE == builderOff or SOURCE == builderThrew or SOURCE == builderEmpty) .
+  eq holds("context-evals:H9", SOUP) = true [owise] .
+
+  *** @stmt H2 @5050e64b 404 for an unheld document, 400 for a bad repo or no path, 503 with no database
+  *** @stmt H3 @926885f4 an eval that cannot be made answers 502; a deliberate refusal goes out unchanged
+  *** @stmt H4 @c43c83a0 the documents route answers the paths, needs read, 400 without a repo, 503 with no database
+  op routesSaid : Soup -> Sayings .
+  eq routesSaid(SOUP) =
+    answers("context-evals:H4", "GET /api/context-evals/documents", "scope", "read") ;;
+    answersTo("context-evals:H4", "no repo", "GET /api/context-evals/documents", "status", "400") ;;
+    answersTo("context-evals:H4", "no database", "GET /api/context-evals/documents", "status", "503") ;;
+    answers("context-evals:H1", "POST /api/context-evals", "scope", "write") ;;
+    answers("context-evals:H8", "POST /api/context-evals/ticket", "scope", "write") ;;
+    answersTo("context-evals:H8", "bad repo", "POST /api/context-evals/ticket", "status", "400") ;;
+    postSaid(SOUP) ;; ticketSaid(SOUP) .
+
+  op postSaid : Soup -> Sayings .
+  eq postSaid(posted(readerPost) SOUP) = answers("context-evals:H1", "POST /api/context-evals", "status", "403") .
+  eq postSaid(posted(unheldPost) SOUP) = answers("context-evals:H2", "POST /api/context-evals", "status", "404") .
+  eq postSaid(posted(badRepoPost) SOUP) = answers("context-evals:H2", "POST /api/context-evals", "status", "400") .
+  eq postSaid(posted(noPathPost) SOUP) = answers("context-evals:H2", "POST /api/context-evals", "status", "400") .
+  eq postSaid(posted(noDatabasePost) SOUP) =
+    answers("context-evals:H2", "POST /api/context-evals", "status", "503") .
+  eq postSaid(posted(unknownBackendPost) SOUP) =
+    answers("context-evals:H5", "POST /api/context-evals", "status", "400") .
+  eq postSaid(posted(refusedModelPost) SOUP) =
+    answers("context-evals:H3", "POST /api/context-evals", "status", "502") ;;
+    answers("context-evals:H3", "POST /api/context-evals/ticket", "status when the model refuses", "502") .
+  eq postSaid(posted(bothPost) sideBySide(STORE) SOUP) =
+    answers("context-evals:H7", "POST /api/context-evals", "status", "200") ;;
+    answers("context-evals:H7", "POST /api/context-evals", "shape",
+      "path, question, lore, utopia, top_k_overlap, only_answered_by") .
+  ceq postSaid(posted(REQUEST) verdict(STORE, FOUND, ANSWERED) SOUP) =
+    answers("context-evals:H1", "POST /api/context-evals", "status", "200") ;;
+    answers("context-evals:H5", "POST /api/context-evals", "shape", "one store")
+    if REQUEST =/= bothPost .
+  eq postSaid(SOUP) = nothingSaid [owise] .
+
+  op ticketSaid : Soup -> Sayings .
+  eq ticketSaid(ticketScore(COUNTED, BACKGROUND, SCORE) SOUP) =
+    answers("context-evals:H8", "POST /api/context-evals/ticket", "answer",
+      "score, useful, noise, model, latency_ms, chars, sections") ;;
+    answers("context-evals:H8", "POST /api/context-evals/ticket", "template", "implementation") ;;
+    answers("context-evals:H8", "POST /api/context-evals/ticket", "judge reads", "the block without its tag") .
+  eq ticketSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(offered(REQUEST)) = "" .
+  eq say(builderCan(SOURCE)) = "" .
+  eq say(judgeCan(COUNTED, BACKGROUND)) = "" .
+  eq say(idleRoute) = "" .
+  eq say(started) = "" .
+  eq say(posted(plainPost)) = "The body names a repo and a path." .
+  eq say(posted(pinnedPost)) = "The body pins a question." .
+  eq say(posted(lorePost)) = "The body names backend lore." .
+  eq say(posted(utopiaPost)) = "The body names backend utopia." .
+  eq say(posted(bothPost)) = "The body names backend both." .
+  eq say(posted(unknownBackendPost)) = "The body names an unknown backend." .
+  eq say(posted(readerPost)) = "The token holds only read." .
+  eq say(posted(badRepoPost)) = "The repo is not owner/name." .
+  eq say(posted(noPathPost)) = "The body has no path." .
+  eq say(posted(noDatabasePost)) = "There is no database." .
+  eq say(posted(refusedModelPost)) = "The model refuses." .
+  eq say(posted(unheldPost)) = "The path is one Lore does not hold." .
+  eq say(sideBySide(STORE)) = "The side-by-side response goes out." .
+  eq say(ticketAsked(STORE)) = "A ticket is to be graded on " + named(STORE) + "." .
+  eq say(ticketBlock(SOURCE, FELL)) = "The block is ready; fallback: " + yesNo(FELL) + "." .
+  eq say(ticketScore(COUNTED, BACKGROUND, SCORE)) = "The ticket scores " + string(SCORE, 10) + "." .
+  eq act('developer-posts-eval) = "A developer posts a document eval." .
+  eq act('route-starts-eval) = "The route starts the eval." .
+  eq act('side-by-side-goes-on-to-utopia) = "Lore's assembly is graded; Utopia's is next." .
+  eq act('side-by-side-answers) = "Both stores are graded." .
+  eq act('ticket-is-posted) = "The template assembly is made for the ticket." .
+  eq act('builder-answers) = "The builder writes the block, or cannot and the templates are used." .
+  eq act('judge-reads-the-block) = "The judge reads the block and code scores what it quotes." .
+  eq claim("context-evals:H1") = "a pinned question is graded and none is written." .
+  eq claim("context-evals:H5") = "a body naming no backend follows context_backend, then Utopia." .
+  eq claim("context-evals:H6") = "each store is assembled at the full budget, lore first." .
+  eq claim("context-evals:H7") = "only_answered_by names the store that alone answered." .
+  eq claim("context-evals:H8") = "the score is decided in code from the counted items." .
+  eq claim("context-evals:H9") = "lore-v2 blocks are graded, and the report counts the fallbacks." .
+endm

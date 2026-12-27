@@ -1,0 +1,90 @@
+*** Sign-in and stored tokens: two requests of one session that need a token, up to the refresh request.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-REFRESH is
+  including GITHUB-DECIDES-REPO-ACCESS-SESSIONS .
+
+  sorts Req Phase Mark Cred Outcome .
+  ops reqOne reqTwo : -> Req [ctor] .
+  ops arrived wantsRefresh waitingOnMark refreshing : -> Phase [ctor] .
+  ops clearMark inTime overdue : -> Mark [ctor] .
+  op personToken : Nat -> Cred [ctor] .
+  op appCredentials : -> Cred [ctor] .
+  ops newPair neverLeft tokenRefused noAnswer other4xx partialBody : -> Outcome [ctor] .
+  op request : Req Phase -> Fact [ctor] .
+  op served : Req Cred -> Fact [ctor] .
+  op refusedWith : Req Nat -> Fact [ctor] .
+  op lock : Req -> Fact [ctor] .
+  op markOn : Mark -> Fact [ctor] .
+  op calledOn : Standing -> Fact [ctor] .
+  op calls : Nat -> Fact [ctor] .
+  op outcome : Outcome -> Fact [ctor] .
+  ops accessDue unconfigured hashUnknown noRow mayLapse signOutAsked signedOut neverLeftOnce stopped :
+    -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var REQ : Req .
+  var OUT : Outcome .
+  var PHASE : Phase .
+  var MARKED : Mark .
+  var LOGIN : String .
+  vars GEN NUM : Nat .
+  var SEAL : Seal .
+  var STAND : Standing .
+
+  op standing : Soup -> Standing .
+  eq standing(session(LOGIN, GEN, STAND) SOUP) = STAND .
+  op pairNo : Soup -> Nat .
+  eq pairNo(storedFor(LOGIN, SEAL, NUM) SOUP) = NUM .
+  eq pairNo(SOUP) = 0 [owise] .
+  op due : Soup -> Bool .
+  eq due(SOUP) = has(accessDue, SOUP) and pairNo(SOUP) < 2 .
+  op deleteRow : Soup -> Soup .
+  eq deleteRow(markOn(MARKED) SOUP) = deleteRow(SOUP) .
+  eq deleteRow(SOUP) = dropTokens(SOUP) [owise] .
+
+  *** @stmt FR-222 @18188e51 a token due within five minutes is refreshed before GitHub is called with it
+  *** @stmt FR-479 @482dda6e with the App or the key not configured a refresh is 503, nothing read
+  *** @stmt FR-480 @16d111ef a session with no stored token row is 401
+  *** @stmt FR-482 @d76a08d3 a person's adapter acts with the session's stored token, no App credentials
+  *** @stmt FR-483 @2735635d a token hash that matches no session is refused, never acted for with the App
+  op arrival : Req Soup -> Fact .
+  eq arrival(REQ, SOUP) =
+    if has(hashUnknown, SOUP) or standing(SOUP) =/= live then refusedWith(REQ, 401)
+    else if due(SOUP) and has(unconfigured, SOUP) then refusedWith(REQ, 503)
+    else if pairNo(SOUP) == 0 then refusedWith(REQ, 401)
+    else if due(SOUP) then request(REQ, wantsRefresh)
+    else served(REQ, personToken(pairNo(SOUP))) fi fi fi fi .
+  rl [request-arrives] : { request(REQ, arrived) SOUP } => { arrival(REQ, SOUP) SOUP } .
+
+  *** @stmt FR-223 @377079b0 a refresh locks the token row before it calls GitHub
+  *** @stmt FR-393 @977f61bb and commits a refreshing mark before the request leaves
+  *** @stmt FR-225 @8c8be4cb a request that waited for the lock uses the stored token and refreshes nothing
+  *** @stmt FR-481 @500ebe31 a row gone under the lock is 401 and GitHub is not called
+  *** @stmt FR-015 @8dea0929 a session marked ended is never refreshed
+  op underLock : Req Soup -> Soup .
+  eq underLock(REQ, SOUP) =
+    if pairNo(SOUP) == 0 or standing(SOUP) =/= live then refusedWith(REQ, 401) SOUP
+    else if not due(SOUP) then served(REQ, personToken(pairNo(SOUP))) SOUP
+    else request(REQ, refreshing) lock(REQ) calledOn(standing(SOUP)) marked(SOUP) fi fi .
+  op marked : Soup -> Soup .
+  eq marked(markOn(clearMark) outcome(OUT) SOUP) = markOn(inTime) SOUP .
+  eq marked(markOn(clearMark) SOUP) = markOn(inTime) SOUP [owise] .
+  op locked : Soup -> Bool .
+  eq locked(lock(REQ) SOUP) = true .
+  eq locked(SOUP) = false [owise] .
+  crl [refresh-takes-lock] : { request(REQ, wantsRefresh) SOUP } => { underLock(REQ, SOUP) }
+    if not locked(SOUP) /\ not has(markOn(inTime), SOUP) /\ not has(markOn(overdue), SOUP) .
+
+  rl [request-finds-mark] : { request(REQ, wantsRefresh) markOn(inTime) SOUP } =>
+    { request(REQ, waitingOnMark) markOn(inTime) SOUP } .
+  op afterWait : Req Soup -> Fact .
+  eq afterWait(REQ, SOUP) =
+    if standing(SOUP) =/= live or pairNo(SOUP) == 0 then refusedWith(REQ, 401)
+    else if due(SOUP) then refusedWith(REQ, 503)
+    else served(REQ, personToken(pairNo(SOUP))) fi fi .
+  crl [wait-ends] : { request(REQ, waitingOnMark) SOUP } => { afterWait(REQ, SOUP) SOUP }
+    if not has(markOn(inTime), SOUP) /\ not has(markOn(overdue), SOUP) .
+  *** @stmt FR-397 @c8b2e4db a request that finds the deadline passed ends the session
+  rl [request-finds-mark-overdue] : { request(REQ, PHASE) markOn(overdue) session(LOGIN, GEN, STAND) SOUP } =>
+    { refusedWith(REQ, 401) session(LOGIN, GEN, ended) deleteRow(SOUP) } .
+endm

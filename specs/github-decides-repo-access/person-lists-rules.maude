@@ -1,0 +1,71 @@
+*** What a person sees: what must hold of every answer, and whose answer decides.
+*** @spec github-decides-repo-access spec.md#What+a+person+sees+and+does
+mod GITHUB-DECIDES-REPO-ACCESS-PERSON-LISTS-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-PERSON-LISTS .
+  including GITHUB-DECIDES-REPO-ACCESS-LEVELS .
+
+  vars SOUP : Soup .
+  var ROUTE : String .
+  var REPO : Repo .
+  var ASKER : Asker .
+  vars LIST LISTED : Listing .
+  var AGE : ListAge .
+  vars NUM SCOPE PERM STATUS : Nat .
+  var FLAG : Bool .
+
+  *** some row of the route belongs to a repository the kept list does not contain
+  op leaks : String Soup -> Bool .
+  ceq leaks(ROUTE, shown(ROUTE, REPO) kept(LIST, AGE) SOUP) = true if not inList(REPO, LIST) .
+  eq leaks(ROUTE, SOUP) = false [owise] .
+  op rowsOf : String Soup -> Nat .
+  eq rowsOf(ROUTE, shown(ROUTE, REPO) SOUP) = s rowsOf(ROUTE, SOUP) .
+  eq rowsOf(ROUTE, SOUP) = 0 [owise] .
+  op outsideAdmitted : String Soup -> Bool .
+  ceq outsideAdmitted(ROUTE, admitted(ROUTE, REPO) kept(LIST, AGE) SOUP) = true if not inList(REPO, LIST) .
+  eq outsideAdmitted(ROUTE, SOUP) = false [owise] .
+  op served : Soup -> Bool .
+  eq served(servedFrom(AGE) SOUP) = true .
+  eq served(SOUP) = false [owise] .
+
+  *** @stmt FR-030 @5ff1da2e GET /api/repos shows only repositories of the person's installation list
+  eq holds("github-decides-repo-access:FR-030", SOUP) = not leaks("GET /api/repos", SOUP) .
+  *** @stmt FR-172 @b3062009 so does the list of repositories available to onboard
+  eq holds("github-decides-repo-access:FR-172", SOUP) = not leaks("GET /api/repos/available", SOUP) .
+  *** @stmt FR-674 @17fe2528 so does the onboarded list, which counts only those
+  eq holds("github-decides-repo-access:FR-674", total("GET /api/repos/onboarded", NUM) SOUP) =
+    not leaks("GET /api/repos/onboarded", SOUP) and NUM == rowsOf("GET /api/repos/onboarded", SOUP) .
+  eq holds("github-decides-repo-access:FR-674", SOUP) = true [owise] .
+  *** @stmt FR-173 @0fb64e66 search-context shows only results of listed repositories
+  eq holds("github-decides-repo-access:FR-173", SOUP) = not leaks("GET /api/search-context", SOUP) .
+  *** @stmt FR-205 @151445ef memory-search shows only results of listed repositories
+  eq holds("github-decides-repo-access:FR-205", SOUP) = not leaks("GET /api/memory-search", SOUP) .
+  *** @stmt FR-174 @edeec2dd the inbox shows only items of listed repositories
+  eq holds("github-decides-repo-access:FR-174", SOUP) = not leaks("GET /api/inbox", SOUP) .
+
+  eq holds("github-decides-repo-access:FR-038", refreshed(LISTED, LIST) SOUP) = LIST == LISTED .
+  eq holds("github-decides-repo-access:FR-038", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-039", pageFailed(LISTED) kept(LIST, AGE) SOUP) = LIST == LISTED .
+  eq holds("github-decides-repo-access:FR-039", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-140", pageFailed(LISTED) kept(LIST, AGE) SOUP) =
+    LIST == LISTED and AGE == listOld .
+  eq holds("github-decides-repo-access:FR-140", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-032", SOUP) = not has(servedFrom(listOld), SOUP) .
+  eq holds("github-decides-repo-access:FR-033", pageFailed(LIST) SOUP) = not served(SOUP) .
+  eq holds("github-decides-repo-access:FR-033", SOUP) = true [owise] .
+
+  *** @stmt FR-031 @b5c139dd every read of a repository's stored data is refused outside the person's list
+  eq holds("github-decides-repo-access:FR-031", SOUP) =
+    not outsideAdmitted("a stored repository read", SOUP) and not leaks("GET /api/chunk-types", SOUP) .
+  *** @stmt FR-477 @e1539c50 a write or admin request outside the list is refused, whatever level GitHub reports
+  eq holds("github-decides-repo-access:FR-477", SOUP) =
+    not outsideAdmitted("a write request", SOUP) and not outsideAdmitted("an admin request", SOUP) .
+
+  *** routes whose answer turns on one repository's level
+  op repoRoute : String -> Bool .
+  eq repoRoute(ROUTE) = not (spans(ROUTE) or ROUTE == "missing plan" or ROUTE == "plan without repository"
+    or ROUTE == "PUT settings of another kind") .
+  *** @stmt FR-035 @861c6415 on a repository route GitHub's answer decides, whatever scope the session carries
+  eq holds("github-decides-repo-access:FR-035", done(person(SCOPE), ROUTE, STATUS, ASKER) granted(PERM, FLAG) SOUP) =
+    not repoRoute(ROUTE) or (STATUS == 200) == (reading(PERM, FLAG) >= needs(ROUTE)) .
+  eq holds("github-decides-repo-access:FR-035", SOUP) = true [owise] .
+endm

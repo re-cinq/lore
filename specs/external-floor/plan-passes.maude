@@ -1,0 +1,85 @@
+*** The four drafting lines, how a pass ends, and the stations that open the spec PR and file the tickets.
+*** @spec external-floor spec.md#The+planning+pipelines
+mod EXTERNAL-FLOOR-PLAN-PASSES is
+  including EXTERNAL-FLOOR-PLAN-APPROVE-WORDS .
+
+  sorts PassLine .
+  ops createLine refineLine : -> PassLine [ctor] .
+  ops analyzeNode sketchNode validateNode planPassEnd sketchPassEnd planGrounding planFindings :
+    -> PlanNode [ctor] .
+  op passLine : PassLine -> Fact [ctor] .
+  ops askPending askFinished askFailed passBroke : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+
+  *** FR8.1, tagged beside plan-approve: create, refine, validate and prototype walk to done too
+  rl [draft-is-analyzed] : { passLine(createLine) planAt(analyzeNode) SOUP } =>
+    { passLine(createLine) planAt(planGrounding) SOUP } .
+  rl [plan-is-validated] : { planAt(validateNode) SOUP } => { planAt(planFindings) SOUP } .
+  rl [plan-is-grounded] : { planAt(planGrounding) SOUP } => { planEnded(endDone) SOUP } .
+  rl [findings-are-posted] : { planAt(planFindings) SOUP } => { planEnded(endDone) SOUP } .
+
+  *** @stmt FR8.5 @4cb4d676 pass-end settles the pending ask, succeeded or not; a post that fails fails the node
+  rl [refine-pass-succeeds] : { passLine(refineLine) planAt(analyzeNode) SOUP } =>
+    { passLine(refineLine) planAt(planPassEnd) SOUP } .
+  rl [refine-pass-breaks] : { passLine(refineLine) planAt(analyzeNode) SOUP } =>
+    { passLine(refineLine) planAt(planPassEnd) passBroke SOUP } .
+  rl [sketch-is-drawn] : { planAt(sketchNode) SOUP } => { planAt(sketchPassEnd) SOUP } .
+  rl [sketch-breaks] : { planAt(sketchNode) SOUP } => { planAt(sketchPassEnd) passBroke SOUP } .
+  op settleAsk : Soup -> Soup .
+  eq settleAsk(askPending passBroke SOUP) = askFailed passBroke SOUP .
+  ceq settleAsk(askPending SOUP) = askFinished SOUP if not has(passBroke, SOUP) .
+  eq settleAsk(SOUP) = SOUP [owise] .
+  rl [refine-pass-is-settled] : { planAt(planPassEnd) SOUP } => { planAt(planGrounding) settleAsk(SOUP) } .
+  rl [sketch-pass-is-settled] : { planAt(sketchPassEnd) SOUP } => { planEnded(endDone) settleAsk(SOUP) } .
+  rl [refine-post-fails] : { planAt(planPassEnd) SOUP } => { planEnded(endFailed) SOUP } .
+  rl [sketch-post-fails] : { planAt(sketchPassEnd) SOUP } => { planEnded(endFailed) SOUP } .
+  eq holds("external-floor:FR8.5", askPending planAt(planGrounding) SOUP) = false .
+  eq holds("external-floor:FR8.5", askPending planEnded(endDone) SOUP) = false .
+  eq holds("external-floor:FR8.5", askFinished passBroke SOUP) = false .
+  eq holds("external-floor:FR8.5", SOUP) = true [owise] .
+
+  *** @stmt FR8.4 @69f55521 every planning agent is told to pass repo on every lore call
+  *** @stmt FR8.6 @02ffc7e8 open-spec-pr reuses the open PR on the branch, else opens one against the default branch
+  *** @stmt FR8.6.1 @8aaf3792 open-spec-pr produces spec_path from the spec plan, none when it names no spec
+  *** @stmt FR8.6.2 @298eb1b7 open-spec-pr puts the plan coverage in the pull request's body
+  *** @stmt FR8.7 @f922e0ae spec-tickets-issues files from the decomposition and fails when no run is named
+  op planPassesSaid : Soup -> Sayings .
+  eq planPassesSaid(theFiles SOUP) =
+    says("external-floor:FR8.4", "a planning agent", "passes repo on", "every lore call") ;;
+    says("external-floor:FR8.6", "open-spec-pr with a PR open on the branch", "opens", "no second one") ;;
+    says("external-floor:FR8.6", "the spec pull request", "base", "the default branch") ;;
+    says("external-floor:FR8.6", "the spec pull request", "title", "spec: and the plan's title, 70 characters") ;;
+    says("external-floor:FR8.6.1", "a spec plan naming no spec", "spec_path", "none") ;;
+    says("external-floor:FR8.6.2", "a run with a plan_coverage file", "PR body", "carries the coverage") ;;
+    says("external-floor:FR8.7", "a visit whose run the floor cannot name", "files", "nothing") ;;
+    says("external-floor:FR8.7", "a changes_requested objection", "rides in", "the report's error") .
+  eq planPassesSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(passLine(createLine)) = "This is a plan-create run." .
+  eq say(passLine(refineLine)) = "This is a plan-refine run." .
+  eq say(planAt(analyzeNode)) = "The run is at analyze." .
+  eq say(planAt(sketchNode)) = "The run is at sketch." .
+  eq say(planAt(validateNode)) = "The run is at validate." .
+  eq say(planAt(planPassEnd)) = "The run is at plan-pass-end." .
+  eq say(planAt(sketchPassEnd)) = "The run is at sketch-pass-end." .
+  eq say(planAt(planGrounding)) = "The run is at plan-grounding." .
+  eq say(planAt(planFindings)) = "The run is at plan-findings." .
+  eq say(askPending) = "A person waits on a Refine." .
+  eq say(askFinished) = "The section is answered." .
+  eq say(askFailed) = "The section says why the pass stopped." .
+  eq say(passBroke) = "The pass did not succeed." .
+  eq act('draft-is-analyzed) = "analyze drafts the plan." .
+  eq act('plan-is-validated) = "validate reads the plan." .
+  eq act('plan-is-grounded) = "plan-grounding finishes." .
+  eq act('findings-are-posted) = "plan-findings finishes." .
+  eq act('refine-pass-succeeds) = "analyze succeeds." .
+  eq act('refine-pass-breaks) = "analyze does not succeed." .
+  eq act('sketch-is-drawn) = "sketch succeeds." .
+  eq act('sketch-breaks) = "sketch does not succeed." .
+  eq act('refine-pass-is-settled) = "plan-pass-end posts how the pass ended." .
+  eq act('sketch-pass-is-settled) = "sketch-pass-end posts how the pass ended." .
+  eq act('refine-post-fails) = "The post of plan-pass-end does not go through." .
+  eq act('sketch-post-fails) = "The post of sketch-pass-end does not go through." .
+  eq claim("external-floor:FR8.5") = "a settled pass leaves nobody waiting and no broken pass reads as finished." .
+endm

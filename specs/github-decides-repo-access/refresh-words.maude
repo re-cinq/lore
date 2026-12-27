@@ -1,0 +1,79 @@
+*** The words of the refresh, the sign-out and the expiry.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-REFRESH-WORDS is
+  including GITHUB-DECIDES-REPO-ACCESS-REFRESH-RULES .
+
+  var REQ : Req .
+  var PHASE : Phase .
+  var CRED : Cred .
+  var OUT : Outcome .
+  var STAND : Standing .
+  vars NUM : Nat .
+
+  op reqName : Req -> String .
+  eq reqName(reqOne) = "The first request" .
+  eq reqName(reqTwo) = "The second request" .
+  op phaseName : Phase -> String .
+  eq phaseName(arrived) = " arrives." .
+  eq phaseName(wantsRefresh) = " finds its token due." .
+  eq phaseName(waitingOnMark) = " waits on the refreshing mark." .
+  eq phaseName(refreshing) = " sends a refresh to GitHub." .
+
+  eq say(request(REQ, PHASE)) = reqName(REQ) + phaseName(PHASE) .
+  eq say(served(REQ, CRED)) = reqName(REQ) + " is served with the person's token." .
+  eq say(refusedWith(REQ, NUM)) = reqName(REQ) + " is refused with " + string(NUM, 10) + "." .
+  eq say(lock(REQ)) = "" .
+  eq say(markOn(clearMark)) = "The refreshing mark is clear." .
+  eq say(markOn(inTime)) = "The refreshing mark is set." .
+  eq say(markOn(overdue)) = "The refreshing mark's deadline has passed." .
+  eq say(calledOn(STAND)) = "" .
+  eq say(calls(NUM)) = "" .
+  eq say(outcome(OUT)) = "" .
+  eq say(accessDue) = "The access token expires in less than five minutes." .
+  eq say(unconfigured) = "The App's client secret is not configured." .
+  eq say(hashUnknown) = "The token hash matches no session." .
+  eq say(noRow) = "The session holds no stored token row." .
+  eq say(mayLapse) = "" .
+  eq say(signOutAsked) = "A sign-out arrives." .
+  eq say(signedOut) = "The person is signed out." .
+  eq say(neverLeftOnce) = "The refresh request was never sent." .
+  eq say(stopped) = "lore-api stopped." .
+
+  eq act('request-arrives) = "A request arrives." .
+  eq act('refresh-takes-lock) = "A request takes the lock on the token row." .
+  eq act('request-finds-mark) = "A request finds the refreshing mark." .
+  eq act('wait-ends) = "The waiting ends." .
+  eq act('request-finds-mark-overdue) = "A request finds the mark past its deadline." .
+  eq act('github-answers-new-pair) = "GitHub answers with a new pair." .
+  eq act('connection-cannot-be-opened) = "The connection to GitHub cannot be opened." .
+  eq act('github-refuses-refresh-token) = "GitHub refuses the refresh token." .
+  eq act('github-gives-no-definitive-answer) = "GitHub gives no definitive answer." .
+  eq act('github-answers-other-4xx) = "GitHub answers with another 4xx." .
+  eq act('github-answers-partial-body) = "GitHub answers 2xx without a whole pair." .
+  eq act('lore-api-stops) = "lore-api stops." .
+  eq act('mark-deadline-passes) = "The mark's deadline passes." .
+  eq act('person-signs-out) = "The person signs out." .
+  eq act('sign-out-completes) = "Sign-out takes the lock and ends the session." .
+  eq act('refresh-revocation-handled) = "Lore handles the revocation event." .
+  eq act('session-expires) = "The session expires." .
+  eq act('timer-deletes-expired-tokens) = "The cleanup timer runs." .
+
+  eq claim("github-decides-repo-access:FR-222") = "GitHub is never called with a token that is due." .
+  eq claim("github-decides-repo-access:FR-479") = "an unconfigured refresh calls nothing." .
+  eq claim("github-decides-repo-access:FR-480") = "a session with no token row is not served." .
+  eq claim("github-decides-repo-access:FR-482") = "a person is never acted for with the App's credentials." .
+  eq claim("github-decides-repo-access:FR-483") = "an unknown token hash is not served." .
+  eq claim("github-decides-repo-access:FR-014") = "GitHub is sent one refresh at most." .
+  eq claim("github-decides-repo-access:FR-393") = "a refresh in flight has its mark set." .
+  eq claim("github-decides-repo-access:FR-440") = "no refresh is still in flight past the deadline." .
+  eq claim("github-decides-repo-access:FR-015") = "an ended session is never refreshed." .
+  eq claim("github-decides-repo-access:FR-224") = "both tokens and both expiries change together." .
+  eq claim("github-decides-repo-access:FR-441") = "a new pair is stored with the mark cleared." .
+  eq claim("github-decides-repo-access:FR-228") = "a refresh never sent leaves the mark clear and the pair kept." .
+  eq claim("github-decides-repo-access:FR-229") = "after a refresh never sent the next request refreshes." .
+  eq claim("github-decides-repo-access:FR-439") = "a refresh that ends a session leaves no stored token." .
+  eq claim("github-decides-repo-access:FR-478") = "a partial pair is not stored." .
+  eq claim("github-decides-repo-access:FR-017") = "a sign-out leaves no stored token and no live session." .
+  eq claim("github-decides-repo-access:FR-018") = "a revocation leaves no stored token of an older session." .
+  eq claim("github-decides-repo-access:FR-021") = "no expired session keeps its tokens." .
+endm

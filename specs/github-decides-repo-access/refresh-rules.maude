@@ -1,0 +1,64 @@
+*** Sign-in and stored tokens: what must hold while tokens are refreshed, ended and deleted.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-REFRESH-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-REFRESH-ENDS .
+
+  vars SOUP : Soup .
+  var REQ : Req .
+  var OUT : Outcome .
+  var CRED : Cred .
+  var LOGIN : String .
+  vars GEN NUM : Nat .
+  var SEAL : Seal .
+  var STAND : Standing .
+
+  eq holds("github-decides-repo-access:FR-222", served(REQ, personToken(1)) accessDue SOUP) = false .
+  eq holds("github-decides-repo-access:FR-222", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-479", unconfigured accessDue SOUP) = not has(calls(1), SOUP) .
+  eq holds("github-decides-repo-access:FR-479", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-480", served(REQ, CRED) noRow SOUP) = false .
+  eq holds("github-decides-repo-access:FR-480", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-482", served(REQ, appCredentials) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-482", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-483", served(REQ, CRED) hashUnknown SOUP) = false .
+  eq holds("github-decides-repo-access:FR-483", SOUP) = true [owise] .
+  *** @stmt FR-014 @c7a8e7c0 two refreshes of one session at once leave exactly one valid pair
+  *** @stmt FR-442 @dc08091e a request that finds the mark set and in time waits and starts no refresh
+  eq holds("github-decides-repo-access:FR-014", calls(2) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-014", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-393", request(REQ, refreshing) SOUP) = has(markOn(inTime), SOUP) .
+  eq holds("github-decides-repo-access:FR-393", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-440", markOn(overdue) request(REQ, refreshing) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-440", SOUP) = true [owise] .
+  *** @stmt FR-341 @370f8cce after a sign-out or revocation the refresh finds the session ended
+  eq holds("github-decides-repo-access:FR-015", calledOn(STAND) SOUP) = STAND == live .
+  eq holds("github-decides-repo-access:FR-015", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-224", storedFor(LOGIN, SEAL, NUM) SOUP) =
+    has(accessExpiry(NUM), SOUP) and has(refreshExpiry(NUM), SOUP) .
+  eq holds("github-decides-repo-access:FR-224", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-441", outcome(newPair) SOUP) =
+    standing(SOUP) =/= live or (has(markOn(clearMark), SOUP) and pairNo(SOUP) == 2) .
+  eq holds("github-decides-repo-access:FR-441", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-228", outcome(neverLeft) SOUP) =
+    standing(SOUP) =/= live or (has(markOn(clearMark), SOUP) and pairNo(SOUP) == 1) .
+  eq holds("github-decides-repo-access:FR-228", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-229", outcome(neverLeft) SOUP) =
+    standing(SOUP) =/= live or arrival(reqTwo, SOUP) == request(reqTwo, wantsRefresh) .
+  eq holds("github-decides-repo-access:FR-229", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-439", outcome(OUT) SOUP) =
+    OUT == newPair or OUT == neverLeft or (standing(SOUP) =/= live and not anyStored(SOUP)) .
+  eq holds("github-decides-repo-access:FR-439", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-478", outcome(partialBody) SOUP) = not anyStored(SOUP) .
+  eq holds("github-decides-repo-access:FR-478", SOUP) = true [owise] .
+  *** @stmt FR-022 @94a19947 a sign-out during a refresh leaves no stored token
+  eq holds("github-decides-repo-access:FR-017", signedOut SOUP) = not anyStored(SOUP) and not anyLive(SOUP) .
+  eq holds("github-decides-repo-access:FR-017", SOUP) = true [owise] .
+  *** "old-login" is the session that was there before the event; a later sign-in may store a pair of its own
+  *** @stmt FR-023 @6019f68a a revocation during a refresh leaves no stored token
+  eq holds("github-decides-repo-access:FR-018", revocationHandled storedFor("old-login", SEAL, NUM) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-018", SOUP) = true [owise] .
+
+  op expiredTokensLeft : -> Prop [ctor] .
+  eq { session(LOGIN, GEN, lapsed) storedFor(LOGIN, SEAL, NUM) SOUP } |= expiredTokensLeft = true .
+  eq promise("github-decides-repo-access:FR-021") = <> [] ~ expiredTokensLeft .
+endm

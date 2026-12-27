@@ -1,0 +1,117 @@
+*** Sign-in and stored tokens: a sign-in from login to redeem, raced by a removal, a revocation and a mint.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-SIGN-IN is
+  including GITHUB-DECIDES-REPO-ACCESS-SESSIONS .
+
+  sorts Flow Answer Org Age .
+  ops viaApp viaOAuth : -> Flow [ctor] .
+  ops wholePair noExpiry noRefresh : -> Answer [ctor] .
+  ops inOrg outOfOrg invited : -> Org [ctor] .
+  ops fresh stale : -> Age [ctor] .
+  op offered : Flow Answer Org -> Fact [ctor] .
+  ops newcomer upgraded staleRow signInRefused redeemRefused presentedAgain : -> Fact [ctor] .
+  ops signingIn began : Flow Answer -> Fact [ctor] .
+  op identified : Flow Answer Nat -> Fact [ctor] .
+  ops org admittedAs : Org -> Fact [ctor] .
+  *** the pair on the row, whether the grant JSON is free of tokens, the generation read, its age
+  op codeRow : Seal Bool Nat Age -> Fact [ctor] .
+  ops removalCleaned mintRefused revokedToken mintedToken asked : -> Fact [ctor] .
+  op asking : String Nat -> Fact [ctor] .
+  op mintStored : Standing Bool -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var FLOW : Flow .
+  var ANSWER : Answer .
+  var ORG : Org .
+  var SEAL : Seal .
+  var AGE : Age .
+  var STAND : Standing .
+  var LOGIN : String .
+  vars GEN : Nat .
+  vars CLEAN : Bool .
+
+  rl [person-starts-sign-in] : { newcomer offered(FLOW, ANSWER, ORG) SOUP } =>
+    { signingIn(FLOW, ANSWER) began(FLOW, ANSWER) org(ORG) SOUP } .
+  *** @stmt FR-436 @0f54cf1e callback reads the generation before it asks about membership, and stores it on the row
+  rl [callback-identifies] : { signingIn(FLOW, ANSWER) SOUP } =>
+    { identified(FLOW, ANSWER, generation(SOUP)) SOUP } .
+
+  *** @stmt FR-012 @e43d1d34 only an active member of the organisation is admitted
+  *** @stmt FR-026 @fd33534b after the upgrade a sign-in through the OAuth App creates no session
+  *** @stmt FR-011 @7ea244bb a token answer with no expiry is refused
+  *** @stmt FR-028 @ed39fe5b a token answer with no refresh token is refused
+  *** @stmt FR-428 @7a2173ae the pair is stored encrypted on the one-time code's row
+  *** @stmt FR-470 @04eb8d96 storing a new code still deletes expired rows
+  op admit : Flow Answer Org Nat Soup -> Soup .
+  eq admit(FLOW, ANSWER, ORG, GEN, SOUP) =
+    if (has(upgraded, SOUP) and FLOW == viaOAuth) or ANSWER =/= wholePair or ORG =/= inOrg
+    then signInRefused SOUP
+    else codeRow(sealed, true, GEN, fresh) admittedAs(ORG) withoutStale(SOUP) fi .
+  op withoutStale : Soup -> Soup .
+  eq withoutStale(staleRow SOUP) = SOUP .
+  eq withoutStale(SOUP) = SOUP [owise] .
+  rl [callback-admits] : { identified(FLOW, ANSWER, GEN) org(ORG) SOUP } =>
+    { admit(FLOW, ANSWER, ORG, GEN, org(ORG) SOUP) } .
+
+  *** @stmt FR-430 @28a32075 redeem deletes the code, creates the session and stores its tokens at once
+  *** @stmt FR-388 @24abb0d4 redeem locks on the person before it creates the session
+  *** @stmt FR-395 @a9420381 the session is created only when the generation still equals the row's
+  *** @stmt FR-437 @228b1c40 a session records the generation it was created under
+  *** @stmt FR-327 @d22e4049 sign-in stores the GitHub numeric id on the session
+  *** @stmt FR-013 @d03d4a3d the pair is stored encrypted, keyed by the session
+  *** @stmt FR-220 @cdebfb43 the token row holds the access token's expiry
+  *** @stmt FR-221 @53fc8a87 and the refresh token's expiry
+  *** @stmt FR-432 @036799c4 an expired code creates no session
+  op redeem : Seal Nat Age Soup -> Soup .
+  eq redeem(SEAL, GEN, AGE, SOUP) =
+    if AGE == fresh and GEN == generation(SOUP)
+    then redeemed session("new-login", GEN, live) idOn("new-login") storedFor("new-login", SEAL, 1)
+      accessExpiry(1) refreshExpiry(1) SOUP
+    else redeemRefused codeRow(SEAL, true, GEN, AGE) SOUP fi .
+  crl [code-is-redeemed] : { codeRow(SEAL, CLEAN, GEN, AGE) SOUP } => { redeem(SEAL, GEN, AGE, SOUP) }
+    if not has(redeemRefused, SOUP) .
+  *** @stmt FR-431 @3646cc77 a code already redeemed creates no session
+  crl [code-is-presented-again] : { redeemed SOUP } => { redeemed presentedAgain SOUP }
+    if not has(presentedAgain, SOUP) .
+
+  rl [code-expires] : { codeRow(SEAL, CLEAN, GEN, fresh) SOUP } => { codeRow(SEAL, CLEAN, GEN, stale) SOUP } .
+  *** @stmt FR-433 @41f1a14e a timer deletes every expired code row, sign-in or not
+  *** @stmt FR-468 @a56f2c47 the whole row goes, the encrypted pair with it
+  op swept : Soup -> Soup .
+  eq swept(codeRow(SEAL, CLEAN, GEN, stale) SOUP) = swept(SOUP) .
+  eq swept(staleRow SOUP) = swept(SOUP) .
+  eq swept(SOUP) = SOUP [owise] .
+  crl [timer-deletes-expired-codes] : { SOUP } => { swept(SOUP) } if swept(SOUP) =/= SOUP .
+
+  rl [person-leaves-org] : { org(inOrg) SOUP } => { org(outOfOrg) SOUP } .
+  *** @stmt FR-390 @7c609747 a removed person's sessions end and minted tokens are revoked, under the lock
+  *** @stmt FR-394 @9bd9b5ac that cleanup adds one to the person's generation
+  *** @stmt FR-330 @0bf207bc every minted token of a person is revoked by their id
+  op revokeMinted : Soup -> Soup .
+  eq revokeMinted(mintedToken SOUP) = revokedToken SOUP .
+  eq revokeMinted(SOUP) = SOUP [owise] .
+  crl [removal-is-acted-on] : { org(outOfOrg) SOUP } =>
+    { org(outOfOrg) removalCleaned revokeMinted(endAll(raised(SOUP))) }
+    if not has(removalCleaned, SOUP) .
+  *** @stmt FR-391 @96679f71 a revocation event takes the person's lock
+  *** @stmt FR-435 @88eed4bb and adds one to their generation
+  *** @stmt FR-018 @dec34ac8 a signed revocation event deletes the person's stored tokens
+  *** @stmt FR-027 @53c3f02a and ends every session of theirs
+  crl [sign-in-revocation-handled] : { accepted signInWorld SOUP } =>
+    { revocationHandled signInWorld dropTokens(endAll(raised(SOUP))) }
+    if not has(revocationHandled, SOUP) .
+
+  crl [session-asks-for-token] : { signInWorld session(LOGIN, GEN, live) SOUP } =>
+    { signInWorld session(LOGIN, GEN, live) asking(LOGIN, GEN) SOUP }
+    if LOGIN == "old-login" /\ not has(asking(LOGIN, GEN), SOUP) /\ not has(asked, SOUP) .
+  *** @stmt FR-389 @7812b891 POST /api/tokens takes the same lock before it stores the token
+  *** @stmt FR-396 @1e97c4a2 no token for a session that has been ended
+  *** @stmt FR-438 @be4df54c no token when the session's generation differs from the person's
+  op mint : Standing Nat Soup -> Soup .
+  eq mint(STAND, GEN, SOUP) =
+    if STAND == live and GEN == generation(SOUP)
+    then mintedToken mintStored(STAND, GEN == generation(SOUP)) SOUP
+    else mintRefused SOUP fi .
+  rl [token-is-minted] : { asking(LOGIN, GEN) session(LOGIN, GEN, STAND) SOUP } =>
+    { mint(STAND, GEN, session(LOGIN, GEN, STAND) asked SOUP) } .
+endm

@@ -1,0 +1,194 @@
+*** One document's eval: the question, the assembly, the answer, the verdict, and the model calls made.
+*** @spec context-evals spec.md#One+document
+mod CONTEXT-EVALS-DOCUMENT is
+  including CONTEXT-EVALS-ASKED .
+
+  sorts Step Origin Return Judgement .
+  ops questionStep answerStep verdictStep : -> Step [ctor] .
+  ops written pinned : -> Origin [ctor] .
+  ops withDocument withoutDocument noContext : -> Return [ctor] .
+  ops sound notAddressed quotedThere quotedAbsent quotedCompatible : -> Judgement [ctor] .
+
+  *** step, job name, temperature, model, and the store it was made for (unset for the question)
+  op modelCall : Step String Nat String Backend -> Fact [ctor] .
+  op question : Origin -> Fact [ctor] .
+  op grading : Backend -> Fact [ctor] .
+  op returned : Backend Return -> Fact [ctor] .
+  op judged : Backend Judgement -> Fact [ctor] .
+  *** store, found, answered
+  op verdict : Backend Bool Bool -> Fact [ctor] .
+  op unheldAsked : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars STORE : Backend .
+  vars STEP : Step .
+  vars ORIGIN : Origin .
+  vars JOB MODEL PATH : String .
+  vars HEAT USEDTOKENS TOTAL LENGTH : Nat .
+  vars RETURN : Return .
+  vars FOUND ANSWERED KEPT : Bool .
+  vars JUDGEMENT : Judgement .
+  vars ITEMS : Items .
+
+  op modelFor : Step String -> String .
+  eq modelFor(verdictStep, MODEL) = if MODEL == "" then "default" else MODEL fi .
+  eq modelFor(STEP, MODEL) = "default" [owise] .
+  op made : Step Backend -> Fact .
+  eq made(STEP, STORE) = modelCall(STEP, "context-evals", 0, modelFor(STEP, ""), STORE) .
+
+  op questionFor : Soup -> Soup .
+  eq questionFor(SOUP) = question(written) made(questionStep, unset) SOUP [owise] .
+
+  op passes : Judgement -> Bool .
+  eq passes(JUDGEMENT) = JUDGEMENT =/= notAddressed and JUDGEMENT =/= quotedThere .
+
+  *** useful share in hundredths, and the characters of a document the model is shown
+  op share : Nat Nat -> Nat .
+  eq share(USEDTOKENS, 0) = 0 .
+  ceq share(USEDTOKENS, TOTAL) = (USEDTOKENS * 100 + TOTAL quo 2) quo TOTAL if TOTAL > 0 .
+  op usedOf : Items String -> Nat .
+  eq usedOf(noItem, PATH) = 0 .
+  eq usedOf(item(MODEL, TOTAL, KEPT) ; ITEMS, PATH) =
+    (if MODEL == PATH then TOTAL else 0 fi) + usedOf(ITEMS, PATH) .
+  eq usedOf(noReaderLine ; ITEMS, PATH) = usedOf(ITEMS, PATH) .
+  op shownChars : Nat -> Nat .
+  eq shownChars(LENGTH) = if LENGTH > 12000 then 12000 else LENGTH fi .
+
+  op graded : Backend Soup -> Bool .
+  eq graded(STORE, verdict(STORE, FOUND, ANSWERED) SOUP) = true .
+  eq graded(STORE, SOUP) = false [owise] .
+  op came : Backend Soup -> Bool .
+  eq came(STORE, returned(STORE, RETURN) SOUP) = true .
+  eq came(STORE, SOUP) = false [owise] .
+
+  *** the eval asks Lore with the question it has; what comes back is one of three things
+  crl [context-holds-document] : { grading(STORE) question(ORIGIN) SOUP } =>
+    { grading(STORE) returned(STORE, withDocument) evalAssembly(STORE, question(ORIGIN) SOUP) }
+    if not came(STORE, SOUP) .
+  crl [context-lacks-document] : { grading(STORE) question(ORIGIN) SOUP } =>
+    { grading(STORE) returned(STORE, withoutDocument) evalAssembly(STORE, question(ORIGIN) SOUP) }
+    if STORE =/= utopia /\ not came(STORE, SOUP) .
+  crl [context-is-empty] : { grading(STORE) question(ORIGIN) SOUP } =>
+    { grading(STORE) returned(STORE, noContext) evalAssembly(STORE, question(ORIGIN) SOUP) }
+    if not came(STORE, SOUP) .
+
+  op judge : Backend Return Judgement -> Soup .
+  eq judge(STORE, RETURN, JUDGEMENT) =
+    made(answerStep, STORE) made(verdictStep, STORE) judged(STORE, JUDGEMENT)
+    verdict(STORE, RETURN == withDocument, passes(JUDGEMENT)) .
+
+  crl [judge-finds-answer-sound] : { returned(STORE, RETURN) SOUP } =>
+    { judge(STORE, RETURN, sound) returned(STORE, RETURN) SOUP }
+    if RETURN =/= noContext /\ not graded(STORE, SOUP) .
+  crl [judge-finds-question-unaddressed] : { returned(STORE, RETURN) SOUP } =>
+    { judge(STORE, RETURN, notAddressed) returned(STORE, RETURN) SOUP }
+    if RETURN =/= noContext /\ not graded(STORE, SOUP) .
+  crl [judge-quotes-the-document] : { returned(STORE, RETURN) SOUP } =>
+    { judge(STORE, RETURN, quotedThere) returned(STORE, RETURN) SOUP }
+    if RETURN == withDocument /\ STORE =/= utopia /\ not graded(STORE, SOUP) .
+  crl [judge-quotes-a-sentence-not-there] : { returned(STORE, RETURN) SOUP } =>
+    { judge(STORE, RETURN, quotedAbsent) returned(STORE, RETURN) SOUP }
+    if RETURN == withoutDocument /\ not graded(STORE, SOUP) .
+  crl [judge-quotes-but-both-hold] : { returned(STORE, RETURN) SOUP } =>
+    { judge(STORE, RETURN, quotedCompatible) returned(STORE, RETURN) SOUP }
+    if RETURN == withoutDocument /\ not graded(STORE, SOUP) .
+
+  *** @stmt E6 @fa8850b3 no context: not found, not answered, with that reason, and no answer or verdict asked
+  crl [empty-context-is-reported] : { returned(STORE, noContext) SOUP } =>
+    { verdict(STORE, false, false) returned(STORE, noContext) SOUP } if not graded(STORE, SOUP) .
+  ceq holds("context-evals:E6", returned(STORE, noContext) verdict(STORE, FOUND, ANSWERED) SOUP) = false
+    if FOUND or ANSWERED .
+  eq holds("context-evals:E6", returned(STORE, noContext) modelCall(answerStep, JOB, HEAT, MODEL, STORE) SOUP)
+    = false .
+  eq holds("context-evals:E6", returned(STORE, noContext) modelCall(verdictStep, JOB, HEAT, MODEL, STORE) SOUP)
+    = false .
+  eq holds("context-evals:E6", SOUP) = true [owise] .
+
+  *** @stmt E2 @1355bcff the model writes the question from the document, and Lore is asked that question
+  *** a pinned question is the exception the spec itself makes (H1)
+  ceq holds("context-evals:E2", returned(STORE, RETURN) SOUP) = false
+    if not (has(question(written), SOUP) or has(question(pinned), SOUP)) .
+  eq holds("context-evals:E2", SOUP) = true [owise] .
+
+  *** @stmt E3 @b5acf584 found is true when the document's path is among the returned sources
+  ceq holds("context-evals:E3", returned(STORE, RETURN) verdict(STORE, FOUND, ANSWERED) SOUP) = false
+    if FOUND =/= (RETURN == withDocument) .
+  eq holds("context-evals:E3", SOUP) = true [owise] .
+
+  *** @stmt E4 @f71261fb answered fails only when unaddressed or the quoted sentence is in the document
+  ceq holds("context-evals:E4", judged(STORE, JUDGEMENT) verdict(STORE, FOUND, ANSWERED) SOUP) = false
+    if ANSWERED =/= passes(JUDGEMENT) .
+  eq holds("context-evals:E4", SOUP) = true [owise] .
+  eq scenario("context-evals:E4") =
+    passes(sound) and passes(quotedAbsent) and passes(quotedCompatible)
+    and not passes(notAddressed) and not passes(quotedThere) .
+
+  *** @stmt E5 @5edb7c4d useful share is used tokens over returned tokens; an unreturned source counts nothing
+  eq scenario("context-evals:E5") =
+    share(usedOf(item("a", 600, true) ; item("b", 400, true), "a"), 1000) == 60
+    and usedOf(item("a", 600, true), "zz") == 0 .
+
+  *** @stmt E8 @11467297 every model call carries the job name context-evals
+  ceq holds("context-evals:E8", modelCall(STEP, JOB, HEAT, MODEL, STORE) SOUP) = false
+    if JOB =/= "context-evals" .
+  eq holds("context-evals:E8", SOUP) = true [owise] .
+  *** @stmt E9 @e07428b4 all model calls are made at temperature 0
+  ceq holds("context-evals:E9", modelCall(STEP, JOB, HEAT, MODEL, STORE) SOUP) = false if HEAT =/= 0 .
+  eq holds("context-evals:E9", SOUP) = true [owise] .
+  *** @stmt E10 @e59739b9 the judge model may be named for the verdict alone
+  eq scenario("context-evals:E10") =
+    modelFor(verdictStep, "gemini-2.5-pro") == "gemini-2.5-pro"
+    and modelFor(questionStep, "gemini-2.5-pro") == "default"
+    and modelFor(answerStep, "gemini-2.5-pro") == "default" and modelFor(verdictStep, "") == "default" .
+  *** @stmt E11 @40c0b027 the model is shown at most 12000 characters of a document
+  eq scenario("context-evals:E11") = shownChars(20000) == 12000 and shownChars(500) == 500 .
+
+  *** @stmt E1 @0e4d3f69 an eval reports path, question, found, answered, useful share, reason, model and sources
+  *** @stmt E7 @74af64dd a document Lore does not hold evaluates to nothing and costs no model call
+  op documentSaid : Soup -> Sayings .
+  eq documentSaid(verdict(STORE, FOUND, ANSWERED) SOUP) =
+    answers("context-evals:E1", "POST /api/context-evals", "each verdict carries",
+      "found, answered, useful_share, reason, model") ;;
+    emptyReason(SOUP) .
+  eq documentSaid(SOUP) = nothingSaid [owise] .
+  op emptyReason : Soup -> Sayings .
+  eq emptyReason(returned(STORE, noContext) SOUP) =
+    answers("context-evals:E6", "POST /api/context-evals", "reason of an empty context",
+      "Lore returned no context for the question") .
+  eq emptyReason(SOUP) = nothingSaid [owise] .
+  ceq holds("context-evals:E7", SOUP) = false if has(unheldAsked, SOUP) and anyCall(SOUP) .
+  eq holds("context-evals:E7", SOUP) = true [owise] .
+  op anyCall : Soup -> Bool .
+  eq anyCall(modelCall(STEP, JOB, HEAT, MODEL, STORE) SOUP) = true .
+  eq anyCall(SOUP) = false [owise] .
+
+  op yesNo : Bool -> String .
+  eq yesNo(FOUND) = if FOUND then "yes" else "no" fi .
+  eq say(modelCall(STEP, JOB, HEAT, MODEL, STORE)) = "" .
+  eq say(question(written)) = "The model writes the question from the document." .
+  eq say(question(pinned)) = "The question the body pins is used; none is written." .
+  eq say(grading(STORE)) = "The document is graded on " + named(STORE) + "." .
+  eq say(returned(STORE, withDocument)) = "The returned sources include the document." .
+  eq say(returned(STORE, withoutDocument)) = "The returned sources lack the document." .
+  eq say(returned(STORE, noContext)) = "Lore returns no context." .
+  eq say(judged(STORE, JUDGEMENT)) = "" .
+  eq say(verdict(STORE, FOUND, ANSWERED)) =
+    "Verdict on " + named(STORE) + ": found " + yesNo(FOUND) + ", answered " + yesNo(ANSWERED) + "." .
+  eq say(unheldAsked) = "Lore does not hold the document." .
+  eq act('context-holds-document) = "Lore is asked and returns the document among its sources." .
+  eq act('context-lacks-document) = "Lore is asked and returns other documents." .
+  eq act('context-is-empty) = "Lore is asked and returns nothing." .
+  eq act('judge-finds-answer-sound) = "The model answers, and the judge finds no fault." .
+  eq act('judge-finds-question-unaddressed) = "The judge says the answer does not address the question." .
+  eq act('judge-quotes-the-document) = "The judge quotes a sentence of the document the answer contradicts." .
+  eq act('judge-quotes-a-sentence-not-there) = "The judge quotes a sentence that is not in the document." .
+  eq act('judge-quotes-but-both-hold) = "The judge quotes a sentence but says both can hold." .
+  eq act('empty-context-is-reported) = "The empty context is reported." .
+  eq claim("context-evals:E2") = "the question Lore is asked is written by the model from the document." .
+  eq claim("context-evals:E3") = "found says whether the document came back." .
+  eq claim("context-evals:E4") = "answered is decided from the judge's report as stated." .
+  eq claim("context-evals:E6") = "an empty context is not found, not answered, and costs no answer or verdict." .
+  eq claim("context-evals:E7") = "an unheld document costs no model call." .
+  eq claim("context-evals:E8") = "every model call is filed under context-evals." .
+  eq claim("context-evals:E9") = "every model call is at temperature 0." .
+endm

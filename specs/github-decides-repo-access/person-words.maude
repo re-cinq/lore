@@ -1,0 +1,104 @@
+*** The words of what a person sees and does.
+*** @spec github-decides-repo-access spec.md#What+a+person+sees+and+does
+mod GITHUB-DECIDES-REPO-ACCESS-PERSON-WORDS is
+  including GITHUB-DECIDES-REPO-ACCESS-PERSON-LISTS-RULES .
+  including GITHUB-DECIDES-REPO-ACCESS-PERSON-WRITES-RULES .
+
+  var WHO : Sender .
+  vars ROUTE WHAT : String .
+  var REPO : Repo .
+  vars LIST LISTED : Listing .
+  var AGE : ListAge .
+  vars NUM : Nat .
+
+  op repoName : Repo -> String .
+  eq repoName(appRepo) = "the first repository" .
+  eq repoName(libRepo) = "the second repository" .
+  eq repoName(otherRepo) = "a repository outside the list" .
+  op listName : Listing -> String .
+  eq listName(complete) = "both repositories" .
+  eq listName(appOnly) = "the first repository only" .
+  eq listName(noList) = "nothing yet" .
+  op senderName : Sender -> String .
+  eq senderName(signedIn) = "a signed-in person" .
+  eq senderName(tokenless) = "a person with no stored GitHub token" .
+  eq senderName(wideToken) = "a wide service token" .
+  eq senderName(personMinted) = "a token a person minted" .
+  eq senderName(boundToken) = "a token bound to the first repository" .
+
+  eq say(githubLists(LIST)) = "GitHub lists " + listName(LIST) + " for the person." .
+  eq say(kept(LIST, listYoung)) = "The kept list, under five minutes old, holds " + listName(LIST) + "." .
+  eq say(kept(LIST, listOld)) = "The kept list is old and holds " + listName(LIST) + "." .
+  eq say(option(ROUTE, REPO)) = "" .
+  eq say(nothingAsked) = "" .
+  eq say(githubReportsAdmin) = "GitHub reports admin for the person on every repository." .
+  eq say(wants(ROUTE, REPO)) = "The person asks for " + ROUTE + " on " + repoName(REPO) + "." .
+  eq say(shown(ROUTE, REPO)) = ROUTE + " shows " + repoName(REPO) + "." .
+  eq say(total(ROUTE, NUM)) = "" .
+  eq say(admitted(ROUTE, REPO)) = "Lore admits " + ROUTE + " on " + repoName(REPO) + "." .
+  eq say(turnedAway(ROUTE)) = "Lore refuses " + ROUTE + "." .
+  eq say(servedFrom(AGE)) = "" .
+  eq say(refreshed(LISTED, LIST)) = "" .
+  eq say(pageFailed(LIST)) = "A page of the list fails." .
+  eq say(canSend(WHO, WHAT, REPO)) = "" .
+  eq say(nothingSent) = "" .
+  eq say(sent(WHO, WHAT, REPO)) = "A request for " + WHAT + " on " + repoName(REPO) + " comes from "
+    + senderName(WHO) + "." .
+  eq say(handled(WHO, WHAT, REPO)) = "lore-api handles the request." .
+  eq say(onGitHub(WHO, WHAT, appCredentials, REPO)) = "GitHub: " + WHAT + ", as the App." .
+  eq say(onGitHub(WHO, WHAT, personToken(NUM), REPO)) = "GitHub: " + WHAT + ", with the person's token." .
+  eq say(urlUnreachable) = "GitHub cannot reach the ingest URL." .
+  eq say(runStarted) = "A planning run starts." .
+  eq say(blocked(NUM)) = "The request is refused with " + string(NUM, 10) + "." .
+
+  eq act('person-asks-for-data) = "A person asks for stored data." .
+  eq act('github-drops-a-repository) = "GitHub takes the second repository away from the person." .
+  eq act('kept-list-grows-old) = "Five minutes pass." .
+  eq act('list-is-read-to-the-end) = "Lore reads every page of the list." .
+  eq act('list-page-fails) = "Lore's refresh of the list fails on a page." .
+  eq act('person-is-answered) = "Lore answers." .
+  eq act('caller-sends-a-change) = "A caller sends a request that reaches GitHub." .
+  eq act('lore-api-acts-on-github) = "lore-api acts on GitHub." .
+
+  eq claim("github-decides-repo-access:FR-030") = "GET /api/repos shows only listed repositories." .
+  eq claim("github-decides-repo-access:FR-172") = "the available list shows only listed repositories." .
+  eq claim("github-decides-repo-access:FR-674") = "the onboarded list shows and counts only listed repositories." .
+  eq claim("github-decides-repo-access:FR-173") = "search-context shows only listed repositories." .
+  eq claim("github-decides-repo-access:FR-205") = "memory-search shows only listed repositories." .
+  eq claim("github-decides-repo-access:FR-174") = "the inbox shows only listed repositories." .
+  eq claim("github-decides-repo-access:FR-038") = "the kept list is all of GitHub's list." .
+  eq claim("github-decides-repo-access:FR-039") = "a partly read list replaces nothing." .
+  eq claim("github-decides-repo-access:FR-140") = "a failed refresh does not make the list fresh." .
+  eq claim("github-decides-repo-access:FR-032") = "no answer comes from a list over five minutes old." .
+  eq claim("github-decides-repo-access:FR-033") = "with no fresh list, reads are refused." .
+  eq claim("github-decides-repo-access:FR-031") =
+    "stored data of a repository outside the person's list is not read." .
+  eq claim("github-decides-repo-access:FR-477") = "no write or admin request is admitted outside the list." .
+  eq claim("github-decides-repo-access:FR-035") = "GitHub's answer decides, whatever the session's scope." .
+  eq claim("github-decides-repo-access:FR-290") = "nothing in a person's request is done as the App." .
+  eq claim("github-decides-repo-access:FR-034") = "a person's onboarding sets LORE_INGEST_TOKEN." .
+  eq claim("github-decides-repo-access:FR-206") = "an Update setup sets LORE_INGEST_URL as the person." .
+  eq claim("github-decides-repo-access:FR-206a") = "an unreachable URL is not written and onboarding succeeds." .
+  eq claim("github-decides-repo-access:FR-207") = "only an Update setup creates the webhook, as the person." .
+  eq claim("github-decides-repo-access:FR-175") = "a pull request is opened with the person's token." .
+  eq claim("github-decides-repo-access:FR-177") = "an issue is filed with the person's token." .
+  eq claim("github-decides-repo-access:FR-291") = "the webhook is ensured with the person's token." .
+  eq claim("github-decides-repo-access:FR-292") = "a branch is created with the person's token." .
+  eq claim("github-decides-repo-access:FR-293") = "a file is committed with the person's token." .
+  eq claim("github-decides-repo-access:FR-294") = "a sub-issue is linked with the person's token." .
+  eq claim("github-decides-repo-access:FR-295") = "an issue is changed with the person's token." .
+  eq claim("github-decides-repo-access:FR-296") = "onboarding files are committed with the person's token." .
+  eq claim("github-decides-repo-access:FR-299") = "a first onboarding only cuts the branch and commits." .
+  eq claim("github-decides-repo-access:FR-537") = "the spec branch is created with the person's token." .
+  eq claim("github-decides-repo-access:FR-538") = "the spec review is read with the person's token." .
+  eq claim("github-decides-repo-access:FR-539") = "without a stored token no planning run starts." .
+  eq claim("github-decides-repo-access:FR-540") = "a service token's spec branch is created as the App." .
+  eq claim("github-decides-repo-access:FR-541") = "labels are created with the person's token." .
+  eq claim("github-decides-repo-access:FR-542") = "auto-merge is taken back with the person's token." .
+  eq claim("github-decides-repo-access:FR-543") = "a review is announced with the person's token." .
+  eq claim("github-decides-repo-access:FR-544") = "ingest workflows are started with the person's token." .
+  eq claim("github-decides-repo-access:FR-545") = "validate and reconcile act with the person's token." .
+  eq claim("github-decides-repo-access:FR-546") = "the mirror variable is set with the person's token." .
+  eq claim("github-decides-repo-access:FR-297") = "a bound credential acts only on its repository, as the App." .
+  eq claim("github-decides-repo-access:FR-337") = "a wide or minted token acts as the App where asked." .
+endm

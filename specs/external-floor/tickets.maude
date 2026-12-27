@@ -1,0 +1,41 @@
+*** The spec-tickets line and its stations: what tasks name, what issues say and what is counted.
+*** @spec external-floor spec.md#The+planning+pipelines
+mod EXTERNAL-FLOOR-TICKETS is
+  including EXTERNAL-FLOOR-REACHING .
+
+  vars SOUP : Soup .
+
+  *** FR8.36 reads "not only spec_path's": it replaces the one spec that FR8.27 and FR8.28 name
+  eq amendedBy("external-floor:FR8.27") = "external-floor:FR8.36" .
+  eq amendedBy("external-floor:FR8.28") = "external-floor:FR8.36" .
+
+  *** @stmt FR8.15 @0109ef34 spec-tickets reads the merged spec on the default branch, by a git item with no sha
+  *** @stmt FR8.15.3 @01ca79e8 spec-tickets-decompose runs on claude-sonnet-5-5, its file still listing a Gemini price
+  *** @stmt FR8.25 @2468847d spec-rework cites the blocks and fixes exactly those the count lists
+  *** @stmt FR8.26 @eca7a895 a task names its statements by line; a line before every one is dropped
+  *** @stmt FR8.27 @ea13e397 issues quotes each statement a task names and ends the story with the coverage
+  *** @stmt FR8.29 @30c4b5c9 decompose adds only what the count lists and keeps unchanged task ids
+  *** @stmt FR8.33 @d40b4c83 both counts take only the statements citing the plan; a spec citing none counts whole
+  *** @stmt FR8.34 @ee47d45c the story body and its comments always fit GitHub's limits
+  *** @stmt FR8.36 @4ee4270e both counts and the links cover every spec the plan's spec PR wrote
+  *** @stmt FR8.36t @b37fca7e a task issue body over 65,000 characters is cut and says so
+  *** @stmt FR8.38 @8be98b3e a merged specs/<name>/spec.md starts the spec-tickets line, keyed on its merge
+  op ticketsSaid : Soup -> Sayings .
+  eq ticketsSaid(theFiles SOUP) =
+    says("external-floor:FR8.15", "the spec-tickets target", "carries a sha", "no") ;;
+    says("external-floor:FR8.15.3", "agent spec-tickets-decompose", "model", "claude-sonnet-5-5") ;;
+    says("external-floor:FR8.25", "spec-rework given uncited blocks", "changes", "those and nothing else") ;;
+    says("external-floor:FR8.26", "a line before every statement", "is", "dropped") ;;
+    says("external-floor:FR8.27", "a quoted statement", "cut at", "80 characters") ;;
+    says("external-floor:FR8.27", "the issues station", "reads", "the spec.md spec_path names") ;;
+    says("external-floor:FR8.28", "the issue-coverage station", "reads", "the spec.md spec_path names") ;;
+    says("external-floor:FR8.29", "a task that is the same work", "id", "kept") ;;
+    says("external-floor:FR8.33", "a spec citing only other plans", "counts", "nothing") ;;
+    says("external-floor:FR8.33", "a spec citing no plan", "counts", "whole") ;;
+    says("external-floor:FR8.34", "a story issue body", "fits", "65,536 characters") ;;
+    says("external-floor:FR8.36", "the issues station", "reads", "every spec the spec PR wrote") ;;
+    says("external-floor:FR8.36", "the issue-coverage station", "reads", "every spec the spec PR wrote") ;;
+    says("external-floor:FR8.36t", "a task issue body", "cut at", "65,000 characters") ;;
+    says("external-floor:FR8.38", "a merge of specs/<name>/spec.md", "starts", "the spec-tickets line") .
+  eq ticketsSaid(SOUP) = nothingSaid [owise] .
+endm

@@ -1,0 +1,9 @@
+*** The Context evals spec: the parts together.
+*** @spec context-evals spec.md
+mod CONTEXT-EVALS is
+  including CONTEXT-EVALS-ASKED .
+  including CONTEXT-EVALS-DOCUMENT .
+  including CONTEXT-EVALS-DOCUMENTS .
+  including CONTEXT-EVALS-ROUTES .
+  including CONTEXT-EVALS-RUNNING .
+endm

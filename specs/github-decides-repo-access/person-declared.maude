@@ -1,0 +1,41 @@
+*** What a person sees and does: what the section states of the web UI and of routes outright.
+*** @spec github-decides-repo-access spec.md#What+a+person+sees+and+does
+mod GITHUB-DECIDES-REPO-ACCESS-PERSON-DECLARED is
+  including SERVICE .
+
+  *** @skip @314b7a7b which places in the codebase take the App's client is outside what the model walks
+  *** @stmt FR-036 @033d5171 a signed-in member can use the organisation-wide routes
+  *** @stmt FR-037 @3cfbd60f the web UI's workload holds no GitHub credential
+  *** @stmt FR-298 @fe23f123 the web UI fixes an installed workflow by re-onboarding through lore-api
+  *** @stmt FR-141 @93fb4f04 the web UI reads a repository file through lore-api
+  *** @stmt FR-216 @a0a60027 that file is read with the person's token
+  *** @stmt FR-230 @c1701a59 the web UI reads a README through lore-api
+  *** @stmt FR-231 @0888cd5a that README is read with the person's token
+  *** @stmt FR-232 @a692580f the web UI reads repository details through lore-api
+  *** @stmt FR-233 @f54379b9 those details are read with the person's token
+  *** @stmt FR-234 @a9684dfc the web UI reads a pull request's details through lore-api
+  *** @stmt FR-235 @321dec08 that pull request is read with the person's token
+  op personDeclared : -> Sayings .
+  eq personDeclared =
+    answersTo("github-decides-repo-access:FR-036", "a signed-in member", "the organisation-wide routes",
+      "status", "200") ;;
+    answers("github-decides-repo-access:FR-037", "the web UI's workload", "GitHub credential", "none") ;;
+    answers("github-decides-repo-access:FR-298", "POST /api/onboard", "web UI use",
+      "fixes an installed workflow by re-onboarding") ;;
+    answers("github-decides-repo-access:FR-141", "GET /api/repos/{owner}/{repo}/github/file",
+      "web UI use", "reads a repository file") ;;
+    answers("github-decides-repo-access:FR-216", "GET /api/repos/{owner}/{repo}/github/file",
+      "GitHub credential", "the person's token") ;;
+    answers("github-decides-repo-access:FR-230", "GET /api/repos/{owner}/{repo}/github/readme",
+      "web UI use", "reads a README") ;;
+    answers("github-decides-repo-access:FR-231", "GET /api/repos/{owner}/{repo}/github/readme",
+      "GitHub credential", "the person's token") ;;
+    answers("github-decides-repo-access:FR-232", "GET /api/repos/{owner}/{repo}/github/details",
+      "web UI use", "reads repository details") ;;
+    answers("github-decides-repo-access:FR-233", "GET /api/repos/{owner}/{repo}/github/details",
+      "GitHub credential", "the person's token") ;;
+    answers("github-decides-repo-access:FR-234", "GET /api/repos/{owner}/{repo}/github/pulls/{number}",
+      "web UI use", "reads a pull request's details") ;;
+    answers("github-decides-repo-access:FR-235", "GET /api/repos/{owner}/{repo}/github/pulls/{number}",
+      "GitHub credential", "the person's token") .
+endm

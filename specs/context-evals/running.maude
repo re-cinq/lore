@@ -1,0 +1,176 @@
+*** Running the evals from a developer machine: the repositories, the sample, the retries, the bar, the summary.
+*** @spec context-evals spec.md#Running+the+evals,Open+Questions
+mod CONTEXT-EVALS-RUNNING is
+  including CONTEXT-EVALS-ROUTES .
+  including PROMISE .
+  protecting SCREEN .
+
+  sorts Run Repo .
+  ops everyRepo oneRepo badName oneDocument noToken noUrl ticketRun : -> Run [ctor] .
+  ops repoOne repoTwo : -> Repo [ctor] .
+  op canRun : Run -> Fact [ctor] .
+  op running : Run -> Fact [ctor] .
+  ops runBackend givenBackend refusedBackend : Backend -> Fact [ctor] .
+  ops machine listedRepos : -> Fact [ctor] .
+  op result : Repo Bool -> Fact [ctor] .
+  *** tries that failed for one document, and how it ended
+  op tries : Nat -> Fact [ctor] .
+  ops docAnswered docFailed : -> Fact [ctor] .
+  *** bookkeeping for the nightly window: a night that passed with no run
+  ops nightAhead ranTonight missedNight : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars RUN : Run .
+  vars REPO : Repo .
+  vars STORE : Backend .
+  vars PASSED SINGLE : Bool .
+  vars TRIES TOTAL MISSED DAY SIZE : Nat .
+
+  op spare : Nat Bool -> Nat .
+  eq spare(TOTAL, true) = 0 .
+  eq spare(TOTAL, false) = if (TOTAL * 15) quo 100 < 1 then 1 else (TOTAL * 15) quo 100 fi .
+  op meets : Nat Nat Bool -> Bool .
+  eq meets(0, MISSED, SINGLE) = true .
+  eq meets(TOTAL, MISSED, SINGLE) = MISSED <= spare(TOTAL, SINGLE) [owise] .
+
+  op pause : Nat -> Nat .
+  eq pause(1) = 5 .
+  eq pause(2) = 15 .
+  *** where the window of the day starts, and the nights one round takes
+  op windowStart : Nat Nat -> Nat .
+  ceq windowStart(DAY, SIZE) = (DAY * 20) rem SIZE if SIZE > 0 .
+  op nights : Nat -> Nat .
+  eq nights(SIZE) = (SIZE + 19) quo 20 .
+
+  op taken : Backend -> Bool .
+  eq taken(STORE) = STORE == lore or STORE == utopia or STORE == both .
+
+  *** @stmt R1 @8300da23 a developer runs it, one repository at a time, none hiding another; nothing schedules it
+  crl [developer-starts-run] : { machine canRun(RUN) SOUP } => { running(RUN) SOUP } if not has(machine, SOUP) .
+  crl [run-evaluates-repo-and-passes] : { running(everyRepo) listedRepos SOUP } =>
+    { running(everyRepo) listedRepos result(repoOne, true) ranTonight SOUP } if not has(ranTonight, SOUP) .
+  crl [run-evaluates-repo-and-fails] : { running(everyRepo) listedRepos SOUP } =>
+    { running(everyRepo) listedRepos result(repoOne, false) ranTonight SOUP } if not has(ranTonight, SOUP) .
+  crl [run-goes-on-to-the-next-repo] : { running(everyRepo) result(repoOne, PASSED) SOUP } =>
+    { running(everyRepo) result(repoOne, PASSED) result(repoTwo, true) SOUP }
+    if not has(result(repoTwo, true), SOUP) .
+  eq promise("context-evals:R1") = [] (there(result(repoOne, false)) -> <> there(result(repoTwo, true))) .
+
+  *** @stmt R2 @8e95d7f0 every onboarded repository from GET /api/repos; a named one is not asked for
+  crl [run-lists-repositories] : { running(everyRepo) SOUP } => { running(everyRepo) listedRepos SOUP }
+    if not has(listedRepos, SOUP) .
+  ceq holds("context-evals:R2", running(oneRepo) SOUP) = false if has(listedRepos, SOUP) .
+  eq holds("context-evals:R2", SOUP) = true [owise] .
+
+  *** @stmt R4 @55d7a68b a window of 20 that moves on every day; 20 or fewer are all evaluated every night
+  crl [night-passes] : { nightAhead SOUP } => { (if has(ranTonight, SOUP) then none else missedNight fi) SOUP }
+    if not has(nightAhead, SOUP) .
+  eq holds("context-evals:R4", missedNight SOUP) = false .
+  eq holds("context-evals:R4", SOUP) = true [owise] .
+  eq scenario("context-evals:R4") = windowStart(1, 50) == 20 and windowStart(2, 50) == 40 and nights(50) == 3
+    and nights(7) == 1 .
+
+  *** @stmt R5 @d9d592a5 misses up to 15 percent, at least one, none for a single document; only answered gates
+  eq scenario("context-evals:R5") = meets(3, 0, false) and not meets(10, 2, false) and meets(10, 1, false)
+    and meets(4, 1, false) and not meets(4, 2, false) and meets(20, 3, false) and not meets(20, 4, false)
+    and not meets(1, 1, true) and meets(0, 0, false) .
+
+  *** @stmt R6 @3caece1d a failed request is that document's failure; some are asked again twice
+  crl [lore-answers-the-document] : { running(oneDocument) tries(TRIES) SOUP } =>
+    { running(oneDocument) docAnswered SOUP } if TRIES < 3 .
+  crl [lore-answers-503] : { running(oneDocument) tries(TRIES) SOUP } =>
+    { running(oneDocument) tries(TRIES + 1) SOUP } if TRIES < 3 .
+  rl [document-counts-as-failed] : { running(oneDocument) tries(3) SOUP } =>
+    { running(oneDocument) docFailed SOUP } .
+  ceq holds("context-evals:R6", tries(TRIES) SOUP) = false if TRIES > 3 .
+  eq holds("context-evals:R6", SOUP) = true [owise] .
+  eq promise("context-evals:R6") = [] (there(running(oneDocument)) -> <> (there(docAnswered) \/ there(docFailed))) .
+  eq scenario("context-evals:R6") = pause(1) == 5 and pause(2) == 15 .
+
+  *** @stmt R9 @1378cca0 the runner takes --backend lore, utopia or both, lore by default, and refuses others
+  crl [runner-takes-the-backend] : { running(ticketRun) givenBackend(STORE) SOUP } =>
+    { running(ticketRun) runBackend(STORE) ticketAsked(STORE) SOUP } if taken(STORE) .
+  crl [runner-refuses-the-backend] : { running(ticketRun) givenBackend(STORE) SOUP } =>
+    { running(ticketRun) refusedBackend(STORE) SOUP } if not taken(STORE) .
+  ceq holds("context-evals:R9", runBackend(STORE) SOUP) = false if not taken(STORE) .
+  eq holds("context-evals:R9", SOUP) = true [owise] .
+  *** H9 also has the report count lore-v2 fallbacks, which takes a runner that runs lore-v2
+  eq holds("context-evals:H9", refusedBackend(loreV2) SOUP) = false .
+
+  *** @stmt R3 @13b3a7a4 a job lists its documents and posts each; a named document is posted alone
+  *** @stmt R7 @271484bf a run without LORE_API_URL or LORE_INGEST_TOKEN fails and names it
+  *** @stmt R8 @a206f9da the summary has one row for the repository and lists the unanswered and unfound
+  *** @stmt R10 @bf2212fa a both run is gated on Lore alone and shows the two stores in rows side by side
+  *** @stmt R11 @bea28cdf a ticket run posts the last N priority issues, renders a table per store and gates nothing
+  *** @stmt Q1 @2d267723 useful share is reported and not gated
+  op runningSaid : Soup -> Sayings .
+  eq runningSaid(SOUP) =
+    answers("context-evals:R1", "run.mjs", "schedule", "none") ;;
+    answers("context-evals:R3", "run.mjs", "documents posted with", "the bearer token") ;;
+    answers("context-evals:R3", "run.mjs naming one document", "lists or samples", "no") ;;
+    answers("context-evals:R5", "run.mjs", "gated on", "answered") ;;
+    answers("context-evals:Q1", "run.mjs", "useful_share gates", "nothing") ;;
+    runSaid(SOUP) ;; summarySaid(SOUP) .
+
+  op runSaid : Soup -> Sayings .
+  eq runSaid(running(noToken) SOUP) = answers("context-evals:R7", "run.mjs", "fails naming", "LORE_INGEST_TOKEN") .
+  eq runSaid(running(noUrl) SOUP) = answers("context-evals:R7", "run.mjs", "fails naming", "LORE_API_URL") .
+  eq runSaid(running(badName) SOUP) = answers("context-evals:R2", "run.mjs", "a bad name is", "refused") .
+  eq runSaid(running(ticketRun) SOUP) =
+    answers("context-evals:R11", "run.mjs --tickets", "gates", "nothing") ;;
+    answers("context-evals:R11", "run.mjs --tickets", "renders", "a table per store") .
+  eq runSaid(SOUP) = nothingSaid [owise] .
+
+  *** the summary page of a document run, once a repository has its result
+  op summarySaid : Soup -> Sayings .
+  eq summarySaid(result(repoOne, PASSED) SOUP) =
+    shows("context-evals:R8", "repository rows", "count", "one") ;;
+    shows("context-evals:R8", "document list", "holds", "unanswered, or answered unfound") ;;
+    bothRows(SOUP) .
+  eq summarySaid(SOUP) = nothingSaid [owise] .
+  op bothRows : Soup -> Sayings .
+  eq bothRows(runBackend(both) SOUP) =
+    shows("context-evals:R10", "repository rows", "count", "one per store") ;;
+    answers("context-evals:R10", "run.mjs --backend both", "gated on the numbers of", "lore") .
+  eq bothRows(SOUP) = nothingSaid [owise] .
+  crl [run-is-on-both-stores] : { running(everyRepo) SOUP } => { running(everyRepo) runBackend(both) SOUP }
+    if not has(runBackend(both), SOUP) .
+
+  eq say(machine) = "" .
+  eq say(canRun(RUN)) = "" .
+  eq say(running(everyRepo)) = "A run over every repository is on." .
+  eq say(running(oneRepo)) = "A run naming one repository is on." .
+  eq say(running(badName)) = "The run names a repository that is not owner/name." .
+  eq say(running(oneDocument)) = "A run naming one document is on." .
+  eq say(running(noToken)) = "The run has no LORE_INGEST_TOKEN." .
+  eq say(running(noUrl)) = "The run has no LORE_API_URL." .
+  eq say(running(ticketRun)) = "A ticket run is on." .
+  eq say(givenBackend(STORE)) = "It is given --backend " + named(STORE) + "." .
+  eq say(runBackend(STORE)) = "The run is on backend " + named(STORE) + "." .
+  eq say(refusedBackend(STORE)) = "The runner refuses backend " + named(STORE) + " before Lore is asked." .
+  eq say(listedRepos) = "The repositories are read from GET /api/repos." .
+  eq say(result(REPO, PASSED)) = "A repository has its result." .
+  eq say(tries(TRIES)) = "Failed tries so far: " + string(TRIES, 10) + "." .
+  eq say(docAnswered) = "The document is graded." .
+  eq say(docFailed) = "The document counts as failed." .
+  eq say(nightAhead) = "" .
+  eq say(ranTonight) = "" .
+  eq say(missedNight) = "A night passes with nothing evaluated." .
+  eq act('developer-starts-run) = "A developer starts a run." .
+  eq act('run-evaluates-repo-and-passes) = "A repository is evaluated and passes." .
+  eq act('run-evaluates-repo-and-fails) = "A repository is evaluated and falls below the bar." .
+  eq act('run-goes-on-to-the-next-repo) = "The next repository is evaluated." .
+  eq act('run-lists-repositories) = "The run asks for the repositories." .
+  eq act('night-passes) = "A night passes." .
+  eq act('lore-answers-the-document) = "lore-api answers for the document." .
+  eq act('lore-answers-503) = "lore-api answers 503." .
+  eq act('document-counts-as-failed) = "The third try has failed." .
+  eq act('runner-takes-the-backend) = "The runner accepts the backend." .
+  eq act('runner-refuses-the-backend) = "The runner checks the backend." .
+  eq act('run-is-on-both-stores) = "The run names backend both." .
+  eq claim("context-evals:R1") = "one repository below the bar does not cancel another." .
+  eq claim("context-evals:R2") = "a named repository is evaluated without asking." .
+  eq claim("context-evals:R4") = "a repository of 20 documents or fewer has all evaluated every night." .
+  eq claim("context-evals:R6") = "a document is asked for at most three times and ends graded or failed." .
+  eq claim("context-evals:R9") = "the runner runs only lore, utopia or both." .
+endm

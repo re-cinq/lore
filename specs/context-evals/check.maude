@@ -1,0 +1,49 @@
+*** What the check of the context evals spec runs: the kernel, context assembly's tool, the parts, the starts.
+load ../../kernel/all.maude
+load ../context-assembly/default-assembly.maude
+load ../context-assembly/assemble-tool.maude
+load asked.maude
+load evaluation.maude
+load documents.maude
+load routes.maude
+load running.maude
+load spec.maude
+
+mod CONTEXT-EVALS-CHECK is
+  including CONTEXT-EVALS .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "context-evals" .
+  *** the settings context assembly reads, left as they are, for the worlds that do not walk them
+  op settled : -> Soup .
+  eq settled = reader mirror installLayer(unset) repoLayer(unset) contextBackend(unset) .
+  *** an install with no Utopia reader, so that the two ways of choosing a backend can be told apart
+  eq start("eval") =
+    noReader mirror installLayer(unset) repoLayer(unset) contextBackend(unset) idleRoute
+    offered(plainPost) offered(pinnedPost) offered(bothPost) offered(unheldPost) .
+  *** the refusals, and the other stores a body names
+  eq start("refusals") =
+    settled idleRoute offered(lorePost) offered(utopiaPost) offered(unknownBackendPost) offered(readerPost)
+    offered(badRepoPost) offered(noPathPost) offered(noDatabasePost) offered(refusedModelPost) .
+  eq start("documents") =
+    settled listPending ingested(adr, accepted) ingested(specFile, retired) ingested(specFile, unstated)
+    ingested(otherFile, shipped) agentAsking .
+  eq start("ticket") =
+    settled ticketAsked(lore) judgeCan(0, false) judgeCan(0, true) judgeCan(2, false) judgeCan(3, false) .
+  eq start("builder") =
+    settled ticketAsked(loreV2) builderCan(builderWrote) builderCan(builderOff) builderCan(builderThrew)
+    builderCan(builderEmpty) judgeCan(3, false) .
+  eq start("run") = settled machine canRun(everyRepo) nightAhead .
+  eq start("one") =
+    settled machine canRun(oneRepo) canRun(oneDocument) canRun(badName) canRun(noToken) canRun(noUrl) tries(0) .
+  eq start("tickets") = settled machine canRun(ticketRun) givenBackend(loreV2) .
+  eq start("tickets-lore") = settled machine canRun(ticketRun) givenBackend(lore) .
+  *** the settings context assembly lets someone change
+  eq start("settings") =
+    noReader noMirror installLayer(unset) repoLayer(unset) contextBackend(unset)
+    offeredInstall(utopia) offeredContext(lore) offeredLayer(lore) .
+  eq said(SOUP) =
+    defaultSaid(SOUP) ;; toolSaid(SOUP) ;; documentSaid(SOUP) ;; routesSaid(SOUP) ;; runningSaid(SOUP) .
+endm

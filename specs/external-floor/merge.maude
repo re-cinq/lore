@@ -1,0 +1,112 @@
+*** The merge line: the sweep that starts it, its six steps and how a failed step or settle ends.
+*** @spec external-floor spec.md#The+merge+pipeline
+mod EXTERNAL-FLOOR-MERGE is
+  including EXTERNAL-FLOOR-REACHING .
+
+  sorts MergeStep RunEnd .
+  ops mergeSettle mergeCloseIssue mergeStats mergeCurate mergeFeedback mergeTrust : -> MergeStep [ctor] .
+  *** how a run of the merge or onboard line ends
+  ops runSucceeded runExhausted runCancelled : -> RunEnd [ctor] .
+  op mergeAt : MergeStep -> Fact [ctor] .
+  op mergeEnded : RunEnd -> Fact [ctor] .
+  ops mergeRan mergeStepFailed : MergeStep -> Fact [ctor] .
+  op mergeRuns : Nat -> Fact [ctor] .
+  *** mergeDue: a task whose pull request merged; postgresMerge: the old line walks it
+  ops mergeDue postgresMerge : -> Fact [ctor] .
+
+  vars STEP : MergeStep .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt FR10.1 @f67988ce the merge line is a floor pipeline where a floor is configured, else the Postgres line
+  *** a refused client stands for a deployment with no floor
+  rl [merge-walks-on-postgres] : { clientRefused mergeDue SOUP } => { clientRefused postgresMerge SOUP } .
+  eq holds("external-floor:FR10.1", clientRefused mergeAt(STEP) SOUP) = false .
+  eq holds("external-floor:FR10.1", SOUP) = true [owise] .
+
+  *** @stmt FR10.10 @8c79afa4 no second merge run while one is open and no fourth after three
+  crl [sweep-starts-merge] : { clientBuilt mergeDue mergeRuns(COUNT) SOUP } =>
+    { clientBuilt mergeDue mergeRuns(s COUNT) mergeAt(mergeSettle) forgetMergeRun(SOUP) }
+    if COUNT < 3 /\ noMergeOpen(SOUP) .
+  eq holds("external-floor:FR10.10", mergeAt(STEP) mergeAt(STEP:MergeStep) SOUP) = false .
+  eq holds("external-floor:FR10.10", mergeRuns(s s s s COUNT) SOUP) = false .
+  eq holds("external-floor:FR10.10", SOUP) = true [owise] .
+
+  op noMergeOpen : Soup -> Bool .
+  eq noMergeOpen(mergeAt(STEP) SOUP) = false .
+  eq noMergeOpen(SOUP) = true [owise] .
+  op forgetMergeRun : Soup -> Soup .
+  eq forgetMergeRun(mergeRan(STEP) SOUP) = forgetMergeRun(SOUP) .
+  eq forgetMergeRun(mergeStepFailed(STEP) SOUP) = forgetMergeRun(SOUP) .
+  eq forgetMergeRun(mergeEnded(END:RunEnd) SOUP) = forgetMergeRun(SOUP) .
+  eq forgetMergeRun(SOUP) = SOUP [owise] .
+
+  *** @stmt FR10.2 @f92ac1d7 settle, close-issue, outcome-stats, curate, memory-feedback, trust, then done
+  *** @stmt FR10.3 @c3723e3c later steps walk on whatever their outcome; settle is retried once, then iteration_max
+  rl [settle-succeeds] : { mergeAt(mergeSettle) SOUP } => { mergeAt(mergeCloseIssue) mergeRan(mergeSettle) SOUP } .
+  crl [settle-fails] : { mergeAt(mergeSettle) SOUP } => { mergeAt(mergeSettle) mergeStepFailed(mergeSettle) SOUP }
+    if not has(mergeStepFailed(mergeSettle), SOUP) .
+  rl [settle-fails-again] : { mergeAt(mergeSettle) mergeStepFailed(mergeSettle) SOUP } =>
+    { mergeEnded(runExhausted) SOUP } .
+  crl [merge-step-succeeds] : { mergeAt(STEP) SOUP } => { afterStep(STEP) mergeRan(STEP) SOUP }
+    if STEP =/= mergeSettle .
+  crl [merge-step-fails] : { mergeAt(STEP) SOUP } => { afterStep(STEP) mergeRan(STEP) mergeStepFailed(STEP) SOUP }
+    if STEP =/= mergeSettle .
+  op afterStep : MergeStep -> Fact .
+  eq afterStep(mergeCloseIssue) = mergeAt(mergeStats) .
+  eq afterStep(mergeStats) = mergeAt(mergeCurate) .
+  eq afterStep(mergeCurate) = mergeAt(mergeFeedback) .
+  eq afterStep(mergeFeedback) = mergeAt(mergeTrust) .
+  eq afterStep(mergeTrust) = mergeEnded(runSucceeded) .
+  eq holds("external-floor:FR10.2", mergeEnded(runSucceeded) SOUP) = allRan(SOUP) .
+  eq holds("external-floor:FR10.2", SOUP) = true [owise] .
+  eq holds("external-floor:FR10.3", mergeEnded(runSucceeded) SOUP) = allRan(SOUP) .
+  eq holds("external-floor:FR10.3", SOUP) = true [owise] .
+  op allRan : Soup -> Bool .
+  eq allRan(SOUP) = has(mergeRan(mergeSettle), SOUP) and has(mergeRan(mergeCloseIssue), SOUP)
+    and has(mergeRan(mergeStats), SOUP) and has(mergeRan(mergeCurate), SOUP)
+    and has(mergeRan(mergeFeedback), SOUP) and has(mergeRan(mergeTrust), SOUP) .
+
+  *** @stmt FR10.4 @1f5ed457 a merge run is keyed on its task_id
+  *** @stmt FR10.5 @25ac1143 the six stations wrap the step logic the Postgres line runs
+  *** @stmt FR10.6 @cb49cf52 a throwing step reports failed with step and reason and never throws out
+  *** @stmt FR10.7 @5ce04bb3 resume-planning has no station on the floor
+  *** @stmt FR10.8 @cc48ca62 the sweep starts the line through startMergeLine with task_id
+  *** @stmt FR10.9 @a57fd401 the floor is asked by task_id:<task> where Lore spells merge:<task>
+  op mergeSaid : Soup -> Sayings .
+  eq mergeSaid(theFiles SOUP) =
+    says("external-floor:FR10.4", "line merge", "subject", "task_id") ;;
+    says("external-floor:FR10.5", "a merge step on the floor", "does", "what runMergeStep does") ;;
+    says("external-floor:FR10.6", "a merge step that throws", "reports", "failed, the step and the reason") ;;
+    says("external-floor:FR10.7", "merge step resume-planning", "station on the floor", "none") ;;
+    says("external-floor:FR10.8", "the start of line merge", "carries", "task_id") ;;
+    says("external-floor:FR10.9", "the floor asked for a task's merge runs", "by subject", "task_id:<task>") .
+  eq mergeSaid(SOUP) = nothingSaid [owise] .
+
+  op mergeName : MergeStep -> String .
+  eq mergeName(mergeSettle) = "settle" .
+  eq mergeName(mergeCloseIssue) = "close-issue" .
+  eq mergeName(mergeStats) = "outcome-stats" .
+  eq mergeName(mergeCurate) = "curate" .
+  eq mergeName(mergeFeedback) = "memory-feedback" .
+  eq mergeName(mergeTrust) = "trust" .
+  eq say(mergeAt(STEP)) = "The merge run is at " + mergeName(STEP) + "." .
+  eq say(mergeEnded(runSucceeded)) = "The merge run settles as success." .
+  eq say(mergeEnded(runExhausted)) = "The merge run settles as iteration_max." .
+  eq say(mergeRan(STEP)) = "" .
+  eq say(mergeStepFailed(STEP)) = mergeName(STEP) + " reports failed." .
+  eq say(mergeRuns(COUNT)) = "" .
+  eq say(mergeDue) = "A task's pull request has merged." .
+  eq say(postgresMerge) = "The Postgres merge line walks it." .
+  eq act('merge-walks-on-postgres) = "A deployment with no floor handles the merge." .
+  eq act('sweep-starts-merge) = "The merge-check sweep starts the merge line." .
+  eq act('settle-succeeds) = "settle succeeds." .
+  eq act('settle-fails) = "settle fails and is retried." .
+  eq act('settle-fails-again) = "The retried settle fails." .
+  eq act('merge-step-succeeds) = "A merge step succeeds." .
+  eq act('merge-step-fails) = "A merge step fails." .
+  eq claim("external-floor:FR10.1") = "no floor merge run is walked without a floor." .
+  eq claim("external-floor:FR10.2") = "a merge run that succeeds has walked all six steps." .
+  eq claim("external-floor:FR10.3") = "a failing step does not keep the later steps from running." .
+  eq claim("external-floor:FR10.10") = "a task has one open merge run at most and three runs at most." .
+endm

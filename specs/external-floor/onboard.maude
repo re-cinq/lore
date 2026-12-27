@@ -1,0 +1,168 @@
+*** The onboard line: how a run is started, walked from enrol to done and how a failed station ends it.
+*** @spec external-floor spec.md#The+onboard+pipeline
+mod EXTERNAL-FLOOR-ONBOARD is
+  including EXTERNAL-FLOOR-MERGE .
+  including EXTERNAL-FLOOR-RECHECK .
+  including PROMISE .
+
+  sorts OnboardNode .
+  ops enrol authorNode openPr awaitCi fixCi requestReview startIngest : -> OnboardNode [ctor] .
+  op onboardAt : OnboardNode -> Fact [ctor] .
+  op onboardEnded : RunEnd -> Fact [ctor] .
+  ops failedOn failedAgain : OnboardNode -> Fact [ctor] .
+  op fixes : Nat -> Fact [ctor] .
+  ops onboardAsked onboardRefused startDue startErrored : -> Fact [ctor] .
+  ops taskRunning taskPending taskCompleted taskFailed : -> Fact [ctor] .
+  ops enrolChanged branchCommits attention attentionInBody : -> Fact [ctor] .
+  ops onboardPr onboardPrMerged onboardPrClosed mergeSwept markedOnboarded : -> Fact [ctor] .
+  ops reviewAsked ingestTried firstIngest ingestGap : -> Fact [ctor] .
+
+  vars NODE : OnboardNode .
+  vars END : RunEnd .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt FR11.1 @ade29332 onboarding is a floor pipeline where a floor is configured
+  *** @stmt FR11.5 @b7f3a85f the task is created running; with no floor the onboarding is refused and writes nothing
+  rl [onboarding-is-accepted] : { clientBuilt onboardAsked SOUP } =>
+    { clientBuilt taskRunning startDue fixes(0) SOUP } .
+  rl [onboarding-is-refused] : { clientRefused onboardAsked SOUP } => { clientRefused onboardRefused SOUP } .
+  eq holds("external-floor:FR11.1", clientRefused onboardAt(NODE) SOUP) = false .
+  eq holds("external-floor:FR11.1", SOUP) = true [owise] .
+  eq holds("external-floor:FR11.5", onboardRefused taskRunning SOUP) = false .
+  eq holds("external-floor:FR11.5", onboardRefused taskPending SOUP) = false .
+  eq holds("external-floor:FR11.5", SOUP) = true [owise] .
+
+  *** @stmt FR11.7 @7f7f5200 a start that fails marks the task failed, never left running
+  rl [start-succeeds] : { startDue SOUP } => { onboardAt(enrol) SOUP } .
+  rl [start-fails] : { startDue taskRunning SOUP } => { taskFailed startErrored SOUP } .
+  eq holds("external-floor:FR11.7", startErrored taskRunning SOUP) = false .
+  eq holds("external-floor:FR11.7", SOUP) = true [owise] .
+
+  *** @stmt FR11.2 @2e26d3cb enrol, author, open-pr, await-ci, request-review; no PR goes by start-ingest
+  *** @stmt FR11.8 @aaf36c11 scaffolding is committed only where it differs; with no file to change there is no PR
+  rl [enrol-commits-scaffolding] : { onboardAt(enrol) SOUP } =>
+    { onboardAt(authorNode) enrolChanged branchCommits SOUP } .
+  rl [enrol-changes-no-file] : { onboardAt(enrol) SOUP } => { onboardAt(authorNode) SOUP } .
+  rl [author-writes] : { onboardAt(authorNode) SOUP } => { onboardAt(openPr) addCommits(SOUP) } .
+  rl [author-writes-nothing] : { onboardAt(authorNode) SOUP } => { onboardAt(openPr) SOUP } .
+  op addCommits : Soup -> Soup .
+  eq addCommits(branchCommits SOUP) = branchCommits SOUP .
+  eq addCommits(SOUP) = branchCommits SOUP [owise] .
+  eq holds("external-floor:FR11.2", onboardEnded(runSucceeded) SOUP) =
+    has(reviewAsked, SOUP) or has(ingestTried, SOUP) .
+  eq holds("external-floor:FR11.2", SOUP) = true [owise] .
+  eq holds("external-floor:FR11.8", onboardPr SOUP) = has(enrolChanged, SOUP) .
+  eq holds("external-floor:FR11.8", SOUP) = true [owise] .
+
+  *** @stmt FR11.9 @0d2a492a what enrolment could not do is a gap in the attention section, never a failure
+  *** @stmt FR11.10 @3eca3fcc open-pr opens the one PR with the attention section and the Lore-Task footer
+  *** @stmt FR11.11 @a5e64ad5 it produces pr_url and records it as onboarding_pr_url
+  crl [enrol-leaves-a-gap] : { onboardAt(enrol) SOUP } => { onboardAt(enrol) attention SOUP }
+    if not has(attention, SOUP) .
+  crl [pull-request-is-opened] : { onboardAt(openPr) branchCommits SOUP } =>
+    { onboardAt(awaitCi) branchCommits onboardPr checks(noChecks) inBody(SOUP) }
+    if not has(onboardPr, SOUP) .
+  op inBody : Soup -> Soup .
+  eq inBody(attention SOUP) = attention attentionInBody SOUP .
+  eq inBody(SOUP) = SOUP [owise] .
+  eq holds("external-floor:FR11.10", onboardPr attention SOUP) = has(attentionInBody, SOUP) .
+  eq holds("external-floor:FR11.10", SOUP) = true [owise] .
+
+  *** @stmt FR11.12 @93561c0a nothing to open a PR from marks the repository onboarded and goes to start-ingest
+  *** @stmt FR11.12a @3a9a21fe start-ingest is the last step of a run with no PR; its gaps never fail the visit
+  crl [nothing-to-open] : { onboardAt(openPr) SOUP } => { onboardAt(startIngest) markedOnboarded SOUP }
+    if not has(branchCommits, SOUP) .
+  rl [first-ingest-is-started] : { onboardAt(startIngest) SOUP } =>
+    { onboardEnded(runSucceeded) ingestTried firstIngest SOUP } .
+  rl [first-ingest-has-a-gap] : { onboardAt(startIngest) SOUP } =>
+    { onboardEnded(runSucceeded) ingestTried ingestGap SOUP } .
+  eq holds("external-floor:FR11.12", onboardAt(startIngest) SOUP) =
+    has(markedOnboarded, SOUP) and not has(onboardPr, SOUP) .
+  eq holds("external-floor:FR11.12", SOUP) = true [owise] .
+  eq holds("external-floor:FR11.12a", ingestTried onboardPr SOUP) = false .
+  eq holds("external-floor:FR11.12a", SOUP) = true [owise] .
+
+  *** @stmt FR11.3 @503d00f6 keyed on task_id; fix-ci is preceded on every path by await-ci
+  *** @stmt FR11.14 @ef44e2d9 a green build reports success, a running one reports nothing
+  *** @stmt FR11.18 @1901b4ff request-review forces a review of the pull request
+  rl [build-is-green] : { onboardAt(awaitCi) checks(greenChecks) SOUP } =>
+    { onboardAt(requestReview) checks(greenChecks) SOUP } .
+  rl [review-is-requested] : { onboardAt(requestReview) SOUP } =>
+    { onboardEnded(runSucceeded) reviewAsked SOUP } .
+  eq holds("external-floor:FR11.3", onboardAt(fixCi) SOUP) = has(onboardPr, SOUP) .
+  eq holds("external-floor:FR11.3", SOUP) = true [owise] .
+  eq holds("external-floor:FR11.14", onboardAt(requestReview) SOUP) =
+    has(checks(greenChecks), SOUP) or has(onboardPrMerged, SOUP) .
+  eq holds("external-floor:FR11.14", SOUP) = true [owise] .
+
+  *** @stmt FR11.15 @7f2fb3e1 a red build reports the judged sha and failed checks to fix-ci
+  *** @stmt FR11.16 @94895cc7 a red build goes to fix-ci twice at most; every fix-ci verdict goes back to the wait
+  crl [build-is-red] : { onboardAt(awaitCi) checks(redChecks) fixes(COUNT) SOUP } =>
+    { onboardAt(fixCi) checks(redChecks) fixes(s COUNT) SOUP } if COUNT < 2 .
+  *** the spec does not say how the third red build ends; taken here as a run that did not succeed
+  rl [build-stays-red] : { onboardAt(awaitCi) checks(redChecks) fixes(2) SOUP } =>
+    { onboardEnded(runExhausted) checks(redChecks) fixes(2) SOUP } .
+  rl [fix-is-pushed] : { onboardAt(fixCi) checks(redChecks) SOUP } => { onboardAt(awaitCi) checks(noChecks) SOUP } .
+  rl [fix-moves-nothing] : { onboardAt(fixCi) SOUP } => { onboardAt(awaitCi) SOUP } .
+  crl [fix-fails] : { onboardAt(fixCi) SOUP } => { onboardAt(awaitCi) failedOn(fixCi) SOUP }
+    if not has(failedOn(fixCi), SOUP) .
+  crl [fix-fails-again] : { onboardAt(fixCi) failedOn(fixCi) SOUP } =>
+    { onboardAt(awaitCi) failedOn(fixCi) failedAgain(fixCi) SOUP } if not has(failedAgain(fixCi), SOUP) .
+  eq holds("external-floor:FR11.16", fixes(s s s COUNT) SOUP) = false .
+  eq holds("external-floor:FR11.16", SOUP) = true [owise] .
+
+  *** @stmt FR11.4 @6a32a318 a failed station is retried once, a second failure settles as iteration_max
+  crl [onboard-station-fails] : { onboardAt(NODE) SOUP } => { onboardAt(NODE) failedOn(NODE) SOUP }
+    if isStation(NODE) /\ not has(failedOn(NODE), SOUP) .
+  rl [onboard-station-fails-again] : { onboardAt(NODE) failedOn(NODE) SOUP } =>
+    { retried(NODE) failedOn(NODE) SOUP } .
+  op retried : OnboardNode -> Soup .
+  ceq retried(NODE) = onboardEnded(runExhausted) failedAgain(NODE) if isStation(NODE) .
+  eq retried(NODE) = onboardAt(NODE) [owise] .
+  op isStation : OnboardNode -> Bool .
+  eq isStation(NODE) = NODE == enrol or NODE == authorNode or NODE == openPr or NODE == requestReview
+    or NODE == startIngest .
+  ceq holds("external-floor:FR11.4", failedAgain(NODE) SOUP) = false
+    if not has(onboardEnded(runExhausted), SOUP) .
+  eq holds("external-floor:FR11.4", SOUP) = true [owise] .
+
+  *** @stmt FR11.12b @6312ec26 a merged onboarding PR starts the first ingestion
+  *** @stmt FR11.17 @087083c6 a PR closed unmerged cancels the run; a merged one succeeds without reading the build
+  crl [onboarding-pr-is-merged] : { onboardPr SOUP } => { onboardPr onboardPrMerged SOUP }
+    if not has(onboardPrMerged, SOUP) /\ not has(onboardPrClosed, SOUP) .
+  crl [onboarding-pr-is-closed] : { onboardPr SOUP } => { onboardPr onboardPrClosed SOUP }
+    if not has(onboardPrMerged, SOUP) /\ not has(onboardPrClosed, SOUP) .
+  rl [wait-sees-the-merge] : { onboardAt(awaitCi) onboardPrMerged SOUP } =>
+    { onboardAt(requestReview) onboardPrMerged SOUP } .
+  rl [wait-sees-the-close] : { onboardAt(awaitCi) onboardPrClosed SOUP } =>
+    { onboardEnded(runCancelled) onboardPrClosed SOUP } .
+  crl [sweep-flips-onboarding-merged] : { onboardPrMerged SOUP } =>
+    { onboardPrMerged mergeSwept markedOnboarded firstIngest forgetFlip(SOUP) } if not has(mergeSwept, SOUP) .
+  op forgetFlip : Soup -> Soup .
+  eq forgetFlip(markedOnboarded SOUP) = forgetFlip(SOUP) .
+  eq forgetFlip(firstIngest SOUP) = forgetFlip(SOUP) .
+  eq forgetFlip(SOUP) = SOUP [owise] .
+  eq holds("external-floor:FR11.12b", mergeSwept SOUP) = has(firstIngest, SOUP) .
+  eq holds("external-floor:FR11.12b", SOUP) = true [owise] .
+  eq holds("external-floor:FR11.17", onboardEnded(runCancelled) SOUP) = has(onboardPrClosed, SOUP) .
+  eq holds("external-floor:FR11.17", SOUP) = true [owise] .
+
+  *** @stmt FR11.19 @dac64aba a settled run completes its task on success and fails it otherwise
+  rl [task-is-completed] : { onboardEnded(runSucceeded) taskRunning SOUP } =>
+    { onboardEnded(runSucceeded) taskCompleted SOUP } .
+  crl [task-is-failed] : { onboardEnded(END) taskRunning SOUP } => { onboardEnded(END) taskFailed SOUP }
+    if END =/= runSucceeded .
+  eq holds("external-floor:FR11.19", onboardEnded(END) taskCompleted SOUP) = END == runSucceeded .
+  eq holds("external-floor:FR11.19", SOUP) = true [owise] .
+  op onboardOver : -> Prop [ctor] .
+  eq { onboardEnded(END) SOUP } |= onboardOver = true .
+  eq promise("external-floor:FR11.19") = [] (onboardOver -> <> ~ there(taskRunning)) .
+
+  *** @stmt FR11.20 @dfc7d1fd the old Floor asks the external floor for an open run before calling a task abandoned
+  op floorAsked : -> Fact [ctor] .
+  crl [old-floor-checks-the-task] : { onboardAt(NODE) taskRunning SOUP } =>
+    { onboardAt(NODE) taskRunning floorAsked SOUP } if not has(floorAsked, SOUP) .
+  eq holds("external-floor:FR11.20", onboardAt(NODE) taskPending SOUP) = false .
+  eq holds("external-floor:FR11.20", SOUP) = true [owise] .
+endm

@@ -1,0 +1,108 @@
+*** What a person does: which credential each change on GitHub is made with.
+*** @spec github-decides-repo-access spec.md#What+a+person+sees+and+does
+mod GITHUB-DECIDES-REPO-ACCESS-PERSON-WRITES-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-PERSON-WRITES .
+
+  vars SOUP : Soup .
+  var WHO : Sender .
+  vars ACTION WHAT : String .
+  var REPO : Repo .
+  var CRED : Cred .
+  var NUM : Nat .
+
+  op byApp : Soup -> Bool .
+  ceq byApp(onGitHub(WHO, WHAT, appCredentials, REPO) SOUP) = true if person(WHO) .
+  eq byApp(SOUP) = false [owise] .
+  *** the signed-in person's request was handled and did this with their own token
+  op own : String String Soup -> Bool .
+  eq own(ACTION, WHAT, handled(signedIn, ACTION, REPO) SOUP) =
+    has(onGitHub(signedIn, WHAT, personToken(1), REPO), SOUP) .
+  eq own(ACTION, WHAT, SOUP) = true [owise] .
+  op did : String Soup -> Bool .
+  eq did(WHAT, onGitHub(signedIn, WHAT, CRED, REPO) SOUP) = true .
+  eq did(WHAT, SOUP) = false [owise] .
+  op onboardedBy : String Soup -> Bool .
+  eq onboardedBy(ACTION, handled(signedIn, ACTION, REPO) SOUP) = true .
+  eq onboardedBy(ACTION, SOUP) = false [owise] .
+
+  *** @stmt FR-290 @8a29524e every change in a person's request is made with their token, never the App's
+  *** @stmt FR-311 @91cb65ef a test fails when a person's handler reaches a write through the App's client
+  *** @stmt FR-547 @4fbfe0bc a test calls every route as a person, background work included
+  eq holds("github-decides-repo-access:FR-290", SOUP) = not byApp(SOUP) .
+  *** @stmt FR-034 @1d0be095 until Step 4, a person's onboarding sets LORE_INGEST_TOKEN with their token
+  eq holds("github-decides-repo-access:FR-034", SOUP) =
+    own("first onboarding", "LORE_INGEST_TOKEN secret", SOUP)
+      and own("update setup", "LORE_INGEST_TOKEN secret", SOUP) .
+  *** @stmt FR-206 @da12c19b an Update setup sets LORE_INGEST_URL with the person's token
+  eq holds("github-decides-repo-access:FR-206", SOUP) =
+    has(urlUnreachable, SOUP) or own("update setup", "LORE_INGEST_URL variable", SOUP) .
+  *** @stmt FR-206a @869662ac no variable for a URL GitHub cannot reach, and the onboarding still succeeds
+  eq holds("github-decides-repo-access:FR-206a", urlUnreachable SOUP) =
+    not did("LORE_INGEST_URL variable", SOUP)
+      and (not onboardedBy("update setup", SOUP) or did("onboarding branch", SOUP)) .
+  eq holds("github-decides-repo-access:FR-206a", SOUP) = true [owise] .
+  *** @stmt FR-207 @2e7be497 an Update setup creates the webhook with the person's token
+  eq holds("github-decides-repo-access:FR-207", SOUP) =
+    own("update setup", "webhook", SOUP)
+      and (not onboardedBy("first onboarding", SOUP) or not did("webhook", SOUP)) .
+  *** @stmt FR-175 @e77befc0 a pull request is opened with the person's token
+  eq holds("github-decides-repo-access:FR-175", SOUP) = own("POST pulls", "pull request", SOUP) .
+  *** @stmt FR-177 @62717f93 an issue is filed with the person's token
+  eq holds("github-decides-repo-access:FR-177", SOUP) = own("POST issues", "issue", SOUP) .
+  *** @stmt FR-291 @26db8cf4 the webhook is ensured with the person's token
+  eq holds("github-decides-repo-access:FR-291", SOUP) = own("webhook ensure", "webhook", SOUP) .
+  *** @stmt FR-292 @426c52ad a branch is created with the person's token
+  eq holds("github-decides-repo-access:FR-292", SOUP) = own("POST branches", "branch", SOUP) .
+  *** @stmt FR-293 @c4a81725 a file is committed with the person's token
+  eq holds("github-decides-repo-access:FR-293", SOUP) = own("POST commit", "commit", SOUP) .
+  *** @stmt FR-294 @0b379487 a sub-issue is linked with the person's token
+  eq holds("github-decides-repo-access:FR-294", SOUP) = own("POST sub-issues", "sub-issue link", SOUP) .
+  *** @stmt FR-295 @eb6d9bb8 an issue is changed with the person's token
+  eq holds("github-decides-repo-access:FR-295", SOUP) = own("PATCH issues", "issue change", SOUP) .
+  *** @stmt FR-296 @ddf4326c onboarding files are committed with the person's token
+  eq holds("github-decides-repo-access:FR-296", SOUP) =
+    own("first onboarding", "onboarding files", SOUP) and own("update setup", "onboarding files", SOUP) .
+  *** @stmt FR-299 @35979441 the branch is cut with the person's token; a first onboarding sets nothing else
+  eq holds("github-decides-repo-access:FR-299", SOUP) =
+    own("first onboarding", "onboarding branch", SOUP) and own("update setup", "onboarding branch", SOUP)
+      and (not onboardedBy("first onboarding", SOUP) or not (did("webhook", SOUP)
+        or did("LORE_INGEST_URL variable", SOUP) or did("LORE_INGEST_TOKEN secret", SOUP))) .
+  *** @stmt FR-537 @fefdb1cb a planning run creates the spec branch with the person's token
+  eq holds("github-decides-repo-access:FR-537", SOUP) = own("plan run", "spec branch", SOUP) .
+  *** @stmt FR-538 @a7a23052 a spec rework reads the review with the person's token
+  eq holds("github-decides-repo-access:FR-538", SOUP) = own("spec rework", "spec review read", SOUP) .
+  eq holds("github-decides-repo-access:FR-539", handled(tokenless, "plan run", REPO) SOUP) =
+    has(blocked(403), SOUP) and not byApp(SOUP) and not has(runStarted, SOUP) .
+  eq holds("github-decides-repo-access:FR-539", SOUP) = true [owise] .
+  *** @stmt FR-540 @23d170a1 a service token's plan route creates the branch as the App
+  eq holds("github-decides-repo-access:FR-540", handled(wideToken, "plan run", REPO) SOUP) =
+    has(onGitHub(wideToken, "spec branch", appCredentials, REPO), SOUP) .
+  eq holds("github-decides-repo-access:FR-540", SOUP) = true [owise] .
+  *** @stmt FR-541 @5938a211 switching the implementation loop on creates labels with the person's token
+  eq holds("github-decides-repo-access:FR-541", SOUP) = own("loop switched on", "backlog labels", SOUP) .
+  *** @stmt FR-542 @f746d570 switching the merge loop off takes auto-merge back with the person's token
+  eq holds("github-decides-repo-access:FR-542", SOUP) = own("merge loop off", "auto-merge taken back", SOUP) .
+  *** @stmt FR-543 @00ea9877 a review is announced with the person's token
+  eq holds("github-decides-repo-access:FR-543", SOUP) = own("review start", "review announcement", SOUP) .
+  *** @stmt FR-544 @8884609c re-run onboarding checks start the ingest workflows with the person's token
+  eq holds("github-decides-repo-access:FR-544", SOUP) = own("reonboard checks", "ingest workflows", SOUP) .
+  *** @stmt FR-545 @cc9599a7 validate and reconcile ensure the webhook with the person's token
+  eq holds("github-decides-repo-access:FR-545", SOUP) =
+    own("onboarding validate", "webhook", SOUP) and own("reconcile", "webhook", SOUP) .
+  *** @stmt FR-546 @03c7f68b a mirror move sets LORE_MIRROR with the person's token
+  eq holds("github-decides-repo-access:FR-546", SOUP) = own("mirror move", "LORE_MIRROR variable", SOUP) .
+
+  eq holds("github-decides-repo-access:FR-297", onGitHub(boundToken, WHAT, CRED, REPO) SOUP) =
+    CRED == appCredentials and REPO == appRepo .
+  eq holds("github-decides-repo-access:FR-297", SOUP) = true [owise] .
+  *** @stmt FR-337 @daa9718c until Step 4, a wide or minted token acts as the App on the repository named
+  op namedAsApp : Soup -> Bool .
+  ceq namedAsApp(handled(WHO, "POST branches", REPO) SOUP) =
+    has(onGitHub(WHO, "branch", appCredentials, REPO), SOUP) if WHO == wideToken or WHO == personMinted .
+  eq namedAsApp(SOUP) = true [owise] .
+  *** a caller that is no person's session, acting with a person's token
+  op borrowed : Soup -> Bool .
+  ceq borrowed(onGitHub(WHO, WHAT, personToken(NUM), REPO) SOUP) = true if not person(WHO) .
+  eq borrowed(SOUP) = false [owise] .
+  eq holds("github-decides-repo-access:FR-337", SOUP) = namedAsApp(SOUP) and not borrowed(SOUP) .
+endm

@@ -1,0 +1,128 @@
+*** What the onboard line's stations and sweeps write and read, and the words of its walk.
+*** @spec external-floor spec.md#The+onboard+pipeline
+mod EXTERNAL-FLOOR-ONBOARD-WORDS is
+  including EXTERNAL-FLOOR-ONBOARD .
+
+  vars NODE : OnboardNode .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** what FR11.2, FR11.3, FR11.5, FR11.8 to FR11.20 say besides their rules, which carry their tags
+  *** @stmt FR11.6 @d9e8207f the branch lore/onboard/<8> is cut from the default branch before the start
+  *** @stmt FR11.9a @50425b98 an ingest URL GitHub cannot reach is a gap, never a variable
+  *** @stmt FR11.13 @2cb328ea await-ci is a human station nobody answers; a sweep every two minutes judges it
+  *** @stmt FR11.21 @2188f2ab a floor run started with a task_id carries that task on the run page
+  *** @stmt FR11.22 @7587bed4 a sweep started by hand writes the ingest variable and secret on every repository
+  op onboardSaid : Soup -> Sayings .
+  eq onboardSaid(theFiles SOUP) =
+    says("external-floor:FR11.2", "line onboard", "review, address, validate or retrospective node", "none") ;;
+    says("external-floor:FR11.3", "line onboard", "subject", "task_id") ;;
+    says("external-floor:FR11.3", "the onboard agents", "ticket", "ticket.md") ;;
+    answers("external-floor:FR11.5", "onboarding a repository with no floor", "status", "503") ;;
+    says("external-floor:FR11.6", "an onboard run", "branch", "lore/onboard/<first 8 of the task id>") ;;
+    says("external-floor:FR11.8", "LORE_INGEST_TOKEN", "value", "the repository's own CI key") ;;
+    says("external-floor:FR11.8", "a repo-owned scaffold file", "committed", "only when absent") ;;
+    says("external-floor:FR11.9", "a drifted Lore-owned scaffold file", "is", "refreshed") ;;
+    says("external-floor:FR11.9a", "an unreachable LORE_INGEST_URL", "is", "a gap, not a variable") ;;
+    says("external-floor:FR11.10", "open-pr with a PR open on the branch", "opens", "no second one") ;;
+    says("external-floor:FR11.11", "the onboarding pull request", "recorded as", "onboarding_pr_url") ;;
+    says("external-floor:FR11.12a", "start-ingest", "a disabled workflow", "enabled and dispatched") ;;
+    says("external-floor:FR11.13", "station await-ci", "answered by hand", "never") ;;
+    says("external-floor:FR11.13", "the pr-ready-check sweep", "runs every", "two minutes") ;;
+    says("external-floor:FR11.15", "a red build's report", "carries", "sha, failed checks and output") ;;
+    says("external-floor:FR11.17", "a judgement that throws", "is", "counted and the rest checked") ;;
+    says("external-floor:FR11.18", "request-review", "asks", "a forced review") ;;
+    says("external-floor:FR11.19", "a run of a line that keeps no task", "settles", "nothing") ;;
+    says("external-floor:FR11.20", "the old Floor's recovery", "asks first", "the floor, for an open run") ;;
+    says("external-floor:FR11.21", "a run started with a task_id", "run page", "carries the task") ;;
+    says("external-floor:FR11.22", "the ingest-secret-repair sweep", "started", "by hand only") ;;
+    says("external-floor:FR11.22", "a repository the sweep cannot reach", "is", "counted failed, sweep goes on") .
+  eq onboardSaid(SOUP) = nothingSaid [owise] .
+
+  op onboardName : OnboardNode -> String .
+  eq onboardName(enrol) = "enrol" .
+  eq onboardName(authorNode) = "author" .
+  eq onboardName(openPr) = "open-pr" .
+  eq onboardName(awaitCi) = "await-ci" .
+  eq onboardName(fixCi) = "fix-ci" .
+  eq onboardName(requestReview) = "request-review" .
+  eq onboardName(startIngest) = "start-ingest" .
+  eq say(onboardAt(NODE)) = "The onboard run is at " + onboardName(NODE) + "." .
+  eq say(onboardEnded(runSucceeded)) = "The onboard run settles as success." .
+  eq say(onboardEnded(runExhausted)) = "The onboard run settles without success." .
+  eq say(onboardEnded(runCancelled)) = "The onboard run is cancelled." .
+  eq say(failedOn(NODE)) = onboardName(NODE) + " fails once." .
+  eq say(failedAgain(NODE)) = onboardName(NODE) + " fails a second time." .
+  eq say(fixes(COUNT)) = "" .
+  eq say(onboardAsked) = "A repository is to be onboarded." .
+  eq say(onboardRefused) = "The onboarding is refused with 503." .
+  eq say(startDue) = "The run is to be started." .
+  eq say(startErrored) = "The onboard request answers the error." .
+  eq say(taskRunning) = "The task is running." .
+  eq say(taskPending) = "The task is pending." .
+  eq say(taskCompleted) = "The task is completed." .
+  eq say(taskFailed) = "The task is failed." .
+  eq say(enrolChanged) = "Enrolment commits scaffolding." .
+  eq say(branchCommits) = "The branch has commits." .
+  eq say(attention) = "Enrolment leaves a gap." .
+  eq say(attentionInBody) = "The pull request body says what needs attention." .
+  eq say(onboardPr) = "The onboarding pull request is opened." .
+  eq say(onboardPrMerged) = "The onboarding pull request is merged." .
+  eq say(onboardPrClosed) = "The onboarding pull request is closed unmerged." .
+  eq say(mergeSwept) = "The sweep has flipped it to merged." .
+  eq say(markedOnboarded) = "The repository is marked onboarded." .
+  eq say(reviewAsked) = "A review is asked for." .
+  eq say(ingestTried) = "start-ingest has run." .
+  eq say(firstIngest) = "The first ingestion is started." .
+  eq say(ingestGap) = "The ingestion could not be started and the gap is reported." .
+  eq say(floorAsked) = "The old Floor asks the floor and leaves the task alone." .
+
+  eq act('onboarding-is-accepted) = "lore-api creates the task running." .
+  eq act('onboarding-is-refused) = "lore-api refuses the onboarding." .
+  eq act('start-succeeds) = "The run is started." .
+  eq act('start-fails) = "The start fails." .
+  eq act('enrol-commits-scaffolding) = "enrol finds files to change." .
+  eq act('enrol-changes-no-file) = "enrol finds no file to change." .
+  eq act('author-writes) = "author writes on the branch." .
+  eq act('author-writes-nothing) = "author writes nothing." .
+  eq act('enrol-leaves-a-gap) = "enrol cannot do something." .
+  eq act('pull-request-is-opened) = "open-pr opens the pull request." .
+  eq act('nothing-to-open) = "open-pr reports changes_requested." .
+  eq act('first-ingest-is-started) = "start-ingest starts the ingestion." .
+  eq act('first-ingest-has-a-gap) = "start-ingest is refused by GitHub." .
+  eq act('build-is-green) = "The sweep reports a green build." .
+  eq act('review-is-requested) = "request-review asks for a review." .
+  eq act('build-is-red) = "The sweep reports a red build." .
+  eq act('build-stays-red) = "The build is red after two repairs." .
+  eq act('fix-is-pushed) = "fix-ci pushes a repair." .
+  eq act('fix-moves-nothing) = "fix-ci pushes nothing." .
+  eq act('fix-fails) = "fix-ci fails and the run goes back to the wait." .
+  eq act('fix-fails-again) = "fix-ci fails again and the run goes back to the wait." .
+  eq act('onboard-station-fails) = "A station fails and is retried." .
+  eq act('onboard-station-fails-again) = "The retried station fails." .
+  eq act('onboarding-pr-is-merged) = "Someone merges the pull request." .
+  eq act('onboarding-pr-is-closed) = "Someone closes the pull request." .
+  eq act('wait-sees-the-merge) = "The wait reports success for the merged pull request." .
+  eq act('wait-sees-the-close) = "The sweep cancels the run." .
+  eq act('sweep-flips-onboarding-merged) = "The merge-check sweep flips the pull request to merged." .
+  eq act('task-is-completed) = "run-settled completes the task." .
+  eq act('task-is-failed) = "run-settled fails the task." .
+  eq act('old-floor-checks-the-task) = "The old Floor checks the running task." .
+
+  eq claim("external-floor:FR11.1") = "no onboard run is walked without a floor." .
+  eq claim("external-floor:FR11.2") = "a run succeeds only after a review is asked for or the ingestion tried." .
+  eq claim("external-floor:FR11.3") = "fix-ci only follows the wait on a pull request." .
+  eq claim("external-floor:FR11.4") = "a second failure of a station settles the run as iteration_max." .
+  eq claim("external-floor:FR11.5") = "a refused onboarding writes no task." .
+  eq claim("external-floor:FR11.7") = "a failed start does not leave the task running." .
+  eq claim("external-floor:FR11.8") = "with no file to change there is no pull request." .
+  eq claim("external-floor:FR11.10") = "the pull request body carries the attention section." .
+  eq claim("external-floor:FR11.12") = "a run goes to start-ingest only with the repository marked and no PR." .
+  eq claim("external-floor:FR11.12a") = "start-ingest runs only in a run that opened no pull request." .
+  eq claim("external-floor:FR11.12b") = "a flipped onboarding pull request has its ingestion started." .
+  eq claim("external-floor:FR11.14") = "review is requested only after a green build or a merge." .
+  eq claim("external-floor:FR11.16") = "fix-ci is visited twice at most." .
+  eq claim("external-floor:FR11.17") = "a run is cancelled only for a closed pull request." .
+  eq claim("external-floor:FR11.19") = "a task is completed only by a successful run, and settled in the end." .
+  eq claim("external-floor:FR11.20") = "a task with an open run is not reset to pending." .
+endm

@@ -1,0 +1,111 @@
+*** The words of the sign-in race and of the App's webhook.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-SIGN-IN-WORDS is
+  including GITHUB-DECIDES-REPO-ACCESS-SIGN-IN-RULES .
+  including GITHUB-DECIDES-REPO-ACCESS-APP-WEBHOOK .
+
+  var FLOW : Flow .
+  var ANSWER : Answer .
+  var ORG : Org .
+  var SEAL : Seal .
+  var STAND : Standing .
+  var SIGNED : Signed .
+  var LOGIN : String .
+  vars GEN NUM : Nat .
+  vars CLEAN SAME TAKEN : Bool .
+
+  op standingName : Standing -> String .
+  eq standingName(live) = "live" .
+  eq standingName(ended) = "ended" .
+  eq standingName(lapsed) = "expired" .
+  op signedName : Signed -> String .
+  eq signedName(currentSecret) = "the current App secret" .
+  eq signedName(previousSecret) = "the previous App secret" .
+  eq signedName(repoSecret) = "a repository's webhook secret" .
+  eq signedName(badSignature) = "a bad signature" .
+  op orgName : Org -> String .
+  eq orgName(inOrg) = "an active member" .
+  eq orgName(outOfOrg) = "not a member" .
+  eq orgName(invited) = "invited but not yet a member" .
+
+  eq say(session(LOGIN, GEN, STAND)) = "The session of " + LOGIN + " is " + standingName(STAND) + "." .
+  eq say(idOn(LOGIN)) = "" .
+  eq say(storedFor(LOGIN, SEAL, NUM)) = "Token pair " + string(NUM, 10) + " is stored for " + LOGIN + "." .
+  eq say(accessExpiry(NUM)) = "" .
+  eq say(refreshExpiry(NUM)) = "" .
+  eq say(generationIs(NUM)) = "The person's generation is " + string(NUM, 10) + "." .
+  eq say(signInWorld) = "" .
+  eq say(refreshWorld) = "" .
+  eq say(revocationHandled) = "The revocation event is handled." .
+  eq say(accepted) = "A revocation event with a valid signature is accepted." .
+  eq say(redeemed) = "The one-time code is redeemed." .
+  eq say(offered(FLOW, ANSWER, ORG)) = "" .
+  eq say(newcomer) = "" .
+  eq say(upgraded) = "" .
+  eq say(staleRow) = "" .
+  eq say(signInRefused) = "The sign-in is refused." .
+  eq say(redeemRefused) = "Redeem refuses the code." .
+  eq say(presentedAgain) = "The redeemed code is presented again." .
+  eq say(signingIn(viaApp, ANSWER)) = "The person signs in through the GitHub App." .
+  eq say(signingIn(viaOAuth, ANSWER)) = "The person signs in through the OAuth App." .
+  eq say(began(FLOW, noExpiry)) = "GitHub's token answer will carry no expiry." .
+  eq say(began(FLOW, noRefresh)) = "GitHub's token answer will carry no refresh token." .
+  eq say(began(FLOW, wholePair)) = "" .
+  eq say(identified(FLOW, ANSWER, GEN)) = "Callback reads generation " + string(GEN, 10) + "." .
+  eq say(org(ORG)) = "On GitHub the person is " + orgName(ORG) + "." .
+  eq say(admittedAs(ORG)) = "Callback admits the person." .
+  eq say(codeRow(SEAL, CLEAN, GEN, fresh)) = "A one-time code is stored." .
+  eq say(codeRow(SEAL, CLEAN, GEN, stale)) = "The one-time code has expired." .
+  eq say(removalCleaned) = "The removal of the person is acted on." .
+  eq say(mintRefused) = "No token is minted." .
+  eq say(revokedToken) = "The minted token is revoked." .
+  eq say(mintedToken) = "A token is minted." .
+  eq say(asked) = "" .
+  eq say(asking(LOGIN, GEN)) = "The session of " + LOGIN + " asks for a token." .
+  eq say(mintStored(STAND, SAME)) = "" .
+  eq say(delivery(SIGNED)) = "A delivery signed with " + signedName(SIGNED) + " is on its way." .
+  eq say(deliveryOffered(SIGNED)) = "" .
+  eq say(noDelivery) = "" .
+  eq say(received(SIGNED, TAKEN)) = "The App webhook reads a delivery signed with " + signedName(SIGNED) + "." .
+
+  eq act('person-starts-sign-in) = "A person starts a sign-in." .
+  eq act('callback-identifies) = "Callback learns who the person is." .
+  eq act('callback-admits) = "Callback checks the person and their tokens." .
+  eq act('code-is-redeemed) = "The code is redeemed." .
+  eq act('code-is-presented-again) = "The code is presented again." .
+  eq act('code-expires) = "The code expires." .
+  eq act('timer-deletes-expired-codes) = "The cleanup timer runs over the code rows." .
+  eq act('person-leaves-org) = "An owner removes the person from the organisation." .
+  eq act('removal-is-acted-on) = "Lore finds the person is no longer a member." .
+  eq act('sign-in-revocation-handled) = "Lore handles the revocation event of a person signing in." .
+  eq act('session-asks-for-token) = "An older session calls POST /api/tokens." .
+  eq act('token-is-minted) = "POST /api/tokens decides under the lock." .
+  eq act('github-sends-delivery) = "GitHub sends a delivery." .
+  eq act('app-webhook-receives) = "The App webhook receives it." .
+
+  eq claim("github-decides-repo-access:FR-012") = "only an active member is admitted." .
+  eq claim("github-decides-repo-access:FR-026") = "the OAuth App creates no session after the upgrade." .
+  eq claim("github-decides-repo-access:FR-011") = "a token answer with no expiry creates no session." .
+  eq claim("github-decides-repo-access:FR-028") = "a token answer with no refresh token creates no session." .
+  eq claim("github-decides-repo-access:FR-429") = "the grant holds no GitHub token." .
+  eq claim("github-decides-repo-access:FR-013") = "stored tokens are encrypted." .
+  eq claim("github-decides-repo-access:FR-220") = "stored tokens carry the access token's expiry." .
+  eq claim("github-decides-repo-access:FR-221") = "stored tokens carry the refresh token's expiry." .
+  eq claim("github-decides-repo-access:FR-327") = "a session carries the GitHub numeric id." .
+  eq claim("github-decides-repo-access:FR-430") = "redeem deletes the code and creates the session together." .
+  eq claim("github-decides-repo-access:FR-431") = "one code makes at most one session." .
+  eq claim("github-decides-repo-access:FR-432") = "an expired code creates no session." .
+  eq claim("github-decides-repo-access:FR-470") = "storing a new code deletes expired rows." .
+  eq claim("github-decides-repo-access:FR-469") = "the cleanup changes nothing when run twice." .
+  eq claim("github-decides-repo-access:FR-433") = "no expired code row stays." .
+  eq claim("github-decides-repo-access:FR-395") = "a sign-in that began before an event creates no live session." .
+  eq claim("github-decides-repo-access:FR-394") = "a removal raises the generation." .
+  eq claim("github-decides-repo-access:FR-435") = "a revocation raises the generation." .
+  eq claim("github-decides-repo-access:FR-390") = "a removal leaves no older session live and no minted token." .
+  eq claim("github-decides-repo-access:FR-027") = "a revocation leaves no older session live." .
+  eq claim("github-decides-repo-access:FR-396") = "an ended session mints no token." .
+  eq claim("github-decides-repo-access:FR-438") = "a session of an older generation mints no token." .
+  eq claim("github-decides-repo-access:FR-019") = "a repository's webhook secret opens nothing on the App webhook." .
+  eq claim("github-decides-repo-access:FR-024") = "a bad signature changes nothing." .
+  eq claim("github-decides-repo-access:FR-020") = "the previous App secret is accepted while it is replaced." .
+endm

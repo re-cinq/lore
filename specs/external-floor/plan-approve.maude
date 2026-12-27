@@ -1,0 +1,77 @@
+*** The plan-approve run walked node by node: its hand-backs, its rework pass and what a broken step does.
+*** @spec external-floor spec.md#The+planning+pipelines
+mod EXTERNAL-FLOOR-PLAN-APPROVE is
+  including EXTERNAL-FLOOR-REACHING .
+  including PROMISE .
+
+  sorts PlanNode PlanEnd .
+  ops analyseSpecs qaGenerate qaQuestions draftSpec splitSections writeSections assemble : -> PlanNode [ctor] .
+  ops qaAnswer qaGate openSpecPr merged specFindings planHandback reworkSpec : -> PlanNode [ctor] .
+  ops endDone endFailed endIterationMax : -> PlanEnd [ctor] .
+  op planAt : PlanNode -> Fact [ctor] .
+  op planEnded : PlanEnd -> Fact [ctor] .
+  op failedFirst : PlanNode -> Fact [ctor] .
+  ops brokeStep questionsAgain prOpened : -> Fact [ctor] .
+
+  vars NODE : PlanNode .
+  vars SOUP : Soup .
+
+  eq prOpened prOpened = prOpened .
+
+  *** @stmt FR8.1 @8127550d plan-approve walks from analyse-specs to done and ends when the spec PR merges
+  rl [specs-are-analysed] : { planAt(analyseSpecs) SOUP } => { planAt(qaGenerate) SOUP } .
+  rl [questions-are-generated] : { planAt(qaGenerate) SOUP } => { planAt(qaQuestions) SOUP } .
+  rl [questions-are-frozen] : { planAt(qaQuestions) SOUP } => { planAt(draftSpec) SOUP } .
+  crl [questions-are-sent-back] : { planAt(qaQuestions) SOUP } => { planAt(qaGenerate) questionsAgain SOUP }
+    if not has(questionsAgain, SOUP) .
+  rl [spec-is-drafted] : { planAt(draftSpec) SOUP } => { planAt(splitSections) SOUP } .
+  rl [sections-are-split] : { planAt(splitSections) SOUP } => { planAt(writeSections) SOUP } .
+  rl [sections-are-written] : { planAt(writeSections) SOUP } => { planAt(assemble) SOUP } .
+  rl [sections-are-assembled] : { planAt(assemble) SOUP } => { planAt(qaAnswer) SOUP } .
+  rl [questions-are-answered] : { planAt(qaAnswer) SOUP } => { planAt(qaGate) SOUP } .
+  rl [gate-lets-the-spec-out] : { planAt(qaGate) SOUP } => { planAt(openSpecPr) SOUP } .
+  rl [gate-gives-up] : { planAt(qaGate) SOUP } => { planAt(specFindings) SOUP } .
+  rl [findings-are-written] : { planAt(specFindings) SOUP } => { planAt(planHandback) SOUP } .
+  rl [analysis-asks-for-changes] : { planAt(analyseSpecs) SOUP } => { planAt(planHandback) SOUP } .
+  rl [plan-is-handed-back] : { planAt(planHandback) SOUP } => { planEnded(endDone) SOUP } .
+  rl [spec-pr-is-opened] : { planAt(openSpecPr) SOUP } => { planAt(merged) prOpened SOUP } .
+  rl [spec-pr-is-merged] : { planAt(merged) SOUP } => { planEnded(endDone) SOUP } .
+  rl [spec-pr-is-sent-back] : { planAt(merged) SOUP } => { planAt(planHandback) SOUP } .
+
+  *** @stmt FR8.3 @f84ffd76 spec-rework is entered only from merged on rework, after the spec PR is open
+  rl [rework-is-chosen] : { planAt(merged) SOUP } => { planAt(reworkSpec) SOUP } .
+  rl [rework-is-pushed] : { planAt(reworkSpec) SOUP } => { planAt(qaAnswer) SOUP } .
+  eq holds("external-floor:FR8.3", planAt(reworkSpec) SOUP) = has(prOpened, SOUP) .
+  eq holds("external-floor:FR8.3", SOUP) = true [owise] .
+
+  *** @stmt FR8.37 @d741e93f a broken step ends failed; an agent is run once more; a failed write pod goes to assemble
+  crl [service-step-breaks] : { planAt(NODE) SOUP } => { planEnded(endFailed) brokeStep SOUP }
+    if isPlanService(NODE) .
+  crl [agent-step-fails] : { planAt(NODE) SOUP } => { planAt(NODE) failedFirst(NODE) SOUP }
+    if isPlanAgent(NODE) /\ not has(failedFirst(NODE), SOUP) .
+  rl [agent-step-fails-again] : { planAt(NODE) failedFirst(NODE) SOUP } =>
+    { planEnded(endIterationMax) brokeStep SOUP } .
+  rl [write-pod-fails] : { planAt(writeSections) SOUP } => { planAt(assemble) SOUP } .
+  rl [spec-pr-is-closed-unmerged] : { planAt(merged) SOUP } => { planEnded(endDone) SOUP } .
+  eq holds("external-floor:FR8.37", planEnded(endDone) brokeStep SOUP) = false .
+  eq holds("external-floor:FR8.37", SOUP) = true [owise] .
+
+  *** @stmt FR8.2 @cc7f5c96 each planning line ends at done or failed; only spec-pr-merged waits on a person
+  eq holds("external-floor:FR8.2", planEnded(endIterationMax) SOUP) = false .
+  eq holds("external-floor:FR8.2", SOUP) = true [owise] .
+
+  ops isPlanService isPlanAgent : PlanNode -> Bool .
+  eq isPlanService(NODE) = NODE == qaQuestions or NODE == splitSections or NODE == assemble or NODE == qaGate
+    or NODE == specFindings or NODE == openSpecPr or NODE == planHandback .
+  eq isPlanAgent(NODE) = NODE == analyseSpecs or NODE == qaGenerate or NODE == draftSpec or NODE == reworkSpec
+    or NODE == qaAnswer .
+
+  op planApproveSaid : Soup -> Sayings .
+  eq planApproveSaid(theFiles SOUP) =
+    says("external-floor:FR8.1", "a planning line", "subject", "plan_id") ;;
+    says("external-floor:FR8.2", "a planning line", "human stations", "spec-pr-merged alone") ;;
+    says("external-floor:FR8.2", "a cycle no person decides", "is", "bounded") ;;
+    says("external-floor:FR8.3", "spec-rework", "git access", "write") ;;
+    says("external-floor:FR8.3", "the spec rework", "starts node", "rework") .
+  eq planApproveSaid(SOUP) = nothingSaid [owise] .
+endm

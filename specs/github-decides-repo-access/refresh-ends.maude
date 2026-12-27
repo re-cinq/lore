@@ -1,0 +1,69 @@
+*** Sign-in and stored tokens: how a sent refresh ends, and what else ends a session or its tokens.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-REFRESH-ENDS is
+  including GITHUB-DECIDES-REPO-ACCESS-REFRESH .
+
+  vars SOUP : Soup .
+  var REQ : Req .
+  var OUT : Outcome .
+  var LOGIN : String .
+  vars GEN NUM : Nat .
+  var STAND : Standing .
+  var SEAL : Seal .
+
+  op called : Soup -> Soup .
+  eq called(calls(NUM) SOUP) = calls(upTo(2, NUM)) SOUP .
+  eq called(SOUP) = calls(1) SOUP [owise] .
+
+  *** @stmt FR-224 @90f41635 a refresh replaces both tokens and both expiries at once
+  *** @stmt FR-441 @5609c3b0 and clears the mark in that transaction
+  rl [github-answers-new-pair] : { request(REQ, refreshing) lock(REQ) markOn(inTime) storedFor(LOGIN, SEAL, 1)
+      accessExpiry(1) refreshExpiry(1) SOUP } =>
+    { served(REQ, personToken(2)) markOn(clearMark) storedFor(LOGIN, SEAL, 2) accessExpiry(2) refreshExpiry(2)
+      outcome(newPair) called(SOUP) } .
+  *** @stmt FR-227 @623f414f a connection that cannot be opened refuses the request as FR-033 does
+  *** @stmt FR-228 @aa4c33bc the mark is cleared and the session and pair are kept
+  *** @stmt FR-229 @a66a78cd the next request tries the refresh again
+  *** bounded to one time, as neverLeftOnce, to keep the world finite
+  crl [connection-cannot-be-opened] : { request(REQ, refreshing) lock(REQ) markOn(inTime) SOUP } =>
+    { refusedWith(REQ, 503) markOn(clearMark) outcome(neverLeft) neverLeftOnce SOUP }
+    if not has(neverLeftOnce, SOUP) .
+
+  *** @stmt FR-439 @db880ce9 ending a session for a refresh's outcome deletes its tokens at once
+  op endFor : Outcome Req Soup -> Soup .
+  eq endFor(OUT, REQ, session(LOGIN, GEN, STAND) SOUP) =
+    refusedWith(REQ, if OUT == partialBody then 503 else 401 fi) outcome(OUT) session(LOGIN, GEN, ended)
+    called(deleteRow(SOUP)) .
+  *** @stmt FR-226 @8002ad13 a refused refresh token ends the session
+  rl [github-refuses-refresh-token] : { request(REQ, refreshing) lock(REQ) SOUP } =>
+    { endFor(tokenRefused, REQ, SOUP) } .
+  *** @stmt FR-016 @323ea205 a sent refresh with no definitive answer ends the session
+  rl [github-gives-no-definitive-answer] : { request(REQ, refreshing) lock(REQ) SOUP } =>
+    { endFor(noAnswer, REQ, SOUP) } .
+  *** @stmt FR-471 @e757a4af another 4xx ends the session
+  rl [github-answers-other-4xx] : { request(REQ, refreshing) lock(REQ) SOUP } => { endFor(other4xx, REQ, SOUP) } .
+  *** @stmt FR-472 @c6887721 a 2xx that is not a whole pair ends the session
+  *** @stmt FR-478 @1f0c459b a pair lacking a refresh token or a lifetime is 503 and stores nothing
+  rl [github-answers-partial-body] : { request(REQ, refreshing) lock(REQ) SOUP } =>
+    { endFor(partialBody, REQ, SOUP) } .
+
+  *** the request is lost with the process; its lock goes, its committed mark stays
+  rl [lore-api-stops] : { request(REQ, refreshing) lock(REQ) SOUP } => { stopped called(SOUP) } .
+  *** @stmt FR-440 @3e2579fe the deadline is past the request's own timeout, so only a stopped process reaches it
+  rl [mark-deadline-passes] : { markOn(inTime) stopped SOUP } => { markOn(overdue) stopped SOUP } .
+
+  crl [person-signs-out] : { refreshWorld SOUP } => { refreshWorld signOutAsked SOUP }
+    if standing(SOUP) == live /\ not has(signOutAsked, SOUP) /\ not has(signedOut, SOUP) .
+  *** @stmt FR-017 @cd743034 sign-out deletes the session's stored tokens
+  *** @stmt FR-338 @14c475eb sign-out takes the lock a refresh takes
+  *** @stmt FR-340 @dd0707e7 under it the tokens are deleted and the session marked ended at once
+  crl [sign-out-completes] : { signOutAsked session(LOGIN, GEN, STAND) SOUP } =>
+    { signedOut session(LOGIN, GEN, ended) deleteRow(SOUP) } if not locked(SOUP) .
+  *** @stmt FR-339 @1a6b36bf a revocation takes that lock for each session
+  crl [refresh-revocation-handled] : { accepted refreshWorld session(LOGIN, GEN, STAND) SOUP } =>
+    { revocationHandled refreshWorld session(LOGIN, GEN, ended) raised(deleteRow(SOUP)) } if not locked(SOUP) .
+  rl [session-expires] : { mayLapse session(LOGIN, GEN, live) SOUP } => { session(LOGIN, GEN, lapsed) SOUP } .
+  *** @stmt FR-021 @f928f5d0 the timer deletes the stored tokens of every expired session
+  crl [timer-deletes-expired-tokens] : { session(LOGIN, GEN, lapsed) SOUP } =>
+    { session(LOGIN, GEN, lapsed) deleteRow(SOUP) } if anyStored(SOUP) /\ not locked(SOUP) .
+endm

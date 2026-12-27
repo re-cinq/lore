@@ -1,0 +1,75 @@
+*** A plan's verbs on the floor: what may start a run, what closes one and what reopening does.
+*** @spec external-floor spec.md#The+planning+pipelines
+mod EXTERNAL-FLOOR-PLAN-VERBS is
+  including EXTERNAL-FLOOR-REACHING .
+  including PROMISE .
+
+  sorts RunKind .
+  ops createRun refineRun validateRun approveRun : -> RunKind [ctor] .
+  op runOpen : RunKind -> Fact [ctor] .
+  ops planDraft planApproved legacyWaiting parkedOnMerged : -> Fact [ctor] .
+  ops prMergedSeen prClosedSeen : -> Fact [ctor] .
+
+  vars KIND OTHER : RunKind .
+  vars SOUP : Soup .
+
+  op noRun : Soup -> Bool .
+  eq noRun(runOpen(KIND) SOUP) = false .
+  eq noRun(SOUP) = true [owise] .
+
+  *** @stmt FR8.9 @584b2833 drafting starts plan-create, cancelling a legacy run; refused while a run is open
+  crl [drafting-is-asked] : { SOUP } => { runOpen(createRun) cancelLegacy(SOUP) }
+    if (has(planDraft, SOUP) or has(planApproved, SOUP)) /\ noRun(SOUP) .
+  op cancelLegacy : Soup -> Soup .
+  eq cancelLegacy(legacyWaiting SOUP) = SOUP .
+  eq cancelLegacy(SOUP) = SOUP [owise] .
+
+  *** @stmt FR8.9.1 @4a177193 Refine starts a run of its own; refused for an approved plan and an open run
+  crl [refine-is-asked] : { planDraft SOUP } => { planDraft runOpen(refineRun) cancelLegacy(SOUP) }
+    if noRun(SOUP) .
+  eq holds("external-floor:FR8.9.1", runOpen(refineRun) planApproved SOUP) = false .
+  eq holds("external-floor:FR8.9.1", SOUP) = true [owise] .
+
+  *** @stmt FR8.11 @bcbff46e validation is refused for an approved plan and while a run is open
+  crl [validation-is-asked] : { planDraft SOUP } => { planDraft runOpen(validateRun) SOUP } if noRun(SOUP) .
+  eq holds("external-floor:FR8.11", runOpen(validateRun) planApproved SOUP) = false .
+  eq holds("external-floor:FR8.11", SOUP) = true [owise] .
+
+  rl [drafting-run-ends] : { runOpen(createRun) SOUP } => { SOUP } .
+  rl [refine-run-ends] : { runOpen(refineRun) SOUP } => { SOUP } .
+  rl [validation-run-ends] : { runOpen(validateRun) SOUP } => { SOUP } .
+
+  *** @stmt FR8.10 @2a94c9a2 approval and spec work start plan-approve; reopening ends or cancels its run
+  crl [plan-is-approved] : { planDraft SOUP } => { planApproved runOpen(approveRun) cancelLegacy(SOUP) }
+    if noRun(SOUP) .
+  crl [spec-work-is-asked] : { planApproved SOUP } => { planApproved runOpen(approveRun) SOUP } if noRun(SOUP) .
+  crl [spec-pr-waits] : { runOpen(approveRun) SOUP } => { runOpen(approveRun) parkedOnMerged SOUP }
+    if not has(parkedOnMerged, SOUP) .
+  rl [parked-plan-is-reopened] : { planApproved parkedOnMerged runOpen(approveRun) SOUP } =>
+    { planDraft forgetClose(SOUP) } .
+  crl [spec-work-is-cancelled] : { planApproved runOpen(approveRun) SOUP } => { planDraft SOUP }
+    if not has(parkedOnMerged, SOUP) .
+  crl [idle-plan-is-reopened] : { planApproved SOUP } => { planDraft SOUP } if noRun(SOUP) .
+  op forgetClose : Soup -> Soup .
+  eq forgetClose(prMergedSeen SOUP) = forgetClose(SOUP) .
+  eq forgetClose(prClosedSeen SOUP) = forgetClose(SOUP) .
+  eq forgetClose(SOUP) = SOUP [owise] .
+  eq holds("external-floor:FR8.10", planDraft runOpen(approveRun) SOUP) = false .
+  eq holds("external-floor:FR8.10", SOUP) = true [owise] .
+
+  *** @stmt FR8.13 @9aaeaede a spec PR's close reaches the run parked on merged and ends it
+  crl [waiting-pr-is-merged] : { parkedOnMerged SOUP } => { parkedOnMerged prMergedSeen SOUP }
+    if not has(prMergedSeen, SOUP) /\ not has(prClosedSeen, SOUP) .
+  crl [waiting-pr-is-closed] : { parkedOnMerged SOUP } => { parkedOnMerged prClosedSeen SOUP }
+    if not has(prMergedSeen, SOUP) /\ not has(prClosedSeen, SOUP) .
+  rl [merge-is-reported] : { prMergedSeen parkedOnMerged runOpen(approveRun) SOUP } => { SOUP } .
+  rl [close-is-reported] : { prClosedSeen parkedOnMerged runOpen(approveRun) SOUP } => { SOUP } .
+  op closeSeen : -> Prop [ctor] .
+  eq { prMergedSeen SOUP } |= closeSeen = true .
+  eq { prClosedSeen SOUP } |= closeSeen = true .
+  eq promise("external-floor:FR8.13") = [] (closeSeen -> <> ~ closeSeen) .
+
+  *** @stmt FR8.8 @ac7844a0 every planning line keys on the plan, so a plan has at most one open planning run
+  eq holds("external-floor:FR8.8", runOpen(KIND) runOpen(OTHER) SOUP) = false .
+  eq holds("external-floor:FR8.8", SOUP) = true [owise] .
+endm

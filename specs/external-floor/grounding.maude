@@ -1,0 +1,23 @@
+*** How generated spec and task text is grounded on what main holds.
+*** @spec external-floor spec.md#The+planning+pipelines
+mod EXTERNAL-FLOOR-GROUNDING is
+  including EXTERNAL-FLOOR-REACHING .
+
+  vars SOUP : Soup .
+
+  *** @stmt FR8.30 @4512ef24 missing paths, missing identifiers and retired components are findings
+  *** @stmt FR8.32a @b4e0a994 a task's target file is grounded like any other path
+  *** @stmt FR8.32b @07daa9b8 a bare path is read under deploy/ and tools/ too
+  *** @stmt FR8.32c @713a72ee a test file where no folder holds a test is a finding even when said to be added
+  *** @stmt FR8.32d @811c421b decompose is told to name only paths that are on the branch or said to be added
+  op groundingSaid : Soup -> Sayings .
+  eq groundingSaid(theFiles SOUP) =
+    says("external-floor:FR8.30", "a missing path the line says it adds", "finding", "none") ;;
+    says("external-floor:FR8.30", "an identifier on a line naming no file", "checked", "no") ;;
+    says("external-floor:FR8.30", "a retired component", "reported as", "retired") ;;
+    says("external-floor:FR8.32a", "a target file main lacks", "finding", "yes") ;;
+    says("external-floor:FR8.32b", "a bare path under deploy/ or tools/", "read", "yes") ;;
+    says("external-floor:FR8.32c", "a new test where no folder holds a test", "finding", "test-folder") ;;
+    says("external-floor:FR8.32d", "a path a task names", "must be", "on the branch or said to be added") .
+  eq groundingSaid(SOUP) = nothingSaid [owise] .
+endm

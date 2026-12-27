@@ -1,0 +1,70 @@
+*** What a person does: one request that reaches GitHub, and the credential it is made with.
+*** @spec github-decides-repo-access spec.md#What+a+person+sees+and+does
+mod GITHUB-DECIDES-REPO-ACCESS-PERSON-WRITES is
+  including GITHUB-DECIDES-REPO-ACCESS-REFRESH .
+  including GITHUB-DECIDES-REPO-ACCESS-PERSON-LISTS .
+
+  sorts Sender .
+  *** a person's session, one with no stored GitHub token, and the three kinds of token that are no session
+  ops signedIn tokenless wideToken personMinted boundToken : -> Sender [ctor] .
+  op canSend : Sender String Repo -> Fact [ctor] .
+  op sent : Sender String Repo -> Fact [ctor] .
+  op handled : Sender String Repo -> Fact [ctor] .
+  op onGitHub : Sender String Cred Repo -> Fact [ctor] .
+  ops nothingSent urlUnreachable runStarted : -> Fact [ctor] .
+  op blocked : Nat -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var WHO : Sender .
+  var ACTION : String .
+  var REPO : Repo .
+
+  op person : Sender -> Bool .
+  eq person(WHO) = WHO == signedIn or WHO == tokenless .
+  op credential : Sender -> Cred .
+  eq credential(WHO) = if WHO == signedIn then personToken(1) else appCredentials fi .
+  op uses : Sender String Repo -> Soup .
+  eq uses(WHO, ACTION, REPO) = onGitHub(WHO, ACTION, credential(WHO), REPO) .
+
+  *** what each action does on GitHub; an onboarding does several things
+  op effects : Sender String Repo Soup -> Soup .
+  eq effects(WHO, "POST pulls", REPO, SOUP) = uses(WHO, "pull request", REPO) .
+  eq effects(WHO, "POST issues", REPO, SOUP) = uses(WHO, "issue", REPO) .
+  eq effects(WHO, "webhook ensure", REPO, SOUP) = uses(WHO, "webhook", REPO) .
+  eq effects(WHO, "POST branches", REPO, SOUP) = uses(WHO, "branch", REPO) .
+  eq effects(WHO, "POST commit", REPO, SOUP) = uses(WHO, "commit", REPO) .
+  eq effects(WHO, "POST sub-issues", REPO, SOUP) = uses(WHO, "sub-issue link", REPO) .
+  eq effects(WHO, "PATCH issues", REPO, SOUP) = uses(WHO, "issue change", REPO) .
+  eq effects(WHO, "onboarding validate", REPO, SOUP) = uses(WHO, "webhook", REPO) .
+  eq effects(WHO, "reconcile", REPO, SOUP) = uses(WHO, "webhook", REPO) .
+  eq effects(WHO, "mirror move", REPO, SOUP) = uses(WHO, "LORE_MIRROR variable", REPO) .
+  eq effects(WHO, "plan run", REPO, SOUP) = uses(WHO, "spec branch", REPO) runStarted .
+  eq effects(WHO, "spec rework", REPO, SOUP) = uses(WHO, "spec review read", REPO) .
+  eq effects(WHO, "loop switched on", REPO, SOUP) = uses(WHO, "backlog labels", REPO) .
+  eq effects(WHO, "merge loop off", REPO, SOUP) = uses(WHO, "auto-merge taken back", REPO) .
+  eq effects(WHO, "review start", REPO, SOUP) = uses(WHO, "review announcement", REPO) .
+  eq effects(WHO, "reonboard checks", REPO, SOUP) = uses(WHO, "ingest workflows", REPO) .
+  *** the request of a first onboarding sets no webhook, variable or secret (FR-299)
+  eq effects(WHO, "first onboarding", REPO, SOUP) =
+    uses(WHO, "onboarding branch", REPO) uses(WHO, "onboarding files", REPO) .
+  eq effects(WHO, "update setup", REPO, SOUP) =
+    uses(WHO, "onboarding branch", REPO) uses(WHO, "onboarding files", REPO) uses(WHO, "webhook", REPO)
+    uses(WHO, "LORE_INGEST_TOKEN secret", REPO)
+    if has(urlUnreachable, SOUP) then none else uses(WHO, "LORE_INGEST_URL variable", REPO) fi .
+
+  *** @stmt FR-539 @c84a4afb a person with no stored token is refused a planning run with 403
+  *** @stmt FR-297 @f00d3dc1 a credential bound to one repository acts as the App, for that repository only
+  op handle : Sender String Repo Soup -> Soup .
+  eq handle(tokenless, ACTION, REPO, SOUP) = if ACTION == "plan run" then blocked(403) else blocked(500) fi .
+  eq handle(boundToken, ACTION, REPO, SOUP) =
+    if REPO == appRepo then effects(boundToken, ACTION, REPO, SOUP) else blocked(403) fi .
+  eq handle(WHO, ACTION, REPO, SOUP) = effects(WHO, ACTION, REPO, SOUP) [owise] .
+
+  op unsent : Soup -> Soup .
+  eq unsent(canSend(WHO, ACTION, REPO) SOUP) = unsent(SOUP) .
+  eq unsent(SOUP) = SOUP [owise] .
+  rl [caller-sends-a-change] : { nothingSent canSend(WHO, ACTION, REPO) SOUP } =>
+    { sent(WHO, ACTION, REPO) unsent(SOUP) } .
+  rl [lore-api-acts-on-github] : { sent(WHO, ACTION, REPO) SOUP } =>
+    { handled(WHO, ACTION, REPO) handle(WHO, ACTION, REPO, SOUP) SOUP } .
+endm

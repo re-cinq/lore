@@ -1,0 +1,59 @@
+*** The documents: which of a repository's documents are eval documents, and what their text is.
+*** @spec context-evals spec.md#The+documents
+mod CONTEXT-EVALS-DOCUMENTS is
+  including SOUP .
+  protecting PHRASES .
+
+  sorts DocKind Standing Chunks .
+  ops adr specFile otherFile : -> DocKind [ctor] .
+  ops shipped accepted retired rejected superseded deprecated unstated : -> Standing [ctor] .
+  subsort String < Chunks .
+  op noChunk : -> Chunks [ctor] .
+  op _then_ : Chunks Chunks -> Chunks [ctor assoc id: noChunk] .
+
+  op ingested : DocKind Standing -> Fact [ctor] .
+  op listed : DocKind Standing -> Fact [ctor] .
+  op listPending : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars KIND : DocKind .
+  vars STANDING : Standing .
+  vars TEXT : String .
+  vars CHUNKS : Chunks .
+
+  op evalDocument : DocKind Standing -> Bool .
+  eq evalDocument(KIND, STANDING) =
+    (KIND == adr or KIND == specFile)
+    and STANDING =/= retired and STANDING =/= rejected and STANDING =/= superseded and STANDING =/= deprecated .
+
+  op listing : Soup -> Soup .
+  eq listing(ingested(KIND, STANDING) SOUP) =
+    ingested(KIND, STANDING) (if evalDocument(KIND, STANDING) then listed(KIND, STANDING) else none fi)
+    listing(SOUP) .
+  eq listing(SOUP) = SOUP [owise] .
+
+  op textOf : Chunks -> String .
+  eq textOf(noChunk) = "" .
+  eq textOf(TEXT then CHUNKS) = TEXT + textOf(CHUNKS) .
+
+  rl [documents-are-listed] : { listPending SOUP } => { listing(SOUP) } .
+
+  *** @stmt D1 @79f6b48e eval documents are the ingested ADRs and spec.md files
+  ceq holds("context-evals:D1", listed(KIND, STANDING) SOUP) = false if KIND == otherFile .
+  eq holds("context-evals:D1", SOUP) = true [owise] .
+  *** @stmt D2 @cb84858b retired, rejected, superseded and deprecated are left out; no status is kept
+  ceq holds("context-evals:D2", listed(KIND, STANDING) SOUP) = false
+    if STANDING == retired or STANDING == rejected or STANDING == superseded or STANDING == deprecated .
+  eq holds("context-evals:D2", SOUP) = true [owise] .
+  eq scenario("context-evals:D2") = evalDocument(specFile, unstated) and evalDocument(adr, accepted)
+    and evalDocument(specFile, shipped) and not evalDocument(adr, superseded) .
+  *** @stmt D3 @7cd3e000 a document's text is its chunks in order; a path with none has no text
+  eq scenario("context-evals:D3") = textOf("one " then "two") == "one two" and textOf(noChunk) == "" .
+
+  eq say(ingested(KIND, STANDING)) = "" .
+  eq say(listed(KIND, STANDING)) = "A document is listed for evals." .
+  eq say(listPending) = "The documents are about to be listed." .
+  eq act('documents-are-listed) = "The repository's eval documents are read." .
+  eq claim("context-evals:D1") = "only ADRs and spec.md files are eval documents." .
+  eq claim("context-evals:D2") = "a retired document is left out." .
+endm

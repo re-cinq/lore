@@ -1,0 +1,52 @@
+*** Sign-in and stored tokens: the sessions of one person, their stored pairs and their generation.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-SESSIONS is
+  including PROMISE .
+
+  sorts Standing Seal .
+  ops live ended lapsed : -> Standing [ctor] .
+  ops sealed plain : -> Seal [ctor] .
+  *** login, the generation it was made under, how it stands
+  op session : String Nat Standing -> Fact [ctor] .
+  op idOn : String -> Fact [ctor] .
+  op storedFor : String Seal Nat -> Fact [ctor] .
+  ops accessExpiry refreshExpiry generationIs : Nat -> Fact [ctor] .
+  *** which of the two walked worlds this is, so the rules of one never fire in the other
+  ops signInWorld refreshWorld revocationHandled accepted redeemed : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var LOGIN : String .
+  vars NUM GEN : Nat .
+  var SEAL : Seal .
+
+  eq accessExpiry(NUM) accessExpiry(NUM) = accessExpiry(NUM) .
+  eq refreshExpiry(NUM) refreshExpiry(NUM) = refreshExpiry(NUM) .
+
+  *** @stmt FR-434 @5ae72b5c a person with no row has generation 0
+  op generation : Soup -> Nat .
+  eq generation(generationIs(GEN) SOUP) = GEN .
+  eq generation(SOUP) = 0 [owise] .
+  eq scenario("github-decides-repo-access:FR-434") =
+    generation(none) == 0 and generation(generationIs(1)) == 1 .
+
+  op raised : Soup -> Soup .
+  eq raised(generationIs(GEN) SOUP) = generationIs(upTo(2, GEN)) SOUP .
+  eq raised(SOUP) = generationIs(1) SOUP [owise] .
+
+  *** @stmt FR-329 @afc3545e every session of a person is found by their id, whatever its login
+  op endAll : Soup -> Soup .
+  eq endAll(session(LOGIN, GEN, live) SOUP) = endAll(session(LOGIN, GEN, ended) SOUP) .
+  eq endAll(SOUP) = SOUP [owise] .
+
+  op dropTokens : Soup -> Soup .
+  eq dropTokens(storedFor(LOGIN, SEAL, NUM) SOUP) = dropTokens(SOUP) .
+  eq dropTokens(accessExpiry(NUM) SOUP) = dropTokens(SOUP) .
+  eq dropTokens(refreshExpiry(NUM) SOUP) = dropTokens(SOUP) .
+  eq dropTokens(SOUP) = SOUP [owise] .
+
+  ops anyLive anyStored : Soup -> Bool .
+  eq anyLive(session(LOGIN, GEN, live) SOUP) = true .
+  eq anyLive(SOUP) = false [owise] .
+  eq anyStored(storedFor(LOGIN, SEAL, NUM) SOUP) = true .
+  eq anyStored(SOUP) = false [owise] .
+endm

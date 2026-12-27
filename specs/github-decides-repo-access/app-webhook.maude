@@ -1,0 +1,34 @@
+*** Sign-in and stored tokens: what the App's webhook does with a delivery, by the secret it was signed with.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-APP-WEBHOOK is
+  including GITHUB-DECIDES-REPO-ACCESS-SESSIONS .
+
+  sorts Signed .
+  ops currentSecret previousSecret repoSecret badSignature : -> Signed [ctor] .
+  ops delivery deliveryOffered : Signed -> Fact [ctor] .
+  op received : Signed Bool -> Fact [ctor] .
+  op noDelivery : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var SIGNED : Signed .
+  vars TAKEN : Bool .
+
+  rl [github-sends-delivery] : { noDelivery deliveryOffered(SIGNED) SOUP } => { delivery(SIGNED) SOUP } .
+  *** @stmt FR-019 @52bcfb1a a delivery is verified first, with a secret that is no repository's webhook secret
+  *** @stmt FR-024 @4ae34fef a bad signature changes nothing
+  *** @stmt FR-020 @67638d7b two App webhook secrets are accepted while one is replaced
+  op verified : Signed -> Bool .
+  eq verified(SIGNED) = SIGNED == currentSecret or SIGNED == previousSecret .
+  op taken : Signed -> Soup .
+  eq taken(SIGNED) = received(SIGNED, verified(SIGNED)) if verified(SIGNED) then accepted else none fi .
+  rl [app-webhook-receives] : { delivery(SIGNED) SOUP } => { taken(SIGNED) SOUP } .
+
+  eq holds("github-decides-repo-access:FR-019", received(repoSecret, TAKEN) SOUP) =
+    not TAKEN and not has(accepted, SOUP) .
+  eq holds("github-decides-repo-access:FR-019", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-024", received(badSignature, TAKEN) SOUP) =
+    not TAKEN and not has(accepted, SOUP) .
+  eq holds("github-decides-repo-access:FR-024", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-020", received(previousSecret, TAKEN) SOUP) = TAKEN .
+  eq holds("github-decides-repo-access:FR-020", SOUP) = true [owise] .
+endm

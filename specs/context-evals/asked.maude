@@ -1,0 +1,72 @@
+*** What Lore is asked: the assembly an eval makes, which is passive, against the one an agent gets.
+*** @spec context-evals spec.md#What+Lore
+mod CONTEXT-EVALS-ASKED is
+  including CONTEXT-ASSEMBLY-TOOL .
+
+  *** the assembly made for one store: the template and the token budget it used
+  op assembled : Backend Template Nat -> Fact [ctor] .
+  *** what a memory search leaves behind when it is not passive
+  ops strengthened audited : -> Fact [ctor] .
+  *** an agent that has a question, and that its assembly was made
+  ops agentAsking agentSearched : -> Fact [ctor] .
+  *** an item of a section the budget kept or dropped, and the line saying a section has no Utopia reader
+  sorts Item Items .
+  subsort Item < Items .
+  op item : String Nat Bool -> Item [ctor] .
+  op noReaderLine : -> Item [ctor] .
+  op noItem : -> Items [ctor] .
+  op _;_ : Items Items -> Items [ctor assoc id: noItem] .
+
+  vars SOUP : Soup .
+  vars STORE : Backend .
+  vars TEMPLATE : Template .
+  vars PATH : String .
+  vars TOKENS : Nat .
+  vars KEPT : Bool .
+  vars ITEMS : Items .
+
+  op search : Bool Soup -> Soup .
+  eq search(true, SOUP) = SOUP .
+  eq search(false, SOUP) = strengthened audited SOUP .
+
+  op evalAssembly : Backend Soup -> Soup .
+  eq evalAssembly(STORE, SOUP) =
+    search(true, assembled(STORE, used(noTemplate, SOUP), tokensFor(0)) SOUP) [owise] .
+
+  op sourcesIn : Items -> Items .
+  eq sourcesIn(noItem) = noItem .
+  eq sourcesIn(noReaderLine ; ITEMS) = sourcesIn(ITEMS) .
+  eq sourcesIn(item(PATH, TOKENS, KEPT) ; ITEMS) =
+    if KEPT then item(PATH, TOKENS, KEPT) ; sourcesIn(ITEMS) else sourcesIn(ITEMS) fi .
+
+  *** @stmt T1 @6e455507 the context is assembled as GET /api/context does, with the default template and budget
+  ceq holds("context-evals:T1", assembled(STORE, TEMPLATE, TOKENS) SOUP) = false
+    if TEMPLATE =/= stdTemplate or TOKENS =/= 16000 .
+  eq holds("context-evals:T1", SOUP) = true [owise] .
+  eq scenario("context-evals:T1") =
+    sourcesIn(item("a", 10, true) ; item("b", 20, false) ; item("", 5, true) ; noReaderLine)
+    == (item("a", 10, true) ; item("", 5, true)) and sourcesIn(noItem) == noItem .
+
+  *** @stmt T2 @6573d8ef an eval assembles passively and writes nothing; an agent's assembly audits its searches
+  *** @stmt T3 @449bb9be a passive search strengthens nothing and audits nothing; one that is not passive does both
+  crl [agent-assembles-context] : { agentAsking SOUP } => { search(false, agentAsking agentSearched SOUP) }
+    if not has(agentSearched, SOUP) .
+  ceq holds("context-evals:T2", audited SOUP) = false if not has(agentSearched, SOUP) .
+  ceq holds("context-evals:T2", agentSearched SOUP) = false if not has(audited, SOUP) .
+  eq holds("context-evals:T2", SOUP) = true [owise] .
+  ceq holds("context-evals:T3", strengthened SOUP) = false if not has(agentSearched, SOUP) .
+  ceq holds("context-evals:T3", agentSearched SOUP) = false
+    if not (has(strengthened, SOUP) and has(audited, SOUP)) .
+  eq holds("context-evals:T3", SOUP) = true [owise] .
+
+  eq say(assembled(STORE, TEMPLATE, TOKENS)) =
+    "The eval assembles context from " + named(STORE) + ", " + string(TOKENS, 10) + " tokens." .
+  eq say(strengthened) = "Memories are strengthened." .
+  eq say(audited) = "The memory search is audited." .
+  eq say(agentAsking) = "An agent has a question." .
+  eq say(agentSearched) = "" .
+  eq act('agent-assembles-context) = "An agent's context is assembled." .
+  eq claim("context-evals:T1") = "an eval measures what an agent gets." .
+  eq claim("context-evals:T2") = "an eval assembly writes nothing." .
+  eq claim("context-evals:T3") = "only a search that is not passive strengthens and audits." .
+endm

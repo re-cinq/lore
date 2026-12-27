@@ -16,6 +16,9 @@ load plan-verb-words.maude
 load coverage.maude
 load tickets.maude
 load grounding.maude
+load merge.maude
+load onboard.maude
+load onboard-words.maude
 load spec.maude
 
 mod EXTERNAL-FLOOR-CHECK is
@@ -42,7 +45,12 @@ mod EXTERNAL-FLOOR-CHECK is
   eq start("plan verbs") = clientBuilt urlSet tokenSet planDraft legacyWaiting .
   eq start("qa-gate") = clientBuilt urlSet tokenSet counting(specGate) rounds(0) .
   eq start("issue-coverage") = clientBuilt urlSet tokenSet counting(ticketGate) rounds(0) .
+  eq start("merge") = clientBuilt urlSet tokenSet mergeDue mergeRuns(0) .
+  eq start("merge without a floor") = clientRefused mergeDue .
+  eq start("onboard") = clientBuilt urlSet tokenSet onboardAsked .
+  eq start("onboard without a floor") = clientRefused onboardAsked .
   eq said(SOUP) = reachingSaid(SOUP) ;; reviewRunSaid(SOUP) ;; replySaid(SOUP) ;; recheckSaid(SOUP) ;;
     evidenceSaid(SOUP) ;; agentsSaid(SOUP) ;; storyReviewSaid(SOUP) ;; planApproveSaid(SOUP) ;;
-    planPassesSaid(SOUP) ;; planVerbsSaid(SOUP) ;; ticketsSaid(SOUP) ;; groundingSaid(SOUP) .
+    planPassesSaid(SOUP) ;; planVerbsSaid(SOUP) ;; ticketsSaid(SOUP) ;; groundingSaid(SOUP) ;; mergeSaid(SOUP) ;;
+    onboardSaid(SOUP) .
 endm

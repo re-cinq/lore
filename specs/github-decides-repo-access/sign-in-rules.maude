@@ -1,0 +1,102 @@
+*** Sign-in and stored tokens: what must hold of every sign-in, and what the sign-in routes are said to do.
+*** @spec github-decides-repo-access spec.md#Sign-in+and+stored+tokens
+mod GITHUB-DECIDES-REPO-ACCESS-SIGN-IN-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-SIGN-IN .
+  including SERVICE .
+
+  vars SOUP : Soup .
+  var FLOW : Flow .
+  var ANSWER : Answer .
+  var ORG : Org .
+  var SEAL : Seal .
+  var AGE : Age .
+  var STAND : Standing .
+  var LOGIN : String .
+  vars GEN NUM : Nat .
+  vars CLEAN SAME : Bool .
+
+  ops newSession anyCode : Soup -> Bool .
+  eq newSession(session("new-login", GEN, STAND) SOUP) = true .
+  eq newSession(SOUP) = false [owise] .
+  eq anyCode(codeRow(SEAL, CLEAN, GEN, AGE) SOUP) = true .
+  eq anyCode(SOUP) = false [owise] .
+
+  eq holds("github-decides-repo-access:FR-012", admittedAs(ORG) SOUP) = ORG == inOrg .
+  eq holds("github-decides-repo-access:FR-012", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-026", upgraded began(viaOAuth, ANSWER) SOUP) = not newSession(SOUP) .
+  eq holds("github-decides-repo-access:FR-026", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-011", began(FLOW, noExpiry) SOUP) = not newSession(SOUP) .
+  eq holds("github-decides-repo-access:FR-011", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-028", began(FLOW, noRefresh) SOUP) = not newSession(SOUP) .
+  eq holds("github-decides-repo-access:FR-028", SOUP) = true [owise] .
+
+  *** @stmt FR-429 @0d035bd9 the grant JSON never holds a GitHub token
+  eq holds("github-decides-repo-access:FR-429", codeRow(SEAL, CLEAN, GEN, AGE) SOUP) = CLEAN and SEAL == sealed .
+  eq holds("github-decides-repo-access:FR-429", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-013", storedFor(LOGIN, SEAL, NUM) SOUP) = SEAL == sealed .
+  eq holds("github-decides-repo-access:FR-013", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-220", storedFor(LOGIN, SEAL, NUM) SOUP) = has(accessExpiry(NUM), SOUP) .
+  eq holds("github-decides-repo-access:FR-220", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-221", storedFor(LOGIN, SEAL, NUM) SOUP) = has(refreshExpiry(NUM), SOUP) .
+  eq holds("github-decides-repo-access:FR-221", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-327", session(LOGIN, GEN, STAND) SOUP) = has(idOn(LOGIN), SOUP) .
+  eq holds("github-decides-repo-access:FR-327", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-430", signInWorld SOUP) =
+    has(redeemed, SOUP) == newSession(SOUP) and not (has(redeemed, SOUP) and anyCode(SOUP)) .
+  eq holds("github-decides-repo-access:FR-430", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-431",
+      session("new-login", GEN, STAND) session("new-login", NUM, STAND) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-431", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-432", redeemRefused codeRow(SEAL, CLEAN, GEN, stale) SOUP) =
+    not newSession(SOUP) .
+  eq holds("github-decides-repo-access:FR-432", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-470", codeRow(SEAL, CLEAN, GEN, AGE) staleRow SOUP) = false .
+  eq holds("github-decides-repo-access:FR-470", SOUP) = true [owise] .
+  *** @stmt FR-469 @e66dfff3 running the cleanup twice changes nothing more
+  eq holds("github-decides-repo-access:FR-469", SOUP) = swept(swept(SOUP)) == swept(SOUP) .
+
+  op expiredRowLeft : -> Prop [ctor] .
+  eq { codeRow(SEAL, CLEAN, GEN, stale) SOUP } |= expiredRowLeft = true .
+  eq promise("github-decides-repo-access:FR-433") = <> [] ~ expiredRowLeft .
+
+  eq holds("github-decides-repo-access:FR-395", session("new-login", GEN, live) SOUP) = GEN == generation(SOUP) .
+  eq holds("github-decides-repo-access:FR-395", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-394", removalCleaned SOUP) = generation(SOUP) >= 1 .
+  eq holds("github-decides-repo-access:FR-394", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-435", revocationHandled removalCleaned SOUP) = generation(SOUP) == 2 .
+  eq holds("github-decides-repo-access:FR-435", revocationHandled SOUP) = generation(SOUP) >= 1 [owise] .
+  eq holds("github-decides-repo-access:FR-435", SOUP) = true [owise] .
+  *** a session of generation 0 began before any event
+  eq holds("github-decides-repo-access:FR-390", removalCleaned session(LOGIN, 0, live) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-390", removalCleaned mintedToken SOUP) = false .
+  eq holds("github-decides-repo-access:FR-390", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-027", revocationHandled session(LOGIN, 0, live) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-027", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-396", mintStored(STAND, SAME) SOUP) = STAND == live .
+  eq holds("github-decides-repo-access:FR-396", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-438", mintStored(STAND, SAME) SOUP) = SAME .
+  eq holds("github-decides-repo-access:FR-438", SOUP) = true [owise] .
+
+  *** @stmt FR-010 @111a35c9 login and callback sign a person in through the App's web authorization flow
+  *** @stmt FR-379 @64e27928 the App's client id is a setting of its own
+  *** @stmt FR-383 @a8c467a6 login sends the person to GitHub with that client id
+  *** @stmt FR-380 @95de519e the App's client secret is a setting of its own
+  *** @stmt FR-398 @407341f2 callback exchanges the code with that id and secret
+  op signInDeclared : -> Sayings .
+  eq signInDeclared =
+    answers("github-decides-repo-access:FR-010", "GET /api/auth/login", "flow", "App web authorization") ;;
+    answers("github-decides-repo-access:FR-010", "GET /api/auth/callback", "flow", "App web authorization") ;;
+    answers("github-decides-repo-access:FR-379", "GET /api/auth/login", "client id setting",
+      "secrets.githubApp.clientId") ;;
+    answers("github-decides-repo-access:FR-383", "GET /api/auth/login", "client id setting",
+      "secrets.githubApp.clientId") ;;
+    answers("github-decides-repo-access:FR-398", "GET /api/auth/callback", "client id setting",
+      "secrets.githubApp.clientId") ;;
+    answers("github-decides-repo-access:FR-380", "GET /api/auth/callback", "client secret setting",
+      "secrets.githubApp.clientSecret") ;;
+    answers("github-decides-repo-access:FR-398", "GET /api/auth/callback", "client secret setting",
+      "secrets.githubApp.clientSecret") .
+
+  *** @skip @ee72d74d a database index changes how fast a row is found, nothing the model walks
+  *** @skip @054414f4 how the deployment lays out its Secrets is outside what the model walks
+endm

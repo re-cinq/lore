@@ -12,6 +12,12 @@ load refresh-ends.maude
 load refresh-rules.maude
 load sign-in-words.maude
 load refresh-words.maude
+load person-lists.maude
+load person-lists-rules.maude
+load person-writes.maude
+load person-writes-rules.maude
+load person-declared.maude
+load person-words.maude
 load spec.maude
 
 mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
@@ -19,6 +25,7 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
   including STORY .
 
   vars SOUP : Soup .
+  var WHO : Sender .
 
   eq checked = "github-decides-repo-access" .
 
@@ -59,5 +66,32 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
   eq start("not-configured") = requests stored accessDue unconfigured .
   eq start("no-token-row") = requests accessDue noRow .
   eq start("unknown-hash") = requests stored accessDue hashUnknown .
-  eq said(SOUP) = levelsDeclared ;; signInDeclared .
+  op listAsks : -> Soup .
+  eq listAsks = option("GET /api/repos", appRepo) option("GET /api/repos/available", appRepo)
+    option("GET /api/repos/onboarded", appRepo) option("GET /api/search-context", appRepo)
+    option("GET /api/memory-search", appRepo) option("GET /api/inbox", appRepo)
+    option("GET /api/chunk-types", appRepo) option("a stored repository read", libRepo)
+    option("a stored repository read", otherRepo) option("a write request", otherRepo)
+    option("an admin request", otherRepo) nothingAsked githubReportsAdmin githubLists(complete) .
+  eq start("list-first-read") = listAsks kept(noList, listOld) .
+  eq start("list-kept") = listAsks kept(complete, listYoung) .
+
+  *** every action a kind of caller can send, on the first repository
+  op sends : Sender -> Soup .
+  eq sends(WHO) = canSend(WHO, "POST pulls", appRepo) canSend(WHO, "POST issues", appRepo)
+    canSend(WHO, "webhook ensure", appRepo) canSend(WHO, "POST branches", appRepo)
+    canSend(WHO, "POST commit", appRepo) canSend(WHO, "POST sub-issues", appRepo)
+    canSend(WHO, "PATCH issues", appRepo) canSend(WHO, "onboarding validate", appRepo)
+    canSend(WHO, "reconcile", appRepo) canSend(WHO, "mirror move", appRepo) canSend(WHO, "plan run", appRepo)
+    canSend(WHO, "spec rework", appRepo) canSend(WHO, "loop switched on", appRepo)
+    canSend(WHO, "merge loop off", appRepo) canSend(WHO, "review start", appRepo)
+    canSend(WHO, "reonboard checks", appRepo) canSend(WHO, "first onboarding", appRepo)
+    canSend(WHO, "update setup", appRepo) .
+  op senders : -> Soup .
+  eq senders = nothingSent sends(signedIn) sends(tokenless) sends(wideToken) sends(personMinted)
+    sends(boundToken) canSend(wideToken, "POST branches", libRepo)
+    canSend(personMinted, "POST branches", libRepo) canSend(boundToken, "POST branches", libRepo) .
+  eq start("changes") = senders .
+  eq start("changes-unreachable-url") = senders urlUnreachable .
+  eq said(SOUP) = levelsDeclared ;; signInDeclared ;; personDeclared .
 endm

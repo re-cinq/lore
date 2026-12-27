@@ -1,0 +1,60 @@
+*** The words of the plan-approve run, kept apart so that its statements fit one file.
+*** @spec external-floor spec.md#The+planning+pipelines
+mod EXTERNAL-FLOOR-PLAN-APPROVE-WORDS is
+  including EXTERNAL-FLOOR-PLAN-APPROVE .
+
+  vars NODE : PlanNode .
+  op planNodeName : PlanNode -> String .
+  eq planNodeName(analyseSpecs) = "analyse-specs" .
+  eq planNodeName(qaGenerate) = "qa-generate" .
+  eq planNodeName(qaQuestions) = "qa-questions" .
+  eq planNodeName(draftSpec) = "draft" .
+  eq planNodeName(splitSections) = "split-sections" .
+  eq planNodeName(writeSections) = "write" .
+  eq planNodeName(assemble) = "assemble" .
+  eq planNodeName(qaAnswer) = "qa-answer" .
+  eq planNodeName(qaGate) = "qa-gate" .
+  eq planNodeName(openSpecPr) = "open-spec-pr" .
+  eq planNodeName(merged) = "merged" .
+  eq planNodeName(specFindings) = "spec-findings" .
+  eq planNodeName(planHandback) = "plan-handback" .
+  eq planNodeName(reworkSpec) = "rework" .
+
+  eq say(planAt(NODE)) = "The planning run is at " + planNodeName(NODE) + "." .
+  eq say(planEnded(endDone)) = "The planning run ends at done." .
+  eq say(planEnded(endFailed)) = "The planning run ends at failed." .
+  eq say(planEnded(endIterationMax)) = "The planning run ends as iteration_max." .
+  eq say(failedFirst(NODE)) = planNodeName(NODE) + " fails once and is run again." .
+  eq say(brokeStep) = "A step is broken." .
+  eq say(questionsAgain) = "The questions are generated again." .
+  eq say(prOpened) = "The spec pull request is open." .
+
+  eq act('specs-are-analysed) = "analyse-specs succeeds." .
+  eq act('questions-are-generated) = "qa-generate succeeds." .
+  eq act('questions-are-frozen) = "qa-questions freezes the questions." .
+  eq act('questions-are-sent-back) = "qa-questions sends the questions back." .
+  eq act('spec-is-drafted) = "draft succeeds." .
+  eq act('sections-are-split) = "split-sections lists the sections." .
+  eq act('sections-are-written) = "The write pods succeed." .
+  eq act('sections-are-assembled) = "assemble joins the sections." .
+  eq act('questions-are-answered) = "qa-answer succeeds." .
+  eq act('gate-lets-the-spec-out) = "qa-gate succeeds." .
+  eq act('gate-gives-up) = "qa-gate reports stalled." .
+  eq act('findings-are-written) = "spec-findings writes the findings into the plan." .
+  eq act('analysis-asks-for-changes) = "analyse-specs reports changes_requested." .
+  eq act('plan-is-handed-back) = "plan-handback reopens the plan." .
+  eq act('spec-pr-is-opened) = "open-spec-pr opens the pull request." .
+  eq act('spec-pr-is-merged) = "A person merges the spec pull request." .
+  eq act('spec-pr-is-sent-back) = "merged reports changes_requested." .
+  eq act('rework-is-chosen) = "merged reports rework." .
+  eq act('rework-is-pushed) = "spec-rework pushes its branch." .
+  eq act('service-step-breaks) = "The service step fails." .
+  eq act('agent-step-fails) = "The planning agent fails." .
+  eq act('agent-step-fails-again) = "The planning agent fails a second time." .
+  eq act('write-pod-fails) = "A write pod fails." .
+  eq act('spec-pr-is-closed-unmerged) = "The spec pull request is closed unmerged." .
+
+  eq claim("external-floor:FR8.2") = "a planning run ends at done or failed, nowhere else." .
+  eq claim("external-floor:FR8.3") = "spec-rework runs only after the spec pull request is open." .
+  eq claim("external-floor:FR8.37") = "a run with a broken step does not end at done." .
+endm

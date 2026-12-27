@@ -1,0 +1,87 @@
+*** What a person sees: one request against the repository list kept for their session.
+*** @spec github-decides-repo-access spec.md#What+a+person+sees+and+does
+mod GITHUB-DECIDES-REPO-ACCESS-PERSON-LISTS is
+  including PROMISE .
+
+  sorts Repo Listing ListAge .
+  *** appRepo is on the first page of GitHub's list, libRepo on the second, otherRepo on neither
+  ops appRepo libRepo otherRepo : -> Repo [ctor] .
+  ops complete appOnly noList : -> Listing [ctor] .
+  ops listYoung listOld : -> ListAge [ctor] .
+  op githubLists : Listing -> Fact [ctor] .
+  op kept : Listing ListAge -> Fact [ctor] .
+  op option : String Repo -> Fact [ctor] .
+  op wants : String Repo -> Fact [ctor] .
+  op shown : String Repo -> Fact [ctor] .
+  op total : String Nat -> Fact [ctor] .
+  op admitted : String Repo -> Fact [ctor] .
+  op turnedAway : String -> Fact [ctor] .
+  op servedFrom : ListAge -> Fact [ctor] .
+  *** bookkeeping: what GitHub listed and what was kept of it; the list a failed refresh found
+  op refreshed : Listing Listing -> Fact [ctor] .
+  op pageFailed : Listing -> Fact [ctor] .
+  ops nothingAsked githubReportsAdmin : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var ROUTE : String .
+  var REPO : Repo .
+  vars LIST LISTED : Listing .
+  var AGE : ListAge .
+
+  op listRoute : String -> Bool .
+  eq listRoute(ROUTE) = ROUTE == "GET /api/repos" or ROUTE == "GET /api/repos/available"
+    or ROUTE == "GET /api/repos/onboarded" or ROUTE == "GET /api/search-context"
+    or ROUTE == "GET /api/memory-search" or ROUTE == "GET /api/inbox" .
+
+  *** a list that grows old is read again, so what one read leaves behind must collapse
+  eq refreshed(LIST, LISTED) refreshed(LIST, LISTED) = refreshed(LIST, LISTED) .
+
+  op inList : Repo Listing -> Bool .
+  eq inList(appRepo, LIST) = LIST =/= noList .
+  eq inList(libRepo, LIST) = LIST == complete .
+  eq inList(otherRepo, LIST) = false .
+
+  *** the requests not picked are dropped, so a state holds only the one that is walked
+  op unpicked : Soup -> Soup .
+  eq unpicked(option(ROUTE, REPO) SOUP) = unpicked(SOUP) .
+  eq unpicked(SOUP) = SOUP [owise] .
+  rl [person-asks-for-data] : { nothingAsked option(ROUTE, REPO) SOUP } => { wants(ROUTE, REPO) unpicked(SOUP) } .
+  rl [github-drops-a-repository] : { githubLists(complete) SOUP } => { githubLists(appOnly) SOUP } .
+  rl [kept-list-grows-old] : { kept(complete, listYoung) SOUP } => { kept(complete, listOld) SOUP } .
+
+  *** @stmt FR-038 @649e68fd the list is read to its last page, with no cap
+  op readPages : Listing -> Listing .
+  eq readPages(LISTED) = LISTED [owise] .
+  crl [list-is-read-to-the-end] : { wants(ROUTE, REPO) kept(LIST, listOld) githubLists(LISTED) SOUP } =>
+    { wants(ROUTE, REPO) kept(readPages(LISTED), listYoung) githubLists(LISTED)
+      refreshed(LISTED, readPages(LISTED)) SOUP }
+    if not has(pageFailed(LIST), SOUP) .
+  *** @stmt FR-039 @b8818c37 a refresh replaces the list only when every page was read
+  *** @stmt FR-140 @5901b985 a failed page leaves the previous list, which does not count as fresh
+  op afterFailure : Listing -> Soup .
+  eq afterFailure(LIST) = kept(LIST, listOld) pageFailed(LIST) [owise] .
+  crl [list-page-fails] : { wants(ROUTE, REPO) kept(LIST, listOld) SOUP } =>
+    { wants(ROUTE, REPO) afterFailure(LIST) SOUP }
+    if not has(pageFailed(LIST), SOUP) .
+
+  op rows : String Listing -> Soup .
+  eq rows(ROUTE, complete) = shown(ROUTE, appRepo) shown(ROUTE, libRepo) total(ROUTE, 2) .
+  eq rows(ROUTE, appOnly) = shown(ROUTE, appRepo) total(ROUTE, 1) .
+  eq rows(ROUTE, noList) = total(ROUTE, 0) .
+
+  *** @stmt FR-032 @bddad571 the list is kept per session for at most five minutes
+  *** @stmt FR-033 @29e8aad9 with an old list and no fresh answer, reads are refused
+  op answerFrom : String Repo Listing ListAge -> Soup .
+  eq answerFrom(ROUTE, REPO, LIST, listOld) = turnedAway(ROUTE) .
+  *** FR-265: with no repository named, this route answers the content types of every repository
+  eq answerFrom("GET /api/chunk-types", REPO, LIST, listYoung) =
+    shown("GET /api/chunk-types", appRepo) shown("GET /api/chunk-types", libRepo)
+    shown("GET /api/chunk-types", otherRepo) servedFrom(listYoung) .
+  eq answerFrom(ROUTE, REPO, LIST, listYoung) =
+    if listRoute(ROUTE) then rows(ROUTE, LIST) servedFrom(listYoung)
+    else if inList(REPO, LIST) then admitted(ROUTE, REPO) servedFrom(listYoung)
+    else turnedAway(ROUTE) fi fi [owise] .
+  crl [person-is-answered] : { wants(ROUTE, REPO) kept(LIST, AGE) SOUP } =>
+    { answerFrom(ROUTE, REPO, LIST, AGE) kept(LIST, AGE) SOUP }
+    if AGE == listYoung or has(pageFailed(LIST), SOUP) .
+endm

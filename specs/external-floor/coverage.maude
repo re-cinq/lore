@@ -1,0 +1,102 @@
+*** The two coverage gates, qa-gate and issue-coverage: what sends work back and when they give in.
+*** @spec external-floor spec.md#The+planning+pipelines
+mod EXTERNAL-FLOOR-COVERAGE is
+  including EXTERNAL-FLOOR-REACHING .
+
+  sorts Gate Gap Verdict .
+  ops specGate ticketGate : -> Gate [ctor] .
+  ops noGap notCounted notNamedOnMain : -> Gap [ctor] .
+  ops sentBack passed countFailed : -> Verdict [ctor] .
+  op counting : Gate -> Fact [ctor] .
+  op counted : Gate Gap -> Fact [ctor] .
+  op verdict : Gate Verdict -> Fact [ctor] .
+  op rounds : Nat -> Fact [ctor] .
+  ops storyWrong storyRewritten personActed : -> Fact [ctor] .
+
+  vars GATE : Gate .
+  vars GAP : Gap .
+  vars VERDICT : Verdict .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  rl [gate-finds-nothing] : { counting(GATE) SOUP } => { counted(GATE, noGap) SOUP } .
+  rl [gate-finds-uncovered] : { counting(GATE) SOUP } => { counted(GATE, notCounted) SOUP } .
+  rl [gate-finds-unknown-name] : { counting(GATE) SOUP } => { counted(GATE, notNamedOnMain) SOUP } .
+  crl [gaps-are-sent-back] : { counted(GATE, GAP) rounds(COUNT) SOUP } =>
+    { counted(GATE, GAP) rounds(s COUNT) verdict(GATE, sentBack) SOUP }
+    if GAP =/= noGap /\ COUNT < 3 /\ undecided(GATE, SOUP) .
+  rl [work-comes-back] : { counted(GATE, GAP) verdict(GATE, sentBack) SOUP } => { counting(GATE) SOUP } .
+  crl [gate-passes] : { counted(GATE, GAP) rounds(COUNT) SOUP } =>
+    { counted(GATE, GAP) rounds(COUNT) verdict(GATE, passed) SOUP }
+    if (GAP == noGap or COUNT >= 3) /\ undecided(GATE, SOUP) /\ (GATE == specGate or not has(storyWrong, SOUP)) .
+  op undecided : Gate Soup -> Bool .
+  eq undecided(GATE, verdict(GATE, VERDICT) SOUP) = false .
+  eq undecided(GATE, SOUP) = true [owise] .
+  *** a person acting on the run resets the rounds; once is enough to walk it
+  crl [person-acts-on-the-run] : { counted(specGate, GAP) verdict(specGate, passed) rounds(COUNT) SOUP } =>
+    { counting(specGate) rounds(0) personActed SOUP } if not has(personActed, SOUP) .
+
+  *** @stmt FR8.24 @e1aeabd4 every block cited is success; uncited send write back for three rounds, then success
+  eq holds("external-floor:FR8.24", counted(specGate, noGap) verdict(specGate, sentBack) SOUP) = false .
+  eq holds("external-floor:FR8.24", counted(specGate, notNamedOnMain) verdict(specGate, sentBack) SOUP) = false .
+  eq holds("external-floor:FR8.24", SOUP) = true [owise] .
+
+  *** @stmt FR8.31 @ce24adab a name not on main is a gap: write goes back while rounds remain
+  ceq holds("external-floor:FR8.31", counted(specGate, notNamedOnMain) verdict(specGate, passed)
+    rounds(COUNT) SOUP) = false if COUNT < 3 .
+  eq holds("external-floor:FR8.31", SOUP) = true [owise] .
+
+  *** @stmt FR8.28 @9b47afba every statement named is success; unnamed send decompose back three rounds, then success
+  eq holds("external-floor:FR8.28", counted(ticketGate, noGap) verdict(ticketGate, sentBack) SOUP) = false .
+  eq holds("external-floor:FR8.28", counted(ticketGate, noGap) verdict(ticketGate, countFailed) SOUP) = false .
+  eq holds("external-floor:FR8.28", counted(ticketGate, notNamedOnMain) verdict(ticketGate, sentBack) SOUP) = false .
+  eq holds("external-floor:FR8.28", SOUP) = true [owise] .
+
+  *** @stmt FR8.32 @daf87efe a task naming what the code lacks sends decompose back while rounds remain
+  ceq holds("external-floor:FR8.32", counted(ticketGate, notNamedOnMain) verdict(ticketGate, passed)
+    rounds(COUNT) SOUP) = false if COUNT < 3 .
+  eq holds("external-floor:FR8.32", SOUP) = true [owise] .
+
+  *** @stmt FR8.35 @89dcda21 a run never succeeds on a half-written story: rewritten once, then failed
+  crl [story-is-lost] : { counting(ticketGate) SOUP } => { counting(ticketGate) storyWrong SOUP }
+    if not has(storyWrong, SOUP) .
+  crl [story-is-sent-back] : { counted(ticketGate, GAP) rounds(COUNT) storyWrong SOUP } =>
+    { counting(ticketGate) rounds(COUNT) storyRewritten SOUP }
+    if (GAP == noGap or COUNT >= 3) /\ undecided(ticketGate, SOUP) /\ not has(storyRewritten, SOUP) .
+  crl [story-stays-wrong] : { counted(ticketGate, GAP) rounds(COUNT) storyWrong SOUP } =>
+    { counted(ticketGate, GAP) rounds(COUNT) storyWrong verdict(ticketGate, countFailed) SOUP }
+    if (GAP == noGap or COUNT >= 3) /\ undecided(ticketGate, SOUP) /\ has(storyRewritten, SOUP) .
+  eq holds("external-floor:FR8.35", storyWrong verdict(ticketGate, passed) SOUP) = false .
+  eq holds("external-floor:FR8.35", SOUP) = true [owise] .
+
+  op gateName : Gate -> String .
+  eq gateName(specGate) = "qa-gate" .
+  eq gateName(ticketGate) = "issue-coverage" .
+  eq say(counting(GATE)) = gateName(GATE) + " counts." .
+  eq say(counted(GATE, noGap)) = gateName(GATE) + " finds no gap." .
+  eq say(counted(specGate, notCounted)) = "qa-gate finds an uncited plan block." .
+  eq say(counted(ticketGate, notCounted)) = "issue-coverage finds a statement no task names." .
+  eq say(counted(GATE, notNamedOnMain)) = gateName(GATE) + " finds everything covered but a name not on main." .
+  eq say(verdict(GATE, sentBack)) = gateName(GATE) + " reports changes_requested." .
+  eq say(verdict(GATE, passed)) = gateName(GATE) + " reports success." .
+  eq say(verdict(GATE, countFailed)) = gateName(GATE) + " reports failed." .
+  eq say(rounds(COUNT)) = "" .
+  eq say(storyWrong) = "The story issue lists something else than the count." .
+  eq say(storyRewritten) = "The run sends the story back to issues." .
+  eq say(personActed) = "A person acts on the run." .
+  eq act('gate-finds-nothing) = "The gate counts everything covered." .
+  eq act('gate-finds-uncovered) = "The gate counts something uncovered." .
+  eq act('gate-finds-unknown-name) = "The gate grounds the text and finds a name the code lacks." .
+  eq act('gaps-are-sent-back) = "The gate sends the work back." .
+  eq act('work-comes-back) = "The work is redone." .
+  eq act('gate-passes) = "The gate lets the run on." .
+  eq act('person-acts-on-the-run) = "A person acts on the merged visit." .
+  eq act('story-is-lost) = "A coverage comment is lost." .
+  eq act('story-is-sent-back) = "The gate reports story_stale." .
+  eq act('story-stays-wrong) = "The rewritten story still differs." .
+  eq claim("external-floor:FR8.24") = "with every plan block cited qa-gate does not send the writer back." .
+  eq claim("external-floor:FR8.28") = "with every statement named issue-coverage reports success." .
+  eq claim("external-floor:FR8.31") = "a name not on main is not let through while rounds remain." .
+  eq claim("external-floor:FR8.32") = "a task naming what the code lacks is not let through while rounds remain." .
+  eq claim("external-floor:FR8.35") = "a run does not succeed on a story that lists something else." .
+endm

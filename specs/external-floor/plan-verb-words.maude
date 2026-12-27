@@ -1,0 +1,67 @@
+*** What the plan verbs answer, what their runs are told, and the words of the verbs.
+*** @spec external-floor spec.md#The+planning+pipelines
+mod EXTERNAL-FLOOR-PLAN-VERB-WORDS is
+  including EXTERNAL-FLOOR-PLAN-VERBS .
+
+  vars SOUP : Soup .
+
+  *** what FR8.8, FR8.9 and FR8.11 say besides their rules, which carry their tags
+  *** @stmt FR8.9.2 @35db2d40 the pending ask reaches the agent through the plan read, not the run
+  *** @stmt FR8.12 @cfd2492c the verbs run only on the floor; with no floor they answer 503
+  *** @stmt FR8.14 @0e693edd every run is told what is asked of it in its description value
+  *** @stmt FR8.16 @2d136f2f a plan's subject is spelled plan_id:<id> on the floor
+  *** @stmt FR8.18 @2b18ea3f a pass over specs an earlier one wrote is briefed as an amendment, read from GitHub
+  *** @stmt FR8.19 @7bc9d31e validation reads the live plan, not a file
+  *** @stmt FR8.22 @25fb984b a spec statement cites its plan block; headings, answers and prototype are not citable
+  *** @stmt FR8.23 @81599a3b the spec pass is handed plan_blocks, none when no web UI is named
+  op planVerbsSaid : Soup -> Sayings .
+  eq planVerbsSaid(theFiles SOUP) =
+    says("external-floor:FR8.8", "a plan with no planning run", "line state", "null") ;;
+    says("external-floor:FR8.9", "a planning run", "branch", "lore/feature-planning/<plan id>") ;;
+    answers("external-floor:FR8.9", "drafting a plan with a run open", "status", "409") ;;
+    answers("external-floor:FR8.9.1", "refining an approved plan", "status", "refused") ;;
+    says("external-floor:FR8.9.2", "a pending ask", "reaches the agent through", "the plan read") ;;
+    says("external-floor:FR8.11", "a plan-validate run", "carries markdown", "no") ;;
+    says("external-floor:FR8.11", "the spec rework", "starts node", "write") ;;
+    answers("external-floor:FR8.11", "validating an approved plan", "status", "409") ;;
+    answers("external-floor:FR8.12", "a plan verb with no floor", "status", "503") ;;
+    says("external-floor:FR8.14", "a planning run", "description", "the brief") ;;
+    says("external-floor:FR8.16", "a plan's subject on the floor", "spelled", "plan_id:<id>") ;;
+    says("external-floor:FR8.18", "a pass over specs already written", "briefed as", "an amendment") ;;
+    says("external-floor:FR8.19", "the validation", "reads", "the live plan") ;;
+    says("external-floor:FR8.22", "a heading or an answer", "citable", "no") ;;
+    says("external-floor:FR8.23", "a run with no LORE_UI_URL", "plan_blocks", "none") .
+  eq planVerbsSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(runOpen(createRun)) = "A plan-create run is open." .
+  eq say(runOpen(refineRun)) = "A plan-refine run is open." .
+  eq say(runOpen(validateRun)) = "A plan-validate run is open." .
+  eq say(runOpen(approveRun)) = "A plan-approve run is open." .
+  eq say(planDraft) = "The plan is a draft." .
+  eq say(planApproved) = "The plan is approved." .
+  eq say(legacyWaiting) = "A legacy run waits on its author." .
+  eq say(parkedOnMerged) = "The run is parked on merged." .
+  eq say(prMergedSeen) = "The spec pull request is merged." .
+  eq say(prClosedSeen) = "Lore hears that the waiting pull request closed without a merge." .
+  eq act('drafting-is-asked) = "A person asks for a draft." .
+  eq act('refine-is-asked) = "A person asks for a Refine." .
+  eq act('validation-is-asked) = "A person asks for validation." .
+  eq act('drafting-run-ends) = "The plan-create run ends." .
+  eq act('refine-run-ends) = "The plan-refine run ends." .
+  eq act('validation-run-ends) = "The plan-validate run ends." .
+  eq act('plan-is-approved) = "A person approves the plan." .
+  eq act('spec-work-is-asked) = "A person asks for the spec work again." .
+  eq act('spec-pr-waits) = "The run reaches merged." .
+  eq act('parked-plan-is-reopened) = "A person reopens the plan while its spec PR waits." .
+  eq act('spec-work-is-cancelled) = "A person reopens the plan during the spec work." .
+  eq act('idle-plan-is-reopened) = "A person reopens the plan with no run open." .
+  eq act('waiting-pr-is-merged) = "GitHub reports the waiting pull request merged." .
+  eq act('waiting-pr-is-closed) = "GitHub reports the waiting pull request closed." .
+  eq act('merge-is-reported) = "Lore reports success on the merged visit." .
+  eq act('close-is-reported) = "Lore reports failed on the merged visit." .
+  eq claim("external-floor:FR8.8") = "a plan has at most one open planning run." .
+  eq claim("external-floor:FR8.9.1") = "no Refine runs on an approved plan." .
+  eq claim("external-floor:FR8.10") = "no plan-approve run stays open on a reopened plan." .
+  eq claim("external-floor:FR8.11") = "no validation runs on an approved plan." .
+  eq claim("external-floor:FR8.13") = "a spec pull request's close reaches the run waiting for it." .
+endm
