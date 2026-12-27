@@ -31883,6 +31883,12 @@
                 },
                 "reason": {
                   "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "definition": {
+                  "type": "string"
                 }
               },
               "required": ["id", "status"],

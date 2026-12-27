@@ -18,6 +18,10 @@ export const ScorecardTileSchema = z.object({
   p85_seconds: z.number().nullable().optional(),
   /** Plain-words reason a tile has no figure. */
   reason: z.string().optional(),
+  /** The target given beside the figure, never computed. */
+  target: z.string().optional(),
+  /** What a gate tile counts, in plain words. */
+  definition: z.string().optional(),
 });
 
 export type ScorecardTile = z.infer<typeof ScorecardTileSchema>;

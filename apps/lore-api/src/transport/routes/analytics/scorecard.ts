@@ -36,6 +36,7 @@ import {
   type ScorecardPullRecord,
 } from "../../../work/analytics/scorecard-lead-cost.js";
 import { NOT_MEASURED_TILES } from "../../../work/analytics/scorecard-unmeasured.js";
+import { withGivenTarget } from "../../../work/analytics/scorecard-targets.js";
 import { projectOn } from "../../../outbound/project-boot.js";
 import { withPool } from "../with-pool.js";
 
@@ -67,7 +68,7 @@ async function serveScorecard(
     await qualityTile(pool, rows),
     ...(await leadCostTiles(pool, rows)),
     ...NOT_MEASURED_TILES,
-  ];
+  ].map(withGivenTarget);
   const body: Scorecard = { window_days: 30, tiles, items: taskCounts };
 
   return h.response(body);

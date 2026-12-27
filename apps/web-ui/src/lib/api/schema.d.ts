@@ -7823,6 +7823,8 @@ export interface components {
         median_seconds?: number | null;
         p85_seconds?: number | null;
         reason?: string;
+        target?: string;
+        definition?: string;
       }[];
       items: {
         total: number;
