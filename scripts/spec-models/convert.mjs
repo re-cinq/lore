@@ -84,8 +84,8 @@ export function sittingsOf(lines) {
   for (const line of lines) {
     const heading = HEADING.exec(line)?.[2];
 
-    if (heading) spans.push({ heading, items: 0 });
-    else if (LIST_ITEM.test(line) && spans.length > 0) spans.at(-1).items += 1;
+    if (heading) {spans.push({ heading, items: 0 });}
+    else if (LIST_ITEM.test(line) && spans.length > 0) {spans.at(-1).items += 1;}
   }
   const sittings = [];
 
@@ -117,7 +117,7 @@ const PART = (task, sitting, index, count) =>
 function closure(names, named) {
   const seen = new Set();
   const walk = (name) => {
-    if (seen.has(name)) return;
+    if (seen.has(name)) {return;}
     seen.add(name);
     (named.get(name) ?? []).forEach(walk);
   };
@@ -130,15 +130,17 @@ function closure(names, named) {
 function layOut(task, builtOn) {
   const folder = mkdtempSync(join(tmpdir(), `spec-models-${task}-`));
 
-  for (const part of ["kernel", "skills"]) cpSync(join(PACKAGE, part), join(folder, part), { recursive: true });
+  for (const part of ["kernel", "skills"]) {cpSync(join(PACKAGE, part), join(folder, part), { recursive: true });}
   // 0.1.1 ships the skill without the worked example it tells the converter to read
   cpSync(EXAMPLE, join(folder, "examples", "library"), { recursive: true });
+
   for (const spec of [task, ...builtOn]) {
     const target = join(folder, "specs", spec);
 
     mkdirSync(target, { recursive: true });
     cpSync(specFile(spec), join(target, "spec.md"));
-    for (const model of modelsOf(join(REPO, "specs", spec))) cpSync(join(REPO, "specs", spec, model), join(target, model));
+
+    for (const model of modelsOf(join(REPO, "specs", spec))) {cpSync(join(REPO, "specs", spec, model), join(target, model));}
   }
   mkdirSync(join(folder, ".tools"), { recursive: true });
   writeFileSync(join(folder, ".tools", "spec-proof"), `#!/bin/sh\nexec node "${CLI}" "$@"\n`);
@@ -164,27 +166,27 @@ function judged(folder, task, last) {
   const models = modelsOf(join(folder, taskFolder));
   const refusal = (why) => ({ accepted: false, why });
 
-  if (!models.includes("check.maude") || !models.includes("spec.maude")) return refusal("no spec.maude or check.maude");
+  if (!models.includes("check.maude") || !models.includes("spec.maude")) {return refusal("no spec.maude or check.maude");}
   const parts = models.filter((file) => file !== "check.maude");
   const linked = parts.length > 1 ? parts.filter((file) => file !== "spec.maude") : parts;
   const lint = tool(folder, ["lint", "--load", join(taskFolder, "check.maude"), ...parts.map((file) => join(taskFolder, file))]);
 
-  if (lint.status !== 0) return refusal(`lint: ${lint.stdout.trim().split("\n").slice(-6).join(" | ")}${lint.stderr.slice(0, 300)}`);
+  if (lint.status !== 0) {return refusal(`lint: ${lint.stdout.trim().split("\n").slice(-6).join(" | ")}${lint.stderr.slice(0, 300)}`);}
   const links = tool(folder, ["links", "--json", ...linked.map((file) => join(taskFolder, file))]);
   const linkReport = parsedJson(links.stdout);
 
-  if (links.status !== 0 || !linkReport) return refusal(`links: ${(linkReport?.problems ?? []).slice(0, 4).map(({ rule, message }) => `${rule} ${message}`).join(" | ")}`);
+  if (links.status !== 0 || !linkReport) {return refusal(`links: ${(linkReport?.problems ?? []).slice(0, 4).map(({ rule, message }) => `${rule} ${message}`).join(" | ")}`);}
   const unclaimed = (linkReport.unclaimed ?? []).filter(({ file }) => file.includes(`${task}/spec.md`)).reduce((sum, { statements }) => sum + statements, 0);
 
-  if (last && unclaimed > 0) return refusal(`${unclaimed} statements in sections no part claims`);
+  if (last && unclaimed > 0) {return refusal(`${unclaimed} statements in sections no part claims`);}
   // a module cannot be named after a folder that starts with a digit, so the check module is read, not derived
   const module = /^\s*mod\s+(\S+-CHECK)\s+is/m.exec(readFileSync(join(folder, taskFolder, "check.maude"), "utf8"))?.[1];
 
-  if (!module) return refusal("check.maude holds no module named <NAME>-CHECK");
+  if (!module) {return refusal("check.maude holds no module named <NAME>-CHECK");}
   const check = tool(folder, ["check", "--json", join(taskFolder, "check.maude"), module]);
   const report = parsedJson(check.stdout);
 
-  if (!report) return refusal(`check did not run: ${(check.stderr || check.stdout).slice(0, 400)}`);
+  if (!report) {return refusal(`check did not run: ${(check.stderr || check.stdout).slice(0, 400)}`);}
 
   return {
     accepted: true,
@@ -216,7 +218,7 @@ function sit(folder, model, instruction) {
 }
 
 function keep(folder, task) {
-  for (const model of modelsOf(join(folder, "specs", task))) cpSync(join(folder, "specs", task, model), join(REPO, "specs", task, model));
+  for (const model of modelsOf(join(folder, "specs", task))) {cpSync(join(folder, "specs", task, model), join(REPO, "specs", task, model));}
 }
 
 function convert(task, model, named) {
@@ -227,7 +229,7 @@ function convert(task, model, named) {
   const waitsFor = (named.get(task) ?? []).filter((name) => !isModelled(name));
 
   for (const [index, sitting] of plan.entries()) {
-    if (index < sittingsKept(task)) continue;
+    if (index < sittingsKept(task)) {continue;}
     const last = index === plan.length - 1;
     let outcome;
 
@@ -240,6 +242,7 @@ function convert(task, model, named) {
       outcome = { spec: task, specLines: lines.length, sitting: index + 1, sittings: plan.length, attempt, model, builtOn, waitsFor, ...run, ...verdict, folder };
       appendFileSync(RESULTS, `${JSON.stringify(outcome)}\n`);
       console.log(`[lore] ${task} ${index + 1}/${plan.length} #${attempt}: ${verdict.accepted ? `kept, ${verdict.linked} linked, ${verdict.toSettle} to settle` : `refused, ${verdict.why}`} ($${run.costUsd?.toFixed(2)}, ${run.minutes} min)`);
+
       if (verdict.accepted) {
         keep(folder, task);
         break;
@@ -247,7 +250,8 @@ function convert(task, model, named) {
       mkdirSync(REJECTED, { recursive: true });
       cpSync(join(folder, "specs", task), join(REJECTED, `${task}-${index + 1}-${attempt}`), { recursive: true });
     }
-    if (!outcome.accepted) return false;
+
+    if (!outcome.accepted) {return false;}
   }
 
   return true;
@@ -269,16 +273,19 @@ if (command === "plan") {
   if (wanted.includes("--all")) {
     // several of these may run at once: a spec is taken by one, and waits while a spec it names is being converted by another
     mkdirSync(LOCKS, { recursive: true });
+
     for (;;) {
       const open = names.filter((name) => !isModelled(name) && !isGivenUp(name));
       const free = open.filter((name) => !isTaken(name) && !named.get(name).some(isTaken));
       const task = free.find(take);
 
-      if (open.length === 0 || (!task && !open.some(isTaken))) break;
+      if (open.length === 0 || (!task && !open.some(isTaken))) {break;}
+
       if (!task) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30_000);
         continue;
       }
+
       try {
         convert(task, model, named);
       } finally {
@@ -286,7 +293,7 @@ if (command === "plan") {
       }
     }
   } else {
-    for (const task of names.filter((name) => wanted.includes(name))) convert(task, model, named);
+    for (const task of names.filter((name) => wanted.includes(name))) {convert(task, model, named);}
   }
 } else {
   console.error("usage: convert.mjs plan | convert.mjs run <model> <spec>... | convert.mjs run <model> --all");
