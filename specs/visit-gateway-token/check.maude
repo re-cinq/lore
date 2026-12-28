@@ -7,6 +7,11 @@ load verification.maude
 load rotation.maude
 load visit-end.maude
 load long-visit.maude
+load scopes.maude
+load static-header.maude
+load git-credential.maude
+load success.maude
+load assumptions.maude
 load spec.maude
 
 mod VISIT-GATEWAY-TOKEN-CHECK is
@@ -41,7 +46,8 @@ mod VISIT-GATEWAY-TOKEN-CHECK is
   eq start("flawed-tokens") =
     callWorld tries(probe(sound, keyOne)) tries(probe(sound, strayKey)) tries(probe(otherAlg, keyOne))
     tries(probe(badSignature, keyOne)) tries(probe(otherIssuer, keyOne)) tries(probe(otherAudience, keyOne))
-    tries(probe(noRun, keyOne)) tries(probe(otherRepo, keyOne)) .
+    tries(probe(noRun, keyOne)) tries(probe(otherRepo, keyOne))
+    tries(probe(emptyScope, keyOne)) .
   *** the visit ends, or time runs on
   eq start("ending") = callWorld tick(0) tries(probe(sound, keyOne)) .
   eq start("run-again") = callWorld tick(0) mayRunAgain tries(probe(sound, keyOne)) .
@@ -56,5 +62,48 @@ mod VISIT-GATEWAY-TOKEN-CHECK is
   eq start("gateway-keys") = keySetHeld(mcpGateway, noKeys, 61) keyWorld .
   eq start("api-keys") = keySetHeld(loreApi, noKeys, 61) keyWorld .
 
-  eq said(SOUP) = keySetSaid(SOUP) ;; refusalSaid(SOUP) .
+  *** tokens of app's run asking routes, tools and the list of runs; one request per path
+  eq start("scopes") =
+    bearer(contextRead) bearer(contextRead + contextWrite + taskScope + adminScope)
+    mayAsk(contextSearch, ownRepo) mayAsk(contextSearch, otherRepoNamed) mayAsk(contextSearch, noTarget)
+    mayAsk(memoryWrite, ownRepo) mayAsk(ticketSearch, ownRepoCapitals) mayAsk(planRead, otherPlan)
+    mayAsk(planRead, ownRun) mayAsk(planRead, otherRun) mayAsk(planRead, unknownRun)
+    mayAsk(planEdit, ownPlan) mayAsk(ticketWrite, ownRepo) mayAsk(stationRetry, ownRun)
+    mayAsk(repoList, ownRepo) mayAsk(runList, noTarget)
+    mayCall(visitToken, assembleContext) mayCall(visitToken, editPlan) mayCall(visitToken, loreListRepos)
+    mayCall(visitToken, loreRetryStation) mayCall(visitToken, lorePlanApprove)
+    mayCall(laptop, assembleContext) mayCall(laptop, loreListRepos)
+    mayList(repoOmitted) mayList(repoAll) mayList(repoOther) .
+
+  eq start("releases") =
+    release(oldRelease) shipped(secretHeader) chartKey mayUseStatic(namesRun) mayUseStatic(namesNone) .
+
+  *** requests for a git credential for app
+  eq start("git") =
+    floorNeeds(runThree, bySchedule) floorNeeds(runThree, visitOfScheduled)
+    floorNeeds(runThree, eventOfScheduled) floorNeeds(runThree, byOther)
+    mayRequest(noRunId, runOne, serviceStart) mayRequest(noVisitId, runOne, serviceStart)
+    mayRequest(bothIds, runOne, scheduleStart(7)) mayRequest(bothIds, runTwo, scheduleStart(7))
+    mayRequest(bothIds, runOne, otherKind) mayRequest(bothIds, runThree, scheduleStart(0))
+    mayRequest(bothIds, runThree, scheduleStart(201)) mayRequest(bothIds, runThree, noStart)
+    mayRequest(bothIds, runThree, serviceStart) mayRequest(bothIds, runFour, scheduleStart(7))
+    mayRequest(bothIds, runFive, scheduleStart(7))
+    starterRecord(runOne, writer) starterRecord(runTwo, belowWrite)
+    floorRecord(runThree, app) floorRecord(runFour, lib) floorRecord(runFive, app) visitReported(runFive) .
+  eq start("git-over") =
+    mayRequest(bothIds, runThree, scheduleStart(7)) floorRecord(runThree, app) runOver(runThree) .
+  eq start("lore-run") = toStart(runOne, writer) .
+
+  *** the gateway asked for its tools while the visit ends
+  eq start("tool-list") = callWorld tick(0) asksForTools .
+  *** a rotation while one visit runs and another is still to start, the floor answering all along;
+  *** anyone may present a token with a key id nobody knows
+  eq start("rotation-run") =
+    floorUp steadyFloor signingKey(keyOne) spare(keyTwo) recorded(runOne, app) recorded(runTwo, lib) runsCall
+    tries(probe(sound, strayKey))
+    visit(oneVisit, waiting) definition(oneVisit, asksFor("lore", contextRead)) deadline(oneVisit, 4)
+    visit(threeVisit, waiting) definition(threeVisit, asksFor("lore", contextRead)) deadline(threeVisit, 4)
+    keySetHeld(mcpGateway, keyOne, 0) keySetHeld(loreApi, keyOne, 0) .
+
+  eq said(SOUP) = keySetSaid(SOUP) ;; refusalSaid(SOUP) ;; assumptionSaid(SOUP) .
 endm

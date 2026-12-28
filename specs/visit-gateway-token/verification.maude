@@ -32,7 +32,8 @@ mod VISIT-GATEWAY-TOKEN-VERIFICATION is
   eq flawed(otherRepo, (repoName(TEXT), CLAIMS)) = repoName("github.com/re/lib"), CLAIMS .
 
   op lacking : Claims -> Bool .
-  eq lacking((subject(VISIT), runId(RUN), repoName(TEXT), scopeText(VERDICT), expires(END), CLAIMS)) = false .
+  ceq lacking((subject(VISIT), runId(RUN), repoName(TEXT), scopeText(VERDICT), expires(END), CLAIMS)) = false
+    if VERDICT =/= "" .
   eq lacking(CLAIMS) = true [owise] .
   *** 30 seconds of clock difference and no more
   op expired : Claims Soup -> Bool .

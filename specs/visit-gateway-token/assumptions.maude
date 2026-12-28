@@ -1,0 +1,42 @@
+*** What the spec assumes about its surroundings.
+*** @spec visit-gateway-token spec.md#Assumptions
+mod VISIT-GATEWAY-TOKEN-ASSUMPTIONS is
+  including VISIT-GATEWAY-TOKEN-SCOPES .
+  including VISIT-GATEWAY-TOKEN-GIT-CREDENTIAL .
+  including SERVICE .
+
+  op toStart : Run Starter -> Fact [ctor] .
+  op startedByLore : Run -> Fact [ctor] .
+
+  vars RUN : Run .
+  vars STARTER : Starter .
+  vars ROUTE : Route .
+  vars TARGET : Target .
+  vars SOUP : Soup .
+
+  *** @skip @bcada617 how long deployments let a visit run is their configuration; F40 states the ceiling
+  *** @skip @12cd66c5 which network and transport carry the key set is outside what the model walks
+  *** @skip @d6c97fc5 who confirmed the numbers and when changes no behaviour
+
+  *** @stmt A3 @6cc1fcaf the floor keeps its HMAC visit token for its own routes, unchanged
+  op assumptionSaid : Soup -> Sayings .
+  eq assumptionSaid(SOUP) =
+    answersTo("visit-gateway-token:A3", "the visit's own token", "a floor route", "accepted", "yes") .
+
+  rl [lore-starts-run] : { toStart(RUN, STARTER) SOUP } =>
+    { startedByLore(RUN) starterRecord(RUN, STARTER) SOUP } .
+
+  *** @stmt A4 @0b0036e4 lore-api records a run's starter when Lore starts it
+  ceq holds("visit-gateway-token:A4", startedByLore(RUN) SOUP) = false if not recorded(RUN, SOUP) .
+  eq holds("visit-gateway-token:A4", SOUP) = true [owise] .
+  *** @stmt A6 @5e322b5d lore-api caps the scopes a definition names, so a read-only agent writes nothing
+  ceq holds("visit-gateway-token:A6", outcome(contextRead, ROUTE, TARGET, "200") SOUP) = false
+    if needs(ROUTE) =/= contextRead .
+  eq holds("visit-gateway-token:A6", SOUP) = true [owise] .
+
+  eq say(toStart(RUN, STARTER)) = "" .
+  eq say(startedByLore(RUN)) = "Lore starts a run." .
+  eq act('lore-starts-run) = "Lore is asked to start a run." .
+  eq claim("visit-gateway-token:A4") = "a run Lore starts has its starter on record." .
+  eq claim("visit-gateway-token:A6") = "a read-only token writes nothing." .
+endm

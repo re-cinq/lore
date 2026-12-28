@@ -1,0 +1,77 @@
+*** The success criteria, over the worlds of the other parts and two calls of their own.
+*** @spec visit-gateway-token spec.md#Success+Criteria
+mod VISIT-GATEWAY-TOKEN-SUCCESS is
+  including VISIT-GATEWAY-TOKEN-SCOPES .
+  including VISIT-GATEWAY-TOKEN-STATIC-HEADER .
+  including VISIT-GATEWAY-TOKEN-ROTATION .
+  including VISIT-GATEWAY-TOKEN-LONG-VISIT .
+
+  *** the gateway offers its tools itself: no lore-api route is asked, so only its own check runs
+  op asksForTools : -> Fact [ctor] .
+  op toolsAnswer : Visit String -> Fact [ctor] .
+  *** a world where each visit calls for context with its own token, across a rotation
+  op runsCall : -> Fact [ctor] .
+
+  vars SERVICE : Service .
+  vars PROBE : Probe .
+  vars VISIT : Visit .
+  vars KEY : Key .
+  vars KEYS : Keys .
+  vars CLAIMS : Claims .
+  vars AGE TIME : Nat .
+  vars SCOPES : Scopes .
+  vars TARGET : Target .
+  vars NAMING : Naming .
+  vars SOUP : Soup .
+  vars TEXT VERDICT : String .
+
+  eq forget(toolsAnswer(VISIT, TEXT) SOUP) = SOUP .
+
+  *** what the gateway holds once it has looked the key up
+  op lookedUp : Key Soup -> Soup .
+  eq lookedUp(KEY, SOUP) = refresh(mcpGateway, KEY, forget(SOUP)) .
+  op offering : Visit Claims Soup -> Soup .
+  eq offering(VISIT, (keyId(KEY), CLAIMS), SOUP) =
+    toolsAnswer(VISIT, tokenVerdict(mcpGateway, (keyId(KEY), CLAIMS), lookedUp(KEY, SOUP))) lookedUp(KEY, SOUP) .
+
+  rl [gateway-offers-tools] : { asksForTools held(VISIT, CLAIMS) SOUP } =>
+    { offering(VISIT, CLAIMS, asksForTools held(VISIT, CLAIMS) SOUP) } .
+
+  rl [run-asks-for-context] :
+    { runsCall keySetHeld(SERVICE, KEYS, AGE) held(VISIT, (keyId(KEY), CLAIMS)) SOUP } =>
+    { answered(SERVICE, probe(sound, KEY), VISIT, (keyId(KEY), CLAIMS),
+        forget(runsCall keySetHeld(SERVICE, KEYS, AGE) held(VISIT, (keyId(KEY), CLAIMS)) SOUP)) } .
+
+  *** @stmt S1 @ac30805e a finished visit's token is refused by gateway and lore-api within 30 seconds
+  ceq holds("visit-gateway-token:S1", heard(SERVICE, PROBE, VISIT, "ok") endedAt(VISIT, TIME) SOUP) = false
+    if seconds(sd(nowOf(SOUP), TIME)) >= 30 .
+  ceq holds("visit-gateway-token:S1", toolsAnswer(VISIT, "ok") endedAt(VISIT, TIME) SOUP) = false
+    if seconds(sd(nowOf(SOUP), TIME)) >= 30 .
+  eq holds("visit-gateway-token:S1", SOUP) = true [owise] .
+  *** @stmt S2 @6c8cd118 a running visit's token reads no context of another repository
+  ceq holds("visit-gateway-token:S2", outcome(SCOPES, contextSearch, TARGET, "200") SOUP) = false
+    if not own(TARGET) .
+  eq holds("visit-gateway-token:S2", SOUP) = true [owise] .
+  *** @stmt S3 @673b3a25 neither service has a private key or shared secret that signs
+  eq holds("visit-gateway-token:S3", privateKeyAt(SERVICE, KEY) SOUP) = false .
+  eq holds("visit-gateway-token:S3", SOUP) = true [owise] .
+  *** @stmt S4 @198e814a after a rotation during a run, that run and the next have their calls answered
+  ceq holds("visit-gateway-token:S4", runsCall heard(SERVICE, probe(sound, KEY), VISIT, VERDICT) SOUP) = false
+    if KEY =/= strayKey /\ VERDICT =/= "ok" /\ has(visit(VISIT, running), SOUP) .
+  eq holds("visit-gateway-token:S4", SOUP) = true [owise] .
+  *** @stmt S5 @8d6af6f5 after the second release no pod holds a Lore credential that outlives its visit
+  eq holds("visit-gateway-token:S5", staticAnswer(secondRelease, NAMING, "200") SOUP) = false .
+  eq holds("visit-gateway-token:S5", release(secondRelease) shipped(secretHeader) SOUP) = false .
+  eq holds("visit-gateway-token:S5", SOUP) = true [owise] .
+
+  eq say(asksForTools) = "" .
+  eq say(runsCall) = "" .
+  eq say(toolsAnswer(VISIT, TEXT)) = "The gateway answers a request for its tools " + TEXT + "." .
+  eq act('gateway-offers-tools) = "A caller asks the gateway which tools it offers." .
+  eq act('run-asks-for-context) = "A visit calls for context with its token." .
+  eq claim("visit-gateway-token:S1") = "a finished visit's token is refused within 30 seconds." .
+  eq claim("visit-gateway-token:S2") = "no context of another repository is read." .
+  eq claim("visit-gateway-token:S3") = "no service can sign a token." .
+  eq claim("visit-gateway-token:S4") = "calls are answered across a rotation." .
+  eq claim("visit-gateway-token:S5") = "no pod holds a Lore credential that outlives its visit." .
+endm

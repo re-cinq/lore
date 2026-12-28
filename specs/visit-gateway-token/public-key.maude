@@ -19,6 +19,9 @@ mod VISIT-GATEWAY-TOKEN-PUBLIC-KEY is
   *** bookkeeping: an unknown kid made this service read again within this minute
   op forcedRead : Service -> Fact [ctor] .
   ops unreachable minutes : -> Fact [ctor] .
+  *** bookkeeping: a world with no outage, for what is asked of a rotation alone
+  op steadyFloor : -> Fact [ctor] .
+  eq say(steadyFloor) = "" .
   *** bookkeeping: the last answer to a call, dropped when the world changes
   op heard : Service Probe Visit String -> Fact [ctor] .
   *** a signing key held by a Lore service
@@ -76,7 +79,7 @@ mod VISIT-GATEWAY-TOKEN-PUBLIC-KEY is
   crl [minute-passes] : { minutes SOUP } => { minutes aged(forget(SOUP)) }
     if aged(forget(SOUP)) =/= forget(SOUP) .
   crl [floor-becomes-unreachable] : { floorUp SOUP } => { floorUp unreachable forget(SOUP) }
-    if not has(unreachable, SOUP) /\ not has(floorCaller, SOUP) .
+    if not has(unreachable, SOUP) /\ not has(floorCaller, SOUP) /\ not has(steadyFloor, SOUP) .
   rl [floor-is-reachable-again] : { unreachable SOUP } => { forget(SOUP) } .
 
   *** @stmt F18 @d769f134 the key set is served without authentication

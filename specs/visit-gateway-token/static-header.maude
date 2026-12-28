@@ -1,0 +1,64 @@
+*** The releases that retire the static lore-mcp-auth header.
+*** @spec visit-gateway-token spec.md#The+move
+mod VISIT-GATEWAY-TOKEN-STATIC-HEADER is
+  including VISIT-GATEWAY-TOKEN-THE-TOKEN .
+
+  sorts Release Naming .
+  ops oldRelease firstRelease secondRelease : -> Release [ctor] .
+  ops namesRun namesNone : -> Naming [ctor] .
+
+  op release : Release -> Fact [ctor] .
+  op shipped : Entry -> Fact [ctor] .
+  op chartKey : -> Fact [ctor] .
+  op mayUseStatic : Naming -> Fact [ctor] .
+  *** what a release answered a use of the header
+  op staticAnswer : Release Naming String -> Fact [ctor] .
+  op useRecorded : Naming -> Fact [ctor] .
+
+  vars RELEASE : Release .
+  vars NAMING : Naming .
+  vars ENTRY : Entry .
+  vars SOUP : Soup .
+  vars TEXT : String .
+
+  op used : Release Naming -> Soup .
+  eq used(secondRelease, NAMING) = staticAnswer(secondRelease, NAMING, "401") .
+  eq used(firstRelease, NAMING) = staticAnswer(firstRelease, NAMING, "200") useRecorded(NAMING) .
+  eq used(oldRelease, NAMING) = staticAnswer(oldRelease, NAMING, "200") .
+
+  rl [first-release-ships] : { release(oldRelease) shipped(secretHeader) SOUP } =>
+    { release(firstRelease) shipped(asksFor("lore", contextRead + contextWrite)) SOUP } .
+  rl [second-release-ships] : { release(firstRelease) chartKey SOUP } => { release(secondRelease) SOUP } .
+  *** one use in a world is enough to see what a release answers
+  crl [static-header-is-used] : { release(RELEASE) mayUseStatic(NAMING) SOUP } =>
+    { release(RELEASE) used(RELEASE, NAMING) SOUP } if RELEASE =/= oldRelease .
+
+  *** @stmt F44 @8febffc5 the first release accepts the header and records each use with the run it names
+  eq holds("visit-gateway-token:F44", staticAnswer(firstRelease, NAMING, "401") SOUP) = false .
+  ceq holds("visit-gateway-token:F44", staticAnswer(firstRelease, NAMING, "200") SOUP) = false
+    if not has(useRecorded(NAMING), SOUP) .
+  eq holds("visit-gateway-token:F44", SOUP) = true [owise] .
+  *** @stmt F45 @e66950b0 from that release shipped definitions ask for a token and name no secret header
+  ceq holds("visit-gateway-token:F45", release(RELEASE) shipped(secretHeader) SOUP) = false
+    if RELEASE =/= oldRelease .
+  eq holds("visit-gateway-token:F45", SOUP) = true [owise] .
+  *** @stmt F46 @3af61c95 the release after refuses the header, and the chart no longer writes the key
+  eq holds("visit-gateway-token:F46", release(secondRelease) chartKey SOUP) = false .
+  eq holds("visit-gateway-token:F46", staticAnswer(secondRelease, NAMING, "200") SOUP) = false .
+  eq holds("visit-gateway-token:F46", SOUP) = true [owise] .
+
+  eq say(release(oldRelease)) = "" .
+  eq say(release(firstRelease)) = "The first release that accepts gateway tokens is out." .
+  eq say(release(secondRelease)) = "The release after it is out." .
+  eq say(shipped(ENTRY)) = "The shipped agent definitions change." .
+  eq say(chartKey) = "" .
+  eq say(mayUseStatic(NAMING)) = "" .
+  eq say(staticAnswer(RELEASE, NAMING, TEXT)) = "The static header is answered " + TEXT + "." .
+  eq say(useRecorded(NAMING)) = "The use is recorded." .
+  eq act('first-release-ships) = "The first release ships." .
+  eq act('second-release-ships) = "The second release ships." .
+  eq act('static-header-is-used) = "A pod sends the static header." .
+  eq claim("visit-gateway-token:F44") = "the first release accepts and records the static header." .
+  eq claim("visit-gateway-token:F45") = "shipped definitions name no secret header." .
+  eq claim("visit-gateway-token:F46") = "the second release refuses the static header." .
+endm

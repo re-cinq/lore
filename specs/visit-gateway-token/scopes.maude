@@ -1,0 +1,188 @@
+*** What a gateway token reaches: its scopes, the routes, the repository, the tools.
+*** @spec visit-gateway-token spec.md#Scopes
+mod VISIT-GATEWAY-TOKEN-SCOPES is
+  including VISIT-GATEWAY-TOKEN-VERIFICATION .
+
+  sorts Route Target Caller Tool RunsArg .
+
+  ops adminScope taskScope : -> Scope [ctor] .
+  op emptyScope : -> Flaw [ctor] .
+  ops contextSearch memoryWrite ticketSearch planRead planEdit runList : -> Route [ctor] .
+  ops ticketWrite stationRetry repoList buildRead : -> Route [ctor] .
+  *** what a request names, seen from a token of app's run
+  ops ownRepo ownRepoCapitals otherRepoNamed ownRun otherRun unknownRun ownPlan otherPlan noTarget : -> Target [ctor] .
+  ops visitToken laptop : -> Caller [ctor] .
+  ops assembleContext editPlan loreListRepos loreGetAnalytics loreMyUsage loreAgentStats loreVersions : -> Tool [ctor] .
+  ops loreOnboardRepo loreRetryStation loreIngestFiles lorePlanList lorePlanCreate lorePlanDraft : -> Tool [ctor] .
+  ops lorePlanRefine lorePlanPrototype lorePlanValidate lorePlanApprove lorePlanReopen : -> Tool [ctor] .
+  ops repoOmitted repoAll repoOther : -> RunsArg [ctor] .
+
+  op bearer : Scopes -> Fact [ctor] .
+  op mayAsk : Route Target -> Fact [ctor] .
+  op mayCall : Caller Tool -> Fact [ctor] .
+  op mayList : RunsArg -> Fact [ctor] .
+  *** bookkeeping: each world answers one request
+  op done : -> Fact [ctor] .
+  op outcome : Scopes Route Target String -> Fact [ctor] .
+  op askedRoute : Caller Tool Route -> Fact [ctor] .
+  op toolRefused : Caller Tool -> Fact [ctor] .
+  op runsAnswer : RunsArg String -> Fact [ctor] .
+  op floorAskedRuns : Repo -> Fact [ctor] .
+
+  vars SCOPE OTHER : Scope .
+  vars SCOPES : Scopes .
+  vars ROUTE : Route .
+  vars TARGET : Target .
+  vars CALLER : Caller .
+  vars TOOL : Tool .
+  vars ARG : RunsArg .
+  vars VISIT : Visit .
+  vars SERVICE : Service .
+  vars KEY : Key .
+  vars CLAIMS : Claims .
+  vars SOUP : Soup .
+  vars TEXT VERDICT : String .
+
+  eq flawed(emptyScope, (scopeText(TEXT), CLAIMS)) = scopeText(""), CLAIMS .
+
+  op known : Scope -> Bool .
+  eq known(contextRead) = true .
+  eq known(contextWrite) = true .
+  eq known(SCOPE) = false [owise] .
+  *** every scope that is not one Lore knows is ignored
+  op carried : Scope Scopes -> Bool .
+  eq carried(SCOPE, SCOPE) = true .
+  eq carried(SCOPE, OTHER + SCOPES) = SCOPE == OTHER or carried(SCOPE, SCOPES) .
+  eq carried(SCOPE, SCOPES) = false [owise] .
+  op grants : Scopes Scope -> Bool .
+  eq grants(SCOPES, SCOPE) = known(SCOPE) and carried(SCOPE, SCOPES) .
+
+  op needs : Route -> Scope .
+  eq needs(memoryWrite) = contextWrite .
+  eq needs(planEdit) = contextWrite .
+  eq needs(stationRetry) = taskScope .
+  eq needs(repoList) = adminScope .
+  eq needs(ROUTE) = contextRead [owise] .
+
+  *** context, memory, graph and the tool routes, each by its own method
+  op reachable : Route -> Bool .
+  eq reachable(ticketWrite) = false .
+  eq reachable(stationRetry) = false .
+  eq reachable(repoList) = false .
+  eq reachable(buildRead) = false .
+  eq reachable(ROUTE) = true [owise] .
+
+  op own : Target -> Bool .
+  eq own(ownRepo) = true .
+  eq own(ownRepoCapitals) = true .
+  eq own(ownRun) = true .
+  eq own(ownPlan) = true .
+  eq own(TARGET) = false [owise] .
+
+  op served : Route Target -> Bool .
+  eq served(runList, noTarget) = true .
+  eq served(ROUTE, TARGET) = own(TARGET) [owise] .
+
+  op routeVerdict : Scopes Route Target -> String .
+  eq routeVerdict(SCOPES, ROUTE, TARGET) =
+    if reachable(ROUTE) and grants(SCOPES, needs(ROUTE)) and served(ROUTE, TARGET) then "200" else "403" fi .
+
+  op withheld : Tool -> Bool .
+  eq withheld(assembleContext) = false .
+  eq withheld(editPlan) = false .
+  eq withheld(TOOL) = true [owise] .
+
+  op calls : Caller Tool -> Soup .
+  eq calls(visitToken, assembleContext) = askedRoute(visitToken, assembleContext, contextSearch) .
+  eq calls(laptop, assembleContext) =
+    askedRoute(laptop, assembleContext, contextSearch) askedRoute(laptop, assembleContext, buildRead) .
+  eq calls(CALLER, editPlan) = askedRoute(CALLER, editPlan, planEdit) .
+  eq calls(CALLER, loreRetryStation) = askedRoute(CALLER, loreRetryStation, stationRetry) .
+  eq calls(CALLER, TOOL) = askedRoute(CALLER, TOOL, repoList) [owise] .
+
+  op called : Caller Tool -> Soup .
+  eq called(visitToken, TOOL) = if withheld(TOOL) then toolRefused(visitToken, TOOL) else calls(visitToken, TOOL) fi .
+  eq called(laptop, TOOL) = calls(laptop, TOOL) .
+
+  *** the gateway names no repository when the agent gives none or gives all
+  op named : RunsArg -> Target .
+  eq named(repoOmitted) = noTarget .
+  eq named(repoAll) = noTarget .
+  eq named(repoOther) = otherRepoNamed .
+  op listedRuns : RunsArg String -> Soup .
+  eq listedRuns(ARG, "200") = runsAnswer(ARG, "200") floorAskedRuns(app) .
+  eq listedRuns(ARG, VERDICT) = runsAnswer(ARG, VERDICT) [owise] .
+
+  crl [route-is-asked] : { bearer(SCOPES) mayAsk(ROUTE, TARGET) SOUP } =>
+    { done outcome(SCOPES, ROUTE, TARGET, routeVerdict(SCOPES, ROUTE, TARGET))
+      bearer(SCOPES) mayAsk(ROUTE, TARGET) SOUP } if not has(done, SOUP) .
+  crl [tool-is-called] : { mayCall(CALLER, TOOL) SOUP } => { done called(CALLER, TOOL) mayCall(CALLER, TOOL) SOUP }
+    if not has(done, SOUP) .
+  crl [runs-are-listed] : { mayList(ARG) SOUP } =>
+    { done listedRuns(ARG, routeVerdict(contextRead, runList, named(ARG))) mayList(ARG) SOUP }
+    if not has(done, SOUP) .
+
+  *** @stmt F41 @0ca7a1fa the scopes Lore knows are context:read and context:write
+  ceq holds("visit-gateway-token:F41", outcome(SCOPES, ROUTE, TARGET, "200") SOUP) = false
+    if not grants(SCOPES, needs(ROUTE)) .
+  eq holds("visit-gateway-token:F41", SOUP) = true [owise] .
+  *** @stmt F42 @78ec0777 any other scope is ignored, so asking for more gets no more
+  ceq holds("visit-gateway-token:F42", outcome(SCOPES, ROUTE, TARGET, "200") SOUP) = false
+    if not known(needs(ROUTE)) .
+  eq holds("visit-gateway-token:F42", SOUP) = true [owise] .
+  *** @stmt F43 @0f5b4282 a token with an empty scope is refused
+  eq holds("visit-gateway-token:F43", heard(SERVICE, probe(emptyScope, KEY), VISIT, "ok") SOUP) = false .
+  eq holds("visit-gateway-token:F43", SOUP) = true [owise] .
+  *** @stmt F53 @e9194b21 beyond context, memory and graph only the offered tools' routes, by their own method
+  ceq holds("visit-gateway-token:F53", outcome(SCOPES, ROUTE, TARGET, "200") SOUP) = false
+    if not reachable(ROUTE) .
+  eq holds("visit-gateway-token:F53", SOUP) = true [owise] .
+  *** @stmt F54 @27565484 a route is served only for the repository of the token's run, whatever the case
+  ceq holds("visit-gateway-token:F54", outcome(SCOPES, ROUTE, TARGET, "200") SOUP) = false
+    if not served(ROUTE, TARGET) .
+  ceq holds("visit-gateway-token:F54", outcome(SCOPES, ROUTE, ownRepoCapitals, "403") SOUP) = false
+    if reachable(ROUTE) /\ grants(SCOPES, needs(ROUTE)) .
+  eq holds("visit-gateway-token:F54", SOUP) = true [owise] .
+  *** @stmt F55 @f6dd9523 context:read alone edits no plan, and no token retries a station
+  ceq holds("visit-gateway-token:F55", outcome(SCOPES, planEdit, TARGET, "200") SOUP) = false
+    if not grants(SCOPES, contextWrite) .
+  eq holds("visit-gateway-token:F55", outcome(SCOPES, stationRetry, TARGET, "200") SOUP) = false .
+  eq holds("visit-gateway-token:F55", SOUP) = true [owise] .
+  *** @stmt F56 @ad301f04 withheld tools are not offered to a gateway token; a laptop has them
+  ceq holds("visit-gateway-token:F56", askedRoute(visitToken, TOOL, ROUTE) SOUP) = false if withheld(TOOL) .
+  eq holds("visit-gateway-token:F56", toolRefused(laptop, TOOL) SOUP) = false .
+  eq holds("visit-gateway-token:F56", SOUP) = true [owise] .
+  *** @stmt F59 @031035a8 an offered tool asks only routes a gateway token reaches
+  ceq holds("visit-gateway-token:F59", askedRoute(visitToken, TOOL, ROUTE) SOUP) = false if not reachable(ROUTE) .
+  eq holds("visit-gateway-token:F59", SOUP) = true [owise] .
+  *** @stmt F60 @c2194f0c runs listed with no repository are the own repository's; another is 403, floor not asked
+  ceq holds("visit-gateway-token:F60", runsAnswer(ARG, VERDICT) SOUP) = false
+    if (ARG =/= repoOther and VERDICT =/= "200") or (ARG == repoOther and VERDICT =/= "403") .
+  eq holds("visit-gateway-token:F60", runsAnswer(repoOther, VERDICT) floorAskedRuns(lib) SOUP) = false .
+  eq holds("visit-gateway-token:F60", runsAnswer(repoOther, VERDICT) floorAskedRuns(app) SOUP) = false .
+  eq holds("visit-gateway-token:F60", SOUP) = true [owise] .
+
+  eq say(bearer(SCOPES)) = "" .
+  eq say(mayAsk(ROUTE, TARGET)) = "" .
+  eq say(mayCall(CALLER, TOOL)) = "" .
+  eq say(mayList(ARG)) = "" .
+  eq say(done) = "" .
+  eq say(outcome(SCOPES, ROUTE, TARGET, VERDICT)) = "lore-api answers the request " + VERDICT + "." .
+  eq say(askedRoute(CALLER, TOOL, ROUTE)) = "The tool asks a lore-api route." .
+  eq say(toolRefused(CALLER, TOOL)) = "The gateway refuses the tool call." .
+  eq say(runsAnswer(ARG, VERDICT)) = "The list of runs is answered " + VERDICT + "." .
+  eq say(floorAskedRuns(app)) = "The floor is asked for the runs." .
+  eq say(floorAskedRuns(lib)) = "The floor is asked for another repository's runs." .
+  eq act('route-is-asked) = "A token asks a route." .
+  eq act('tool-is-called) = "A tool is called." .
+  eq act('runs-are-listed) = "The runs are listed." .
+  eq claim("visit-gateway-token:F41") = "only context:read and context:write grant anything." .
+  eq claim("visit-gateway-token:F42") = "another scope gets nothing." .
+  eq claim("visit-gateway-token:F43") = "a token with an empty scope is refused." .
+  eq claim("visit-gateway-token:F53") = "no unlisted route serves a gateway token." .
+  eq claim("visit-gateway-token:F54") = "only the run's repository is served." .
+  eq claim("visit-gateway-token:F55") = "read alone edits no plan and nothing retries a station." .
+  eq claim("visit-gateway-token:F56") = "withheld tools are a laptop's only." .
+  eq claim("visit-gateway-token:F59") = "no offered tool asks a route lore-api refuses." .
+  eq claim("visit-gateway-token:F60") = "a visit lists only its own repository's runs." .
+endm
