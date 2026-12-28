@@ -1,0 +1,34 @@
+*** Requests made and answered, noted one way by every spec, and the MCP tools by the names sayings spell them.
+fmod LORE-REQUESTS is
+  protecting LORE-FLOOR .
+
+  sort Tool .
+
+  *** the MCP tools several specs speak of; a spec that speaks of another adds a constructor and its name
+  ops assembleContext searchContext searchMemory queryGraph writeMemory writeEpisode : -> Tool [ctor] .
+
+  *** bookkeeping: the caller made the request, spelled as the sayings spell it ("POST /api/task")
+  op requested : Caller String -> Fact [ctor] .
+  *** bookkeeping: the status the caller's request was answered with, spelled as the sayings spell it ("403")
+  op answeredWith : Caller String String -> Fact [ctor] .
+
+  vars CALLER : Caller .
+  vars REQUEST STATUS : String .
+
+  *** a tool by its MCP name, which is also the request a saying names: answers("x:T1", called(searchMemory), ...)
+  op called : Tool -> String .
+  eq called(assembleContext) = "lore_assemble_context" .
+  eq called(searchContext) = "lore_search_context" .
+  eq called(searchMemory) = "lore_search_memory" .
+  eq called(queryGraph) = "lore_query_graph" .
+  eq called(writeMemory) = "lore_write_memory" .
+  eq called(writeEpisode) = "lore_write_episode" .
+
+  *** noted twice is noted once, so a world that repeats a request stays finite
+  eq requested(CALLER, REQUEST) requested(CALLER, REQUEST) = requested(CALLER, REQUEST) .
+  eq answeredWith(CALLER, REQUEST, STATUS) answeredWith(CALLER, REQUEST, STATUS) =
+    answeredWith(CALLER, REQUEST, STATUS) .
+
+  eq say(requested(CALLER, REQUEST)) = called(CALLER) + " asks " + REQUEST + "." .
+  eq say(answeredWith(CALLER, REQUEST, STATUS)) = REQUEST + " answers " + called(CALLER) + " with " + STATUS + "." .
+endfm

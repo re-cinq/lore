@@ -1,0 +1,800 @@
+[
+  {
+    "spec": "2-agent-memory",
+    "file": "safety.maude",
+    "private": "loreRepo otherRepo : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "the spec's two repositories become the shared two"
+  },
+  {
+    "spec": "2-agent-memory",
+    "file": "safety.maude",
+    "private": "repoName : Repo -> String",
+    "shared": "called : Repo -> String",
+    "note": ""
+  },
+  {
+    "spec": "context-evals",
+    "file": "running.maude",
+    "private": "repoOne repoTwo : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "the spec's two repositories become the shared two"
+  },
+  {
+    "spec": "daily-digest",
+    "file": "due.maude",
+    "private": "lore planner : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "the spec's two repositories become the shared two; lore also names a store elsewhere"
+  },
+  {
+    "spec": "daily-digest",
+    "file": "due.maude",
+    "private": "repoName : Repo -> String",
+    "shared": "called : Repo -> String",
+    "note": "the spec's sayings then spell acme/app, not lore"
+  },
+  {
+    "spec": "daily-digest",
+    "file": "due.maude",
+    "private": "optIn : Repo -> Fact",
+    "shared": "loopSwitch : Repo Loop Switch -> Fact",
+    "note": "optIn(REPO) is loopSwitch(REPO, digest, switchedOn); no fact stays the digest's off by omission"
+  },
+  {
+    "spec": "github-decides-repo-access",
+    "file": "person-lists.maude",
+    "private": "appRepo libRepo : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "same names; otherRepo stays the spec's own third constructor"
+  },
+  {
+    "spec": "github-decides-repo-access",
+    "file": "person-words.maude",
+    "private": "repoName : Repo -> String",
+    "shared": "called : Repo -> String",
+    "note": ""
+  },
+  {
+    "spec": "local-read-cache",
+    "file": "design.maude",
+    "private": "repoA repoB : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "the spec's two repositories become the shared two"
+  },
+  {
+    "spec": "lore-derived-code-graph",
+    "file": "spec.maude",
+    "private": "library consumer : -> Repo",
+    "shared": "libRepo appRepo : -> Repo",
+    "note": "library is libRepo, consumer is appRepo"
+  },
+  {
+    "spec": "lore-derived-code-graph",
+    "file": "spec.maude",
+    "private": "called : Repo -> String",
+    "shared": "called : Repo -> String",
+    "note": ""
+  },
+  {
+    "spec": "lore-derived-code-graph",
+    "file": "spec.maude",
+    "private": "onboarded : Repo -> Fact",
+    "shared": "repo : Repo Onboarding -> Fact",
+    "note": "onboarded(REPO) is repo(REPO, onboardingMerged)"
+  },
+  {
+    "spec": "repo-changelog",
+    "file": "tick.maude",
+    "private": "onboarded : Repo -> Fact",
+    "shared": "repo : Repo Onboarding -> Fact",
+    "note": "onboarded(REPO) is repo(REPO, onboardingMerged)"
+  },
+  {
+    "spec": "mcp-gateway-sign-in",
+    "file": "plan-tools.maude",
+    "private": "onboarded notOnboarded : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "the state moves out of the name: start with repo(appRepo, onboardingMerged) and no row for libRepo"
+  },
+  {
+    "spec": "pdlc-scorecard",
+    "file": "view.maude",
+    "private": "alpha beta : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "the spec's two repositories become the shared two"
+  },
+  {
+    "spec": "pdlc-scorecard",
+    "file": "view.maude",
+    "private": "repoName : Repo -> String",
+    "shared": "called : Repo -> String",
+    "note": ""
+  },
+  {
+    "spec": "repository-favicon-badges",
+    "file": "spec.maude",
+    "private": "called : Repo -> String",
+    "shared": "called : Repo -> String",
+    "note": "the spec's four repositories stay its own constructors, with their own names"
+  },
+  {
+    "spec": "secure-log-storage",
+    "file": "requirements.maude",
+    "private": "repoOne repoTwo : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "the spec's two repositories become the shared two"
+  },
+  {
+    "spec": "visit-gateway-token",
+    "file": "the-token.maude",
+    "private": "app lib : -> Repo",
+    "shared": "appRepo libRepo : -> Repo",
+    "note": "the spec's two repositories become the shared two"
+  },
+  {
+    "spec": "inbox",
+    "file": "sources.maude",
+    "private": "prOpen prMerged : -> PrState",
+    "shared": "onboardingPullOpen onboardingMerged : -> Onboarding",
+    "note": "the spec's PrState only ever describes the onboarding pull request"
+  },
+  {
+    "spec": "inbox",
+    "file": "sources.maude",
+    "private": "onboarding : PrState -> Fact",
+    "shared": "repo : Repo Onboarding -> Fact",
+    "note": "onboarding(prOpen) is repo(REPO, onboardingPullOpen), onboarding(prMerged) is repo(REPO, onboardingMerged); the repository becomes explicit"
+  },
+  {
+    "spec": "collaborative-feature-planning",
+    "file": "integration.maude",
+    "private": "anna ben : -> Person",
+    "shared": "anna ben : -> Person",
+    "note": "carl stays the spec's own third constructor"
+  },
+  {
+    "spec": "collaborative-feature-planning",
+    "file": "integration.maude",
+    "private": "called : Person -> String",
+    "shared": "called : Person -> String",
+    "note": "the spec adds the equation for carl"
+  },
+  {
+    "spec": "collaborative-feature-planning",
+    "file": "integration.maude",
+    "private": "signedIn : Person -> Fact",
+    "shared": "session : Person SessionState -> Fact",
+    "note": "signedIn(PERSON) is session(PERSON, sessionLive)"
+  },
+  {
+    "spec": "collaborative-feature-planning",
+    "file": "integration.maude",
+    "private": "author : Person -> Fact",
+    "shared": "planAuthor : Plan Person -> Fact",
+    "note": "the plan becomes explicit"
+  },
+  {
+    "spec": "daily-digest",
+    "file": "collected.maude",
+    "private": "anna ben : -> Person",
+    "shared": "anna ben : -> Person",
+    "note": ""
+  },
+  {
+    "spec": "inbox",
+    "file": "sources.maude",
+    "private": "anna ben : -> Member",
+    "shared": "anna ben : -> Person",
+    "note": "the sort becomes Person"
+  },
+  {
+    "spec": "inbox",
+    "file": "sources.maude",
+    "private": "member : Member -> Fact",
+    "shared": "member : Person -> Fact",
+    "note": "the sort becomes Person"
+  },
+  {
+    "spec": "inbox",
+    "file": "state.maude",
+    "private": "called : Member -> String",
+    "shared": "called : Person -> String",
+    "note": "the sort becomes Person"
+  },
+  {
+    "spec": "secure-log-storage",
+    "file": "requirements.maude",
+    "private": "anna ben : -> User",
+    "shared": "anna ben : -> Person",
+    "note": "the sort becomes Person"
+  },
+  {
+    "spec": "secure-log-storage",
+    "file": "requirements.maude",
+    "private": "access : User Repo -> Fact",
+    "shared": "access : Person Repo Level -> Fact",
+    "note": "access(USER, REPO) is access(PERSON, REPO, readLevel): the spec asks only whether the person can read the repository"
+  },
+  {
+    "spec": "pdlc-scorecard",
+    "file": "view.maude",
+    "private": "signedIn : -> Fact",
+    "shared": "session : Person SessionState -> Fact",
+    "note": "signedIn is session(anna, sessionLive): the one viewer becomes a named person"
+  },
+  {
+    "spec": "github-decides-repo-access",
+    "file": "levels.maude",
+    "private": "readLevel writeLevel maintainLevel adminLevel : -> Nat",
+    "shared": "readLevel writeLevel maintainLevel adminLevel : -> Level",
+    "note": "the numbers become rank(LEVEL); a comparison becomes atLeast"
+  },
+  {
+    "spec": "visit-gateway-token",
+    "file": "scopes.maude",
+    "private": "adminScope taskScope : -> Scope",
+    "shared": "adminScope taskScope : -> Scope",
+    "note": "contextRead and contextWrite (the-token.maude) stay the spec's own constructors of Scope"
+  },
+  {
+    "spec": "visit-gateway-token",
+    "file": "scopes.maude",
+    "private": "visitToken : -> Caller",
+    "shared": "asVisit : Visit -> Caller",
+    "note": "the visit becomes explicit"
+  },
+  {
+    "spec": "loop-pause",
+    "file": "pausing.maude",
+    "private": "implementation triage tickets upkeep review digest merge : -> Loop",
+    "shared": "implementation review merge triage upkeep digest tickets : -> Loop",
+    "note": ""
+  },
+  {
+    "spec": "loop-pause",
+    "file": "pausing.maude",
+    "private": "called : Loop -> String",
+    "shared": "called : Loop -> String",
+    "note": ""
+  },
+  {
+    "spec": "loop-pause",
+    "file": "pausing.maude",
+    "private": "loopPause : Loop End Cause -> Fact",
+    "shared": "loopPause : Repo Loop PauseCause PauseEnd -> Fact",
+    "note": "the repository comes first, and cause and end change places"
+  },
+  {
+    "spec": "loop-pause",
+    "file": "pausing.maude",
+    "private": "noEnd : -> End",
+    "shared": "noEnd : -> PauseEnd",
+    "note": ""
+  },
+  {
+    "spec": "loop-pause",
+    "file": "pausing.maude",
+    "private": "endsAt : Nat -> End",
+    "shared": "endsAt : Nat -> PauseEnd",
+    "note": ""
+  },
+  {
+    "spec": "loop-pause",
+    "file": "pausing.maude",
+    "private": "noCause : -> Cause",
+    "shared": "noCause : -> PauseCause",
+    "note": ""
+  },
+  {
+    "spec": "loop-pause",
+    "file": "pausing.maude",
+    "private": "causedBy : Item -> Cause",
+    "shared": "causedBy : Run -> PauseCause",
+    "note": "the item's run is the cause; the item itself stays the spec's"
+  },
+  {
+    "spec": "loop-pause",
+    "file": "pausing.maude",
+    "private": "loopOff : Loop -> Fact",
+    "shared": "loopSwitch : Repo Loop Switch -> Fact",
+    "note": "loopOff(LOOP) is loopSwitch(REPO, LOOP, switchedOff)"
+  },
+  {
+    "spec": "issue-triage",
+    "file": "requirements.maude",
+    "private": "switchOff : -> Fact",
+    "shared": "loopSwitch : Repo Loop Switch -> Fact",
+    "note": "switchOff is loopSwitch(REPO, triage, switchedOff); loop-pause's isOff then needs no case for triage"
+  },
+  {
+    "spec": "external-floor",
+    "file": "loop-driver.maude",
+    "private": "loopOff : -> Fact",
+    "shared": "loopSwitch : Repo Loop Switch -> Fact",
+    "note": "loopOff is loopSwitch(REPO, implementation, switchedOff)"
+  },
+  {
+    "spec": "platform-infrastructure",
+    "file": "github-port.maude",
+    "private": "loopOn loopOff : -> Fact",
+    "shared": "loopSwitch : Repo Loop Switch -> Fact",
+    "note": "loopSwitch(REPO, merge, switchedOn) and loopSwitch(REPO, merge, switchedOff): one fact, so both can no longer hold at once"
+  },
+  {
+    "spec": "loop-pause",
+    "file": "credit.maude",
+    "private": "implementationLine triageLine ticketsLine onboardLine : -> Line",
+    "shared": "implementationLine triageLine ticketsLine onboardLine : -> Line",
+    "note": ""
+  },
+  {
+    "spec": "loop-pause",
+    "file": "credit.maude",
+    "private": "codeReviewLine : -> Line",
+    "shared": "reviewLine : -> Line",
+    "note": ""
+  },
+  {
+    "spec": "daily-digest",
+    "file": "thread.maude",
+    "private": "runOne runTwo : -> Run",
+    "shared": "runOne runTwo : -> Run",
+    "note": "the same two runs"
+  },
+  {
+    "spec": "daily-digest",
+    "file": "thread.maude",
+    "private": "runName : Run -> String",
+    "shared": "called : Run -> String",
+    "note": ""
+  },
+  {
+    "spec": "pdlc-scorecard",
+    "file": "view.maude",
+    "private": "runOne runTwo : -> Run",
+    "shared": "runOne runTwo : -> Run",
+    "note": "runThree stays the spec's own"
+  },
+  {
+    "spec": "pdlc-scorecard",
+    "file": "view.maude",
+    "private": "runName : Run -> String",
+    "shared": "called : Run -> String",
+    "note": ""
+  },
+  {
+    "spec": "turn-level-transcript-store",
+    "file": "turn-view.maude",
+    "private": "runOne runTwo : -> Run",
+    "shared": "runOne runTwo : -> Run",
+    "note": "the same two runs"
+  },
+  {
+    "spec": "visit-gateway-token",
+    "file": "the-token.maude",
+    "private": "runOne runTwo : -> Run",
+    "shared": "runOne runTwo : -> Run",
+    "note": "the same two runs"
+  },
+  {
+    "spec": "web-ui-entity-compare",
+    "file": "compare.maude",
+    "private": "runName : Run -> String",
+    "shared": "called : Run -> String",
+    "note": "newerRun and olderRun may stay the spec's own constructors of Run"
+  },
+  {
+    "spec": "external-floor",
+    "file": "review-run.maude",
+    "private": "settledAs : Outcome -> Fact",
+    "shared": "run : Run Repo Line RunState -> Fact",
+    "note": "settledAs(OUTCOME) is run(RUN, REPO, reviewLine, settled(OUTCOME)); the shared settledAs is a lookup with another domain"
+  },
+  {
+    "spec": "external-floor",
+    "file": "review-run.maude",
+    "private": "success : -> Outcome",
+    "shared": "runSuccess : -> Outcome",
+    "note": "iterationMax and superseded stay the spec's own constructors of Outcome"
+  },
+  {
+    "spec": "external-floor",
+    "file": "review-run.maude",
+    "private": "atNode : Node -> Fact",
+    "shared": "visit : Visit VisitState -> Fact",
+    "note": "atNode(NODE) is visit(stationRun(RUN, NODE, ROUND), visitRunning); the sort Node becomes Station"
+  },
+  {
+    "spec": "external-floor",
+    "file": "merge.maude",
+    "private": "runSucceeded runCancelled : -> RunEnd",
+    "shared": "runSuccess runCancelled : -> Outcome",
+    "note": "runExhausted stays the spec's own constructor of Outcome"
+  },
+  {
+    "spec": "github-decides-repo-access",
+    "file": "onboard-run.maude",
+    "private": "runAt : Station -> Fact",
+    "shared": "visit : Visit VisitState -> Fact",
+    "note": "runAt(STATION) is visit(stationRun(RUN, STATION, 1), visitRunning)"
+  },
+  {
+    "spec": "inbox",
+    "file": "sources.maude",
+    "private": "visit : Station -> Fact",
+    "shared": "visit : Visit VisitState -> Fact",
+    "note": "a human station waiting: visit(stationRun(RUN, STATION, 1), visitWaiting)"
+  },
+  {
+    "spec": "visit-gateway-token",
+    "file": "the-token.maude",
+    "private": "visit : Visit Phase -> Fact",
+    "shared": "visit : Visit VisitState -> Fact",
+    "note": "waiting, running and finished become visitWaiting, visitRunning and visitSucceeded; cancelled and lost stay the spec's own constructors of VisitState; oneVisit, twoVisit and threeVisit become stationRun terms"
+  },
+  {
+    "spec": "run-failure-visibility",
+    "file": "run-outcome.maude",
+    "private": "succeeded failure : -> Outcome",
+    "shared": "runSuccess runFailure : -> Outcome",
+    "note": "noOutcome goes: a run with no outcome is not settled"
+  },
+  {
+    "spec": "issue-triage",
+    "file": "reproduction.maude",
+    "private": "first second : -> Issue",
+    "shared": "issueNo : Repo Nat -> Issue",
+    "note": "issueNo(appRepo, 1) and issueNo(appRepo, 2); childOf stays the spec's own"
+  },
+  {
+    "spec": "issue-triage",
+    "file": "reproduction.maude",
+    "private": "label : Issue Label -> Fact",
+    "shared": "labelled : Issue Label -> Fact",
+    "note": ""
+  },
+  {
+    "spec": "issue-triage",
+    "file": "reproduction.maude",
+    "private": "needsTriage implementationLabel priorityLabel : -> Label",
+    "shared": "needsTriageLabel implementationLabel priorityLabel : -> Label",
+    "note": "the other nine labels stay the spec's own constructors of Label"
+  },
+  {
+    "spec": "issue-triage",
+    "file": "reproduction.maude",
+    "private": "named : Label -> String",
+    "shared": "called : Label -> String",
+    "note": "the spec spells priorityLabel priority, the vocabulary priority:*: one of the two must give way"
+  },
+  {
+    "spec": "issue-triage",
+    "file": "reproduction.maude",
+    "private": "called : Issue -> String",
+    "shared": "called : Issue -> String",
+    "note": ""
+  },
+  {
+    "spec": "issue-triage",
+    "file": "obsolete.maude",
+    "private": "closed : Issue -> Fact",
+    "shared": "issue : Issue IssueState -> Fact",
+    "note": "closed(ISSUE) is issue(ISSUE, issueClosed)"
+  },
+  {
+    "spec": "external-floor",
+    "file": "loop-driver.maude",
+    "private": "ticketSeven ticketNine : -> Ticket",
+    "shared": "issueNo : Repo Nat -> Issue",
+    "note": "issueNo(appRepo, 7) and issueNo(appRepo, 9); the sort Ticket becomes Issue"
+  },
+  {
+    "spec": "loop-pause",
+    "file": "queued.maude",
+    "private": "blockedLabel : -> Fact",
+    "shared": "labelled : Issue Label -> Fact",
+    "note": "blockedLabel is labelled(ISSUE, blockedLabel): the ticket becomes explicit"
+  },
+  {
+    "spec": "platform-infrastructure",
+    "file": "github-client.maude",
+    "private": "openPr draftPr mergedPr closedPr : -> PrState",
+    "shared": "pullOpen pullDraft pullMerged pullClosed : -> PullState",
+    "note": ""
+  },
+  {
+    "spec": "platform-infrastructure",
+    "file": "github-client.maude",
+    "private": "noChecks stillRunning allPassed oneFailed : -> Checks",
+    "shared": "noChecks checksRunning checksPassed checksFailed : -> Checks",
+    "note": ""
+  },
+  {
+    "spec": "platform-infrastructure",
+    "file": "github-client.maude",
+    "private": "noReview approval changesAsked : -> Review",
+    "shared": "noReview reviewApproved changesRequested : -> Review",
+    "note": "approvalAndChanges stays the spec's own constructor of Review"
+  },
+  {
+    "spec": "platform-infrastructure",
+    "file": "github-client.maude",
+    "private": "pull : PrState Checks Review -> Fact",
+    "shared": "pull : Pull PullState -> Fact",
+    "note": "one fact becomes three on one pull request: pull(PULL, STATE) checks(PULL, CHECKS) reviewOf(PULL, REVIEW)"
+  },
+  {
+    "spec": "in-the-ui-we-show-that-a-pr-ha",
+    "file": "approach.maude",
+    "private": "failing pending passing : -> Checks",
+    "shared": "checksFailed checksRunning checksPassed : -> Checks",
+    "note": ""
+  },
+  {
+    "spec": "in-the-ui-we-show-that-a-pr-ha",
+    "file": "approach.maude",
+    "private": "noReview changesAsked approval : -> Review",
+    "shared": "noReview changesRequested reviewApproved : -> Review",
+    "note": ""
+  },
+  {
+    "spec": "in-the-ui-we-show-that-a-pr-ha",
+    "file": "approach.maude",
+    "private": "onGithub : Pull -> Fact",
+    "shared": "pull : Pull PullState -> Fact",
+    "note": "onGithub(pull(LIFE, DRAFT, CHECKS, REVIEW)) is pull(PULL, STATE) checks(PULL, CHECKS) reviewOf(PULL, REVIEW); stillOpen with isDraft is pullDraft, with ready pullOpen, wasMerged pullMerged, wasClosed pullClosed"
+  },
+  {
+    "spec": "external-floor",
+    "file": "recheck.maude",
+    "private": "noChecks runningChecks redChecks greenChecks : -> Checks",
+    "shared": "noChecks checksRunning checksFailed checksPassed : -> Checks",
+    "note": ""
+  },
+  {
+    "spec": "external-floor",
+    "file": "recheck.maude",
+    "private": "checks : Checks -> Fact",
+    "shared": "checks : Pull Checks -> Fact",
+    "note": "the pull request becomes explicit"
+  },
+  {
+    "spec": "secure-log-storage",
+    "file": "requirements.maude",
+    "private": "jobOne : -> Task",
+    "shared": "taskOne : -> Task",
+    "note": ""
+  },
+  {
+    "spec": "secure-log-storage",
+    "file": "requirements.maude",
+    "private": "running completed : Task -> Fact",
+    "shared": "task : Task Repo TaskState -> Fact",
+    "note": "running(TASK) is task(TASK, REPO, taskRunning), completed(TASK) is task(TASK, REPO, taskCompleted)"
+  },
+  {
+    "spec": "secure-log-storage",
+    "file": "requirements.maude",
+    "private": "targets : Task Repo -> Fact",
+    "shared": "task : Task Repo TaskState -> Fact",
+    "note": "the repository a task targets is the one its task fact names"
+  },
+  {
+    "spec": "turn-level-transcript-store",
+    "file": "table.maude",
+    "private": "taskOne : -> Task",
+    "shared": "taskOne : -> Task",
+    "note": "noTask stays the spec's own"
+  },
+  {
+    "spec": "external-floor",
+    "file": "onboard.maude",
+    "private": "taskRunning taskPending taskCompleted taskFailed : -> Fact",
+    "shared": "task : Task Repo TaskState -> Fact",
+    "note": "each is task(TASK, REPO, <the state of the same name>)"
+  },
+  {
+    "spec": "collaborative-feature-planning",
+    "file": "access.maude",
+    "private": "planOne planTwo : -> Plan",
+    "shared": "planOne planTwo : -> Plan",
+    "note": ""
+  },
+  {
+    "spec": "inbox",
+    "file": "sources.maude",
+    "private": "draft inReview approved : -> PlanStatus",
+    "shared": "planDrafting planInReview planApproved : -> PlanState",
+    "note": ""
+  },
+  {
+    "spec": "inbox",
+    "file": "sources.maude",
+    "private": "plan : PlanStatus -> Fact",
+    "shared": "plan : Plan Repo PlanState -> Fact",
+    "note": "draft, inReview and approved become planDrafting, planInReview and planApproved"
+  },
+  {
+    "spec": "external-floor",
+    "file": "plan-verbs.maude",
+    "private": "planDraft planApproved : -> Fact",
+    "shared": "plan : Plan Repo PlanState -> Fact",
+    "note": "plan(PLAN, REPO, planDrafting) and plan(PLAN, REPO, planApproved)"
+  },
+  {
+    "spec": "spec-status-upkeep",
+    "file": "ladder.maude",
+    "private": "specFile adrFile otherFile : -> DocKind",
+    "shared": "specDoc adrDoc otherDoc : -> DocKind",
+    "note": ""
+  },
+  {
+    "spec": "spec-status-upkeep",
+    "file": "ladder.maude",
+    "private": "draft inProgress shipped rejected retired noStatus : -> Status",
+    "shared": "statusDraft statusInProgress statusShipped statusRejected statusRetired noStatus : -> DocStatus",
+    "note": "absent and unknownWord stay the spec's own constructors of DocStatus"
+  },
+  {
+    "spec": "context-evals",
+    "file": "documents.maude",
+    "private": "adr specFile otherFile : -> DocKind",
+    "shared": "adrDoc specDoc otherDoc : -> DocKind",
+    "note": ""
+  },
+  {
+    "spec": "context-evals",
+    "file": "documents.maude",
+    "private": "shipped retired rejected : -> Standing",
+    "shared": "statusShipped statusRetired statusRejected : -> DocStatus",
+    "note": "accepted, superseded, deprecated and unstated stay the spec's own constructors of DocStatus"
+  },
+  {
+    "spec": "graph-context-assembly",
+    "file": "acceptance.maude",
+    "private": "violated untested : -> Signal",
+    "shared": "violated untested : -> Coverage",
+    "note": "normal stays the spec's own"
+  },
+  {
+    "spec": "query-trace-tool",
+    "file": "interface.maude",
+    "private": "violated untested : -> Flag",
+    "shared": "violated untested : -> Coverage",
+    "note": "drifted and clean stay the spec's own"
+  },
+  {
+    "spec": "project-test-interface",
+    "file": "solution.maude",
+    "private": "violated : Statement Reason -> Fact",
+    "shared": "statement : Statement Coverage -> Fact",
+    "note": "violated(STATEMENT, REASON) is statement(STATEMENT, violated); the reason stays a fact of the spec"
+  },
+  {
+    "spec": "2-agent-memory",
+    "file": "memory.maude",
+    "private": "alpha beta : -> Agent",
+    "shared": "agentOne agentTwo : -> AgentId",
+    "note": "the sort becomes AgentId: the glossary keeps Agent for a run"
+  },
+  {
+    "spec": "2-agent-memory",
+    "file": "memory.maude",
+    "private": "live deleted expired : -> Status",
+    "shared": "memoryLive memoryDeleted memoryExpired : -> MemoryState",
+    "note": ""
+  },
+  {
+    "spec": "2-agent-memory",
+    "file": "memory.maude",
+    "private": "memory : Agent Key Nat Status -> Fact",
+    "shared": "memory : AgentId Key MemoryState -> Fact",
+    "note": "the version number moves to a fact of the spec's own"
+  },
+  {
+    "spec": "2-agent-memory",
+    "file": "facts.maude",
+    "private": "factRow : FactId Confidence Validity -> Fact",
+    "shared": "factRow : FactId Confidence Validity -> Fact",
+    "note": ""
+  },
+  {
+    "spec": "2-agent-memory",
+    "file": "facts.maude",
+    "private": "verified observed inferred stale : -> Confidence",
+    "shared": "tierVerified tierObserved tierInferred tierStale : -> Confidence",
+    "note": ""
+  },
+  {
+    "spec": "2-agent-memory",
+    "file": "facts.maude",
+    "private": "current : -> Validity",
+    "shared": "validNow : -> Validity",
+    "note": "supersededBy(FACT) stays the spec's own constructor of Validity"
+  },
+  {
+    "spec": "hippo-memory-adaptations",
+    "file": "confidence.maude",
+    "private": "verified observed inferred stale : -> Tier",
+    "shared": "tierVerified tierObserved tierInferred tierStale : -> Confidence",
+    "note": ""
+  },
+  {
+    "spec": "live-knowledge-graph",
+    "file": "schema.maude",
+    "private": "live ended : -> Validity",
+    "shared": "validNow invalidated : -> Validity",
+    "note": ""
+  },
+  {
+    "spec": "graph-augmented-search",
+    "file": "neighbors.maude",
+    "private": "active retired : -> Validity",
+    "shared": "validNow invalidated : -> Validity",
+    "note": ""
+  },
+  {
+    "spec": "graph-augmented-search",
+    "file": "neighbors.maude",
+    "private": "edge : Link Validity -> Fact",
+    "shared": "edge : Entity String Entity Validity -> Fact",
+    "note": "edge(link(NODE, RELATION, TARGET), VALIDITY) is edge(NODE, RELATION, TARGET, VALIDITY); the sort Node becomes Entity"
+  },
+  {
+    "spec": "graph-augmented-search",
+    "file": "detection.maude",
+    "private": "entity : Node -> Fact",
+    "shared": "entity : Entity -> Fact",
+    "note": "the sort Node becomes Entity"
+  },
+  {
+    "spec": "context-assembly",
+    "file": "default-assembly.maude",
+    "private": "lore utopia both : -> Backend",
+    "shared": "loreStore utopiaStore bothStores : -> Backend",
+    "note": "unset and dgraph stay the spec's own constructors of Backend"
+  },
+  {
+    "spec": "context-assembly",
+    "file": "default-assembly.maude",
+    "private": "named : Backend -> String",
+    "shared": "called : Backend -> String",
+    "note": ""
+  },
+  {
+    "spec": "graph-context-assembly",
+    "file": "wiring.maude",
+    "private": "lore utopia both : -> Backend",
+    "shared": "loreStore utopiaStore bothStores : -> Backend",
+    "note": ""
+  },
+  {
+    "spec": "local-read-cache",
+    "file": "design.maude",
+    "private": "searchMemory queryGraph assembleContext : -> Tool",
+    "shared": "searchMemory queryGraph assembleContext : -> Tool",
+    "note": "the spec's other tools stay its own constructors of Tool"
+  },
+  {
+    "spec": "retrieval-benchmarks",
+    "file": "tracking.maude",
+    "private": "searchMemory queryGraph assembleContext : -> Tool",
+    "shared": "searchMemory queryGraph assembleContext : -> Tool",
+    "note": "the spec's other tools stay its own constructors of Tool"
+  },
+  {
+    "spec": "visit-gateway-token",
+    "file": "scopes.maude",
+    "private": "assembleContext : -> Tool",
+    "shared": "assembleContext : -> Tool",
+    "note": "the spec's other tools stay its own constructors of Tool"
+  },
+  {
+    "spec": "session-tracking",
+    "file": "ring-buffer.maude",
+    "private": "called : Tool -> String",
+    "shared": "called : Tool -> String",
+    "note": "the spec adds the equations for its own two tools"
+  }
+]

@@ -1,0 +1,80 @@
+*** Agent memory and context: memories, episodes, extracted facts, the knowledge graph, the store context is read from.
+fmod LORE-MEMORY is
+  protecting LORE-REPOSITORIES .
+
+  sorts AgentId Key MemoryState FactId Confidence Validity Entity Backend .
+
+  *** the identity memories are kept under (agent_id): a session in the glossary's words, not an Agent run
+  ops agentOne agentTwo : -> AgentId [ctor] .
+  *** Key, a memory's key, and FactId have no constructor here: a spec declares the ones it speaks of.
+  *** How a memory stands
+  ops memoryLive memoryDeleted memoryExpired : -> MemoryState [ctor] .
+  *** a fact's confidence tier
+  ops tierVerified tierObserved tierInferred tierStale : -> Confidence [ctor] .
+  *** a fact or an edge is valid now, or was invalidated; what replaced it is a spec's to add
+  ops validNow invalidated : -> Validity [ctor] .
+  *** Entity, a node of the knowledge graph, has no constructor here either.
+  *** The store context and search read from; a spec that names another adds a constructor
+  ops loreStore utopiaStore bothStores : -> Backend [ctor] .
+
+  *** a memory of that agent under that key
+  op memory : AgentId Key MemoryState -> Fact [ctor] .
+  *** an episode that agent wrote: its source and its ref
+  op episode : AgentId String String -> Fact [ctor] .
+  *** an extracted fact, with its tier and whether it is still valid
+  op factRow : FactId Confidence Validity -> Fact [ctor] .
+  *** a node of the knowledge graph
+  op entity : Entity -> Fact [ctor] .
+  *** an edge of the knowledge graph: from, relation, to, whether it is still valid
+  op edge : Entity String Entity Validity -> Fact [ctor] .
+  *** the knowledge layer the repository's settings name
+  op knowledgeLayer : Repo Backend -> Fact [ctor] .
+
+  vars AGENT : AgentId .
+  vars KEY : Key .
+  vars STATE : MemoryState .
+  vars SOURCE REF RELATION : String .
+  vars ITEM : FactId .
+  vars TIER : Confidence .
+  vars VALIDITY : Validity .
+  vars NODE TARGET : Entity .
+  vars REPO : Repo .
+  vars BACKEND : Backend .
+  vars SOUP : Soup .
+
+  op called : AgentId -> String .
+  eq called(agentOne) = "agent one" .
+  eq called(agentTwo) = "agent two" .
+
+  *** a tier and a store as Lore spells them
+  op called : Confidence -> String .
+  eq called(tierVerified) = "verified" .
+  eq called(tierObserved) = "observed" .
+  eq called(tierInferred) = "inferred" .
+  eq called(tierStale) = "stale" .
+  op called : Backend -> String .
+  eq called(loreStore) = "lore" .
+  eq called(utopiaStore) = "utopia" .
+  eq called(bothStores) = "both" .
+
+  *** the agent has a live memory under the key
+  op remembers : AgentId Key Soup -> Bool .
+  eq remembers(AGENT, KEY, SOUP) = has(memory(AGENT, KEY, memoryLive), SOUP) .
+
+  *** the fact is in the store and still valid, whatever its tier
+  op validFact : FactId Soup -> Bool .
+  eq validFact(ITEM, factRow(ITEM, TIER, validNow) SOUP) = true .
+  eq validFact(ITEM, SOUP) = false [owise] .
+
+  eq say(memory(AGENT, KEY, STATE)) =
+    called(AGENT) + " has a memory that is " +
+    (if STATE == memoryLive then "live." else "no longer live." fi) .
+  eq say(episode(AGENT, SOURCE, REF)) = called(AGENT) + " wrote an episode from " + SOURCE + " " + REF + "." .
+  eq say(factRow(ITEM, TIER, VALIDITY)) =
+    "A " + called(TIER) + " fact is " + (if VALIDITY == validNow then "valid." else "invalidated." fi) .
+  eq say(entity(NODE)) = "The knowledge graph holds an entity." .
+  eq say(edge(NODE, RELATION, TARGET, VALIDITY)) =
+    "The knowledge graph holds an edge " + RELATION +
+    (if VALIDITY == validNow then " that is valid." else " that was invalidated." fi) .
+  eq say(knowledgeLayer(REPO, BACKEND)) = "The knowledge layer of " + called(REPO) + " is " + called(BACKEND) + "." .
+endfm

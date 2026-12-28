@@ -1,0 +1,79 @@
+*** Plans, and the documents they become: specs and ADRs with a status, and the statements a spec makes.
+fmod LORE-PLANS is
+  protecting LORE-PEOPLE .
+
+  sorts Plan PlanState Doc DocKind DocStatus Statement Coverage .
+
+  *** two plans any model may use
+  ops planOne planTwo : -> Plan [ctor] .
+  *** where a plan stands; a spec that needs a finer state adds a constructor
+  ops planDrafting planInReview planApproved : -> PlanState [ctor] .
+  *** a document is known by its repository and its path
+  op docAt : Repo String -> Doc [ctor] .
+  ops specDoc adrDoc otherDoc : -> DocKind [ctor] .
+  *** the Status row of a document's header; noStatus is a header without one
+  ops statusDraft statusInProgress statusImplemented statusShipped statusRejected statusRetired : -> DocStatus [ctor] .
+  op noStatus : -> DocStatus [ctor] .
+  *** a statement is known by its document and the line it starts on
+  op statementAt : Doc Nat -> Statement [ctor] .
+  *** what the tests say of a statement: no test linked, linked and not run, a linked test passes, one fails
+  ops unlinked untested validated violated : -> Coverage [ctor] .
+
+  *** the plan, the repository it is for, where it stands
+  op plan : Plan Repo PlanState -> Fact [ctor] .
+  *** who wrote the plan
+  op planAuthor : Plan Person -> Fact [ctor] .
+  *** the document is on the default branch, with its kind and status
+  op document : Doc DocKind DocStatus -> Fact [ctor] .
+  *** the statement and what the tests say of it
+  op statement : Statement Coverage -> Fact [ctor] .
+
+  vars PLAN : Plan .
+  vars REPO : Repo .
+  vars PHASE : PlanState .
+  vars PERSON : Person .
+  vars DOC : Doc .
+  vars KIND : DocKind .
+  vars STATUS : DocStatus .
+  vars PATH : String .
+  vars LINE : Nat .
+  vars CLAIM : Statement .
+  vars COVERAGE : Coverage .
+
+  op called : Plan -> String .
+  eq called(planOne) = "plan one" .
+  eq called(planTwo) = "plan two" .
+
+  op called : Doc -> String .
+  eq called(docAt(REPO, PATH)) = PATH + " of " + called(REPO) .
+
+  op called : Statement -> String .
+  eq called(statementAt(DOC, LINE)) = "statement at line " + string(LINE, 10) + " of " + called(DOC) .
+
+  *** a status as the header spells it
+  op called : DocStatus -> String .
+  eq called(statusDraft) = "Draft" .
+  eq called(statusInProgress) = "In Progress" .
+  eq called(statusImplemented) = "Implemented" .
+  eq called(statusShipped) = "Shipped" .
+  eq called(statusRejected) = "Rejected" .
+  eq called(statusRetired) = "Retired" .
+  eq called(noStatus) = "no status" .
+
+  *** a plan state and a coverage as a phrase says them
+  op described : PlanState -> String .
+  eq described(planDrafting) = "is being drafted" .
+  eq described(planInReview) = "is in review" .
+  eq described(planApproved) = "is approved" .
+  eq described(PHASE) = "changed" [owise] .
+  op described : Coverage -> String .
+  eq described(unlinked) = "links no test" .
+  eq described(untested) = "links a test that has not run" .
+  eq described(validated) = "is validated by a passing test" .
+  eq described(violated) = "is violated by a failing test" .
+
+  eq say(plan(PLAN, REPO, PHASE)) = "The " + called(PLAN) + " for " + called(REPO) + " " + described(PHASE) + "." .
+  eq say(planAuthor(PLAN, PERSON)) = called(PERSON) + " wrote the " + called(PLAN) + "." .
+  eq say(document(DOC, KIND, STATUS)) = "The document " + called(DOC) + " has the status " + called(STATUS) + "." .
+  eq say(statement(CLAIM, COVERAGE)) = "The " + called(CLAIM) + " " + described(COVERAGE) + "." .
+endfm

@@ -1,0 +1,45 @@
+*** Pipeline tasks: the record Lore keeps of one piece of work on a repository (pipeline.tasks).
+fmod LORE-TASKS is
+  protecting LORE-FLOOR .
+
+  sorts Task TaskState .
+
+  *** two tasks any model may use
+  ops taskOne taskTwo : -> Task [ctor] .
+  *** where a task stands; a spec that needs a finer state (claimed, awaiting approval) adds a constructor
+  ops taskPending taskRunning taskCompleted taskFailed taskCancelled : -> TaskState [ctor] .
+
+  *** the task, the repository it is for, where it stands
+  op task : Task Repo TaskState -> Fact [ctor] .
+  *** the run works on the task
+  op onTask : Run Task -> Fact [ctor] .
+
+  vars TASK : Task .
+  vars REPO : Repo .
+  vars STAGE : TaskState .
+  vars RUN : Run .
+  vars SOUP : Soup .
+
+  op called : Task -> String .
+  eq called(taskOne) = "task one" .
+  eq called(taskTwo) = "task two" .
+
+  *** the task has ended: completed, failed or cancelled
+  op taskEnded : Task Soup -> Bool .
+  eq taskEnded(TASK, task(TASK, REPO, taskCompleted) SOUP) = true .
+  eq taskEnded(TASK, task(TASK, REPO, taskFailed) SOUP) = true .
+  eq taskEnded(TASK, task(TASK, REPO, taskCancelled) SOUP) = true .
+  eq taskEnded(TASK, SOUP) = false [owise] .
+
+  *** a task state as a phrase says it
+  op described : TaskState -> String .
+  eq described(taskPending) = "is pending" .
+  eq described(taskRunning) = "is running" .
+  eq described(taskCompleted) = "is completed" .
+  eq described(taskFailed) = "failed" .
+  eq described(taskCancelled) = "was cancelled" .
+  eq described(STAGE) = "changed" [owise] .
+
+  eq say(task(TASK, REPO, STAGE)) = "The " + called(TASK) + " for " + called(REPO) + " " + described(STAGE) + "." .
+  eq say(onTask(RUN, TASK)) = "The " + called(RUN) + " works on the " + called(TASK) + "." .
+endfm

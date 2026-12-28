@@ -1,0 +1,21 @@
+*** Loads the shared vocabulary of Lore's specs, in the order its modules lean on each other, after the kernel.
+load repositories.maude
+load people.maude
+load floor.maude
+load loops.maude
+load tickets.maude
+load pulls.maude
+load tasks.maude
+load plans.maude
+load memory.maude
+load requests.maude
+
+*** The whole vocabulary under one name; a spec includes this, or only the modules it speaks of.
+fmod LORE-VOCABULARY is
+  protecting LORE-LOOPS .
+  protecting LORE-PULLS .
+  protecting LORE-TASKS .
+  protecting LORE-PLANS .
+  protecting LORE-MEMORY .
+  protecting LORE-REQUESTS .
+endfm

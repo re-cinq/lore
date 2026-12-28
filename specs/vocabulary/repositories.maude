@@ -1,0 +1,48 @@
+*** Repositories: which ones Lore holds a row for, and how far the onboarding of each got. It decides nothing.
+fmod LORE-REPOSITORIES is
+  protecting PHRASES .
+
+  sorts Repo Onboarding .
+
+  *** two repositories any model may use; a spec that needs a third adds a constructor
+  ops appRepo libRepo : -> Repo [ctor] .
+  *** how far onboarding got: never tried, its run walks, its pull request is open, merged, or it failed;
+  *** a spec that needs a finer step adds a constructor
+  ops neverOnboarded onboardingStarted onboardingPullOpen onboardingMerged onboardingFailed : -> Onboarding [ctor] .
+
+  *** Lore holds a row for the repository (lore.repos), with how far its onboarding got
+  op repo : Repo Onboarding -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars STAGE : Onboarding .
+  vars SOUP : Soup .
+
+  *** the name sayings and phrases spell a repository by: owner/name
+  op called : Repo -> String .
+  eq called(appRepo) = "acme/app" .
+  eq called(libRepo) = "acme/lib" .
+
+  *** Lore holds a row for the repository
+  op known : Repo Soup -> Bool .
+  eq known(REPO, repo(REPO, STAGE) SOUP) = true .
+  eq known(REPO, SOUP) = false [owise] .
+
+  *** how far the repository's onboarding got; neverOnboarded when Lore holds no row
+  op onboardingOf : Repo Soup -> Onboarding .
+  eq onboardingOf(REPO, repo(REPO, STAGE) SOUP) = STAGE .
+  eq onboardingOf(REPO, SOUP) = neverOnboarded [owise] .
+
+  *** the repository is onboarded: its onboarding pull request is merged
+  op isOnboarded : Repo Soup -> Bool .
+  eq isOnboarded(REPO, SOUP) = onboardingOf(REPO, SOUP) == onboardingMerged .
+
+  *** an onboarding stage as a phrase says it
+  op described : Onboarding -> String .
+  eq described(neverOnboarded) = "nobody has tried to onboard it" .
+  eq described(onboardingStarted) = "its onboarding is running" .
+  eq described(onboardingPullOpen) = "its onboarding pull request is open" .
+  eq described(onboardingMerged) = "its onboarding pull request is merged" .
+  eq described(onboardingFailed) = "its onboarding failed" .
+
+  eq say(repo(REPO, STAGE)) = "Lore holds a row for " + called(REPO) + ": " + described(STAGE) + "." .
+endfm

@@ -1,0 +1,93 @@
+*** People and other callers: who is signed in, what GitHub lets a person do on a repository, what a token carries.
+fmod LORE-PEOPLE is
+  protecting LORE-REPOSITORIES .
+
+  sorts Person Level Caller Scope SessionState .
+
+  *** two people any model may use; a spec that needs a third adds a constructor
+  ops anna ben : -> Person [ctor] .
+  *** GitHub's permission levels on a repository, lowest first
+  ops noAccess readLevel triageLevel writeLevel maintainLevel adminLevel : -> Level [ctor] .
+  *** who makes a request: a person on their session, a service on its token, somebody with no credential;
+  *** the floor adds an agent on its visit token, and a spec that tells more callers apart adds a constructor
+  op asPerson : Person -> Caller [ctor] .
+  ops asService asNobody : -> Caller [ctor] .
+  *** the scopes a Lore token carries; a spec that reads another scope adds a constructor
+  ops readScope writeScope taskScope webhookScope adminScope : -> Scope [ctor] .
+  *** a web session is live or ended; why it ended (expired, revoked) is a spec's to add
+  ops sessionLive sessionEnded : -> SessionState [ctor] .
+
+  *** the person is a member of the GitHub organisation
+  op member : Person -> Fact [ctor] .
+  *** the person's web session and how it stands
+  op session : Person SessionState -> Fact [ctor] .
+  *** what GitHub says the person may do on the repository
+  op access : Person Repo Level -> Fact [ctor] .
+  *** the caller's token carries the scope
+  op carries : Caller Scope -> Fact [ctor] .
+
+  vars PERSON : Person .
+  vars REPO : Repo .
+  vars LEVEL NEEDED : Level .
+  vars CALLER : Caller .
+  vars SCOPE : Scope .
+  vars STATE : SessionState .
+  vars SOUP : Soup .
+
+  op called : Person -> String .
+  eq called(anna) = "Anna" .
+  eq called(ben) = "Ben" .
+
+  op called : Caller -> String .
+  eq called(asPerson(PERSON)) = called(PERSON) .
+  eq called(asService) = "a service" .
+  eq called(asNobody) = "a caller with no credential" .
+
+  *** a level and a scope as GitHub and Lore spell them
+  op called : Level -> String .
+  eq called(noAccess) = "none" .
+  eq called(readLevel) = "read" .
+  eq called(triageLevel) = "triage" .
+  eq called(writeLevel) = "write" .
+  eq called(maintainLevel) = "maintain" .
+  eq called(adminLevel) = "admin" .
+  op called : Scope -> String .
+  eq called(readScope) = "read" .
+  eq called(writeScope) = "write" .
+  eq called(taskScope) = "task" .
+  eq called(webhookScope) = "webhook" .
+  eq called(adminScope) = "admin" .
+
+  *** where a level sits in GitHub's order; a spec that adds a level gives it a rank
+  op rank : Level -> Nat .
+  eq rank(noAccess) = 0 .
+  eq rank(readLevel) = 1 .
+  eq rank(triageLevel) = 2 .
+  eq rank(writeLevel) = 3 .
+  eq rank(maintainLevel) = 4 .
+  eq rank(adminLevel) = 5 .
+
+  *** the first level allows everything the second does
+  op atLeast : Level Level -> Bool .
+  eq atLeast(LEVEL, NEEDED) = rank(LEVEL) >= rank(NEEDED) .
+
+  *** the person's level on the repository; noAccess when GitHub says nothing
+  op levelOf : Person Repo Soup -> Level .
+  eq levelOf(PERSON, REPO, access(PERSON, REPO, LEVEL) SOUP) = LEVEL .
+  eq levelOf(PERSON, REPO, SOUP) = noAccess [owise] .
+
+  *** the person's level on the repository reaches the needed one
+  op may : Person Repo Level Soup -> Bool .
+  eq may(PERSON, REPO, NEEDED, SOUP) = atLeast(levelOf(PERSON, REPO, SOUP), NEEDED) .
+
+  *** the person has a live session
+  op signedIn : Person Soup -> Bool .
+  eq signedIn(PERSON, SOUP) = has(session(PERSON, sessionLive), SOUP) .
+
+  eq say(member(PERSON)) = called(PERSON) + " is a member of the organisation." .
+  eq say(session(PERSON, STATE)) =
+    called(PERSON) + (if STATE == sessionLive then " is signed in." else " has a session that ended." fi) .
+  eq say(access(PERSON, REPO, LEVEL)) =
+    "GitHub gives " + called(PERSON) + " the level " + called(LEVEL) + " on " + called(REPO) + "." .
+  eq say(carries(CALLER, SCOPE)) = "The token of " + called(CALLER) + " carries the scope " + called(SCOPE) + "." .
+endfm

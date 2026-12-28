@@ -1,0 +1,111 @@
+*** The floor in the glossary's words: AssemblyLines, AssemblyRuns, Stations and StationRuns (visits).
+fmod LORE-FLOOR is
+  protecting LORE-PEOPLE .
+
+  sorts Line Run RunState Outcome Station Visit VisitState .
+
+  *** AssemblyLine, the blueprint: the lines several specs name; a spec that names another adds a constructor
+  ops implementationLine reviewLine mergeLine triageLine upkeepLine ticketsLine digestLine : -> Line [ctor] .
+  ops onboardLine : -> Line [ctor] .
+  *** planning has one line per button of the plan page
+  ops planCreateLine planRefineLine planValidateLine planPrototypeLine planApproveLine : -> Line [ctor] .
+  *** AssemblyRun, one execution of a line: two runs any model may use
+  ops runOne runTwo : -> Run [ctor] .
+  *** where a run stands: queued, walking its stations, or settled with an outcome
+  ops runQueued runWalking : -> RunState [ctor] .
+  op settled : Outcome -> RunState [ctor] .
+  *** how a run settled; a spec that tells more outcomes apart (superseded, out of rounds) adds a constructor
+  ops runSuccess runFailure runCancelled : -> Outcome [ctor] .
+  *** Station, one node of a line, has no constructor here: each line has its own, so a spec declares the
+  *** stations it speaks of. StationRun, one visit to a station within a run: run, station, iteration
+  op stationRun : Run Station Nat -> Visit [ctor] .
+  *** how a visit stands; waiting is a human station waiting on a person; a finer end is a spec's to add
+  ops visitRunning visitWaiting visitSucceeded visitFailed : -> VisitState [ctor] .
+  *** an agent calling on the token of its visit
+  op asVisit : Visit -> Caller [ctor] .
+
+  *** a run: which repository it works on, which line it runs, where it stands
+  op run : Run Repo Line RunState -> Fact [ctor] .
+  *** a visit and how it stands
+  op visit : Visit VisitState -> Fact [ctor] .
+
+  vars RUN : Run .
+  vars REPO : Repo .
+  vars LINE : Line .
+  vars STATE : RunState .
+  vars OUTCOME : Outcome .
+  vars STATION : Station .
+  vars ROUND : Nat .
+  vars VISIT : Visit .
+  vars STANDING : VisitState .
+  vars SOUP : Soup .
+
+  op called : Run -> String .
+  eq called(runOne) = "run one" .
+  eq called(runTwo) = "run two" .
+
+  *** a line by the name of its pipeline file
+  op called : Line -> String .
+  eq called(implementationLine) = "implementation-loop" .
+  eq called(reviewLine) = "code-review" .
+  eq called(mergeLine) = "auto-merge" .
+  eq called(triageLine) = "issue-triage" .
+  eq called(upkeepLine) = "spec-upkeep" .
+  eq called(ticketsLine) = "spec-tickets" .
+  eq called(digestLine) = "daily-digest" .
+  eq called(onboardLine) = "onboard" .
+  eq called(planCreateLine) = "plan-create" .
+  eq called(planRefineLine) = "plan-refine" .
+  eq called(planValidateLine) = "plan-validate" .
+  eq called(planPrototypeLine) = "plan-prototype" .
+  eq called(planApproveLine) = "plan-approve" .
+
+  eq called(asVisit(VISIT)) = "an agent on a visit" .
+
+  *** a station by the name its line gives it; the spec that declares a station says its name
+  op called : Station -> String .
+  eq called(STATION) = "a station" [owise] .
+
+  *** the run is still working: queued or walking, not settled
+  op working : Run Soup -> Bool .
+  eq working(RUN, run(RUN, REPO, LINE, runQueued) SOUP) = true .
+  eq working(RUN, run(RUN, REPO, LINE, runWalking) SOUP) = true .
+  eq working(RUN, SOUP) = false [owise] .
+
+  *** the run settled with that outcome
+  op settledAs : Run Outcome Soup -> Bool .
+  eq settledAs(RUN, OUTCOME, run(RUN, REPO, LINE, settled(OUTCOME)) SOUP) = true .
+  eq settledAs(RUN, OUTCOME, SOUP) = false [owise] .
+
+  *** some run of the line on the repository is still working
+  op openRun : Repo Line Soup -> Bool .
+  eq openRun(REPO, LINE, run(RUN, REPO, LINE, runQueued) SOUP) = true .
+  eq openRun(REPO, LINE, run(RUN, REPO, LINE, runWalking) SOUP) = true .
+  eq openRun(REPO, LINE, SOUP) = false [owise] .
+
+  *** the run stands at the station: a visit of it there is running or waiting
+  op standsAt : Run Station Soup -> Bool .
+  eq standsAt(RUN, STATION, visit(stationRun(RUN, STATION, ROUND), visitRunning) SOUP) = true .
+  eq standsAt(RUN, STATION, visit(stationRun(RUN, STATION, ROUND), visitWaiting) SOUP) = true .
+  eq standsAt(RUN, STATION, SOUP) = false [owise] .
+
+  *** a run state, an outcome and a visit state as a phrase says them
+  op described : RunState -> String .
+  eq described(runQueued) = "is queued" .
+  eq described(runWalking) = "is running" .
+  eq described(settled(runSuccess)) = "settled as success" .
+  eq described(settled(runFailure)) = "settled as failure" .
+  eq described(settled(runCancelled)) = "was cancelled" .
+  eq described(STATE) = "changed" [owise] .
+  op described : VisitState -> String .
+  eq described(visitRunning) = "is running" .
+  eq described(visitWaiting) = "waits on a person" .
+  eq described(visitSucceeded) = "succeeded" .
+  eq described(visitFailed) = "failed" .
+  eq described(STANDING) = "changed" [owise] .
+
+  eq say(run(RUN, REPO, LINE, STATE)) =
+    "The " + called(LINE) + " " + called(RUN) + " on " + called(REPO) + " " + described(STATE) + "." .
+  eq say(visit(stationRun(RUN, STATION, ROUND), STANDING)) =
+    "Visit " + string(ROUND, 10) + " of " + called(STATION) + " by " + called(RUN) + " " + described(STANDING) + "." .
+endfm

@@ -1,0 +1,46 @@
+*** Issues of a repository and their labels. A ticket is an issue the backlog holds; which label makes one, specs say.
+fmod LORE-TICKETS is
+  protecting LORE-FLOOR .
+
+  sorts Issue IssueState Label .
+
+  *** an issue is known by its repository and its number
+  op issueNo : Repo Nat -> Issue [ctor] .
+  ops issueOpen issueClosed : -> IssueState [ctor] .
+  *** the labels several specs read; a spec that reads another adds a constructor
+  ops priorityLabel loreLabel implementationLabel managedLabel blockedLabel needsTriageLabel : -> Label [ctor] .
+
+  *** the issue is on GitHub, open or closed
+  op issue : Issue IssueState -> Fact [ctor] .
+  *** the issue carries the label
+  op labelled : Issue Label -> Fact [ctor] .
+  *** the run works on the issue
+  op onIssue : Run Issue -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars NUMBER : Nat .
+  vars ISSUE : Issue .
+  vars STATE : IssueState .
+  vars LABEL : Label .
+  vars RUN : Run .
+
+  op repoOf : Issue -> Repo .
+  eq repoOf(issueNo(REPO, NUMBER)) = REPO .
+
+  op called : Issue -> String .
+  eq called(issueNo(REPO, NUMBER)) = "issue " + called(REPO) + "#" + string(NUMBER, 10) .
+
+  *** a label as GitHub spells it
+  op called : Label -> String .
+  eq called(priorityLabel) = "priority:*" .
+  eq called(loreLabel) = "lore" .
+  eq called(implementationLabel) = "lore:implementation" .
+  eq called(managedLabel) = "lore-managed" .
+  eq called(blockedLabel) = "lore:blocked" .
+  eq called(needsTriageLabel) = "needs-triage" .
+
+  eq say(issue(ISSUE, STATE)) =
+    "The " + called(ISSUE) + (if STATE == issueOpen then " is open." else " is closed." fi) .
+  eq say(labelled(ISSUE, LABEL)) = "The " + called(ISSUE) + " carries the label " + called(LABEL) + "." .
+  eq say(onIssue(RUN, ISSUE)) = "The " + called(RUN) + " works on the " + called(ISSUE) + "." .
+endfm

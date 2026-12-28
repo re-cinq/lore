@@ -1,0 +1,61 @@
+*** The loops a repository switches and pauses. What a switch left unset means, and when a pause holds, specs say.
+fmod LORE-LOOPS is
+  protecting LORE-FLOOR .
+
+  sorts Loop Switch PauseCause PauseEnd .
+
+  *** the loop registry's keys: every loop a repository can switch
+  ops implementation review merge triage upkeep digest tickets : -> Loop [ctor] .
+  *** what a repository's settings say of a loop's switch; notSet is a setting nobody wrote
+  ops switchedOn switchedOff notSet : -> Switch [ctor] .
+  *** what paused a loop: nothing named, or a run; a spec that names another cause adds a constructor
+  op noCause : -> PauseCause [ctor] .
+  op causedBy : Run -> PauseCause [ctor] .
+  *** until when a pause lasts: no end, or a step of the clock
+  op noEnd : -> PauseEnd [ctor] .
+  op endsAt : Nat -> PauseEnd [ctor] .
+
+  *** the switch as the repository's settings hold it; no fact reads as notSet
+  op loopSwitch : Repo Loop Switch -> Fact [ctor] .
+  *** a pause stored for the loop (settings.loop_pauses.<key>), beside its switch
+  op loopPause : Repo Loop PauseCause PauseEnd -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars LOOP : Loop .
+  vars SWITCH : Switch .
+  vars CAUSE : PauseCause .
+  vars END : PauseEnd .
+  vars SOUP : Soup .
+
+  *** a loop by its key in the registry, as routes and settings spell it
+  op called : Loop -> String .
+  eq called(implementation) = "implementation" .
+  eq called(review) = "review" .
+  eq called(merge) = "merge" .
+  eq called(triage) = "triage" .
+  eq called(upkeep) = "upkeep" .
+  eq called(digest) = "digest" .
+  eq called(tickets) = "tickets" .
+
+  *** what the settings say of the loop's switch
+  op switchOf : Repo Loop Soup -> Switch .
+  eq switchOf(REPO, LOOP, loopSwitch(REPO, LOOP, SWITCH) SOUP) = SWITCH .
+  eq switchOf(REPO, LOOP, SOUP) = notSet [owise] .
+
+  *** a pause is stored for the loop, whether or not it still holds
+  op pauseStored : Repo Loop Soup -> Bool .
+  eq pauseStored(REPO, LOOP, loopPause(REPO, LOOP, CAUSE, END) SOUP) = true .
+  eq pauseStored(REPO, LOOP, SOUP) = false [owise] .
+
+  *** a switch as a phrase says it
+  op described : Switch -> String .
+  eq described(switchedOn) = "switched on" .
+  eq described(switchedOff) = "switched off" .
+  eq described(notSet) = "not set" .
+
+  eq say(loopSwitch(REPO, LOOP, SWITCH)) =
+    "The " + called(LOOP) + " loop of " + called(REPO) + " is " + described(SWITCH) + "." .
+  eq say(loopPause(REPO, LOOP, CAUSE, END)) =
+    "The " + called(LOOP) + " loop of " + called(REPO) + " is paused" +
+    (if END == noEnd then " with no end." else " for a while." fi) .
+endfm

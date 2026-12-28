@@ -1,0 +1,77 @@
+*** Pull requests: whether one is open, what its checks say, how its review stands, what it closes.
+fmod LORE-PULLS is
+  protecting LORE-TICKETS .
+
+  sorts Pull PullState Checks Review .
+
+  *** a pull request is known by its repository and its number
+  op pullNo : Repo Nat -> Pull [ctor] .
+  *** a draft is open and not ready for review
+  ops pullDraft pullOpen pullMerged pullClosed : -> PullState [ctor] .
+  *** what CI says of the head commit, all checks taken together
+  ops noChecks checksRunning checksPassed checksFailed : -> Checks [ctor] .
+  *** how the review of the head commit stands
+  ops noReview reviewApproved changesRequested : -> Review [ctor] .
+
+  *** the pull request is on GitHub, in that state
+  op pull : Pull PullState -> Fact [ctor] .
+  op checks : Pull Checks -> Fact [ctor] .
+  op reviewOf : Pull Review -> Fact [ctor] .
+  *** who opened the pull request
+  op author : Pull Person -> Fact [ctor] .
+  *** the pull request says it closes the issue
+  op closes : Pull Issue -> Fact [ctor] .
+  *** the run works on the pull request
+  op onPull : Run Pull -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars NUMBER : Nat .
+  vars PULL : Pull .
+  vars STATE : PullState .
+  vars CHECKS : Checks .
+  vars REVIEW : Review .
+  vars PERSON : Person .
+  vars ISSUE : Issue .
+  vars RUN : Run .
+  vars SOUP : Soup .
+
+  op repoOf : Pull -> Repo .
+  eq repoOf(pullNo(REPO, NUMBER)) = REPO .
+
+  op called : Pull -> String .
+  eq called(pullNo(REPO, NUMBER)) = "pull request " + called(REPO) + "#" + string(NUMBER, 10) .
+
+  *** the pull request is open, as a draft or ready
+  op stillOpen : Pull Soup -> Bool .
+  eq stillOpen(PULL, pull(PULL, pullDraft) SOUP) = true .
+  eq stillOpen(PULL, pull(PULL, pullOpen) SOUP) = true .
+  eq stillOpen(PULL, SOUP) = false [owise] .
+
+  *** what the checks of the pull request say; noChecks when nothing is known
+  op checksOf : Pull Soup -> Checks .
+  eq checksOf(PULL, checks(PULL, CHECKS) SOUP) = CHECKS .
+  eq checksOf(PULL, SOUP) = noChecks [owise] .
+
+  *** a state, the checks and a review as a phrase says them
+  op described : PullState -> String .
+  eq described(pullDraft) = "is a draft" .
+  eq described(pullOpen) = "is open" .
+  eq described(pullMerged) = "is merged" .
+  eq described(pullClosed) = "is closed without a merge" .
+  op described : Checks -> String .
+  eq described(noChecks) = "has no checks" .
+  eq described(checksRunning) = "has checks running" .
+  eq described(checksPassed) = "has passing checks" .
+  eq described(checksFailed) = "has a failed check" .
+  op described : Review -> String .
+  eq described(noReview) = "has no review" .
+  eq described(reviewApproved) = "is approved" .
+  eq described(changesRequested) = "has changes requested" .
+
+  eq say(pull(PULL, STATE)) = "The " + called(PULL) + " " + described(STATE) + "." .
+  eq say(checks(PULL, CHECKS)) = "The " + called(PULL) + " " + described(CHECKS) + "." .
+  eq say(reviewOf(PULL, REVIEW)) = "The " + called(PULL) + " " + described(REVIEW) + "." .
+  eq say(author(PULL, PERSON)) = called(PERSON) + " opened the " + called(PULL) + "." .
+  eq say(closes(PULL, ISSUE)) = "The " + called(PULL) + " closes the " + called(ISSUE) + "." .
+  eq say(onPull(RUN, PULL)) = "The " + called(RUN) + " works on the " + called(PULL) + "." .
+endfm
