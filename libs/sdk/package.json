@@ -72,9 +72,9 @@
   "devDependencies": {
     "@re-cinq/floor-station": "0.24.1",
     "@re-cinq/floor-studio": "0.24.1",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
