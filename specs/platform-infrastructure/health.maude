@@ -1,0 +1,110 @@
+*** The health probes of lore-api and the stations, and what keeps a database pool alive.
+*** @spec platform-infrastructure spec.md#Health+probes,Database+pool+resilience
+mod PLATFORM-INFRASTRUCTURE-HEALTH is
+  including SERVICE .
+  including PROMISE .
+
+  sorts Database Answer .
+  ops noPool reachable unreachable probeThrows : -> Database [ctor] .
+  op apiDb : Database -> Fact [ctor] .
+  op stationsDb : Database Bool -> Fact [ctor] .
+  op answer : String String -> Answer [ctor] .
+  ops apiAnswered stationsAnswered : Answer -> Fact [ctor] .
+  ops apiUnprobed stationsUnprobed poolUp processDead idleFailureLogged handlersHoldAll : -> Fact [ctor] .
+  ops probeAnswered probeTimedOut : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars DATABASE : Database .
+  vars URL : Bool .
+  vars CODE STATUS : String .
+
+  op apiHealth : Database -> Answer .
+  eq apiHealth(unreachable) = answer("503", "error") .
+  eq apiHealth(probeThrows) = answer("503", "error") .
+  eq apiHealth(DATABASE) = answer("200", "ok") [owise] .
+
+  op stationsHealth : Database Bool -> Answer .
+  eq stationsHealth(reachable, false) = answer("200", "degraded") .
+  eq stationsHealth(reachable, true) = answer("200", "ok") .
+  eq stationsHealth(probeThrows, URL) = answer("500", "") .
+  eq stationsHealth(DATABASE, URL) = answer("503", "error") [owise] .
+
+  *** @stmt P1 @0fd01a61 lore-api answers 200 ok when connected or unconfigured, 503 only on an unreachable DB
+  rl [lore-api-is-probed] : { apiUnprobed apiDb(DATABASE) SOUP } =>
+    { apiDb(DATABASE) apiAnswered(apiHealth(DATABASE)) SOUP } .
+  ceq holds("platform-infrastructure:P1", apiDb(DATABASE) apiAnswered(answer("503", STATUS)) SOUP) = false
+    if DATABASE == noPool or DATABASE == reachable .
+  eq holds("platform-infrastructure:P1", SOUP) = true [owise] .
+
+  *** @stmt P2 @9b8738de the stations answer degraded without LORE_API_URL, 503 unreachable, 500 when the probe throws
+  rl [stations-are-probed] : { stationsUnprobed stationsDb(DATABASE, URL) SOUP } =>
+    { stationsDb(DATABASE, URL) stationsAnswered(stationsHealth(DATABASE, URL)) SOUP } .
+  ceq holds("platform-infrastructure:P2", stationsDb(probeThrows, URL) stationsAnswered(answer(CODE, STATUS)) SOUP) =
+    false if CODE == "200" .
+  eq holds("platform-infrastructure:P2", SOUP) = true [owise] .
+
+  *** @stmt P3 @bdbd63cd the stations' database probe has its own connection and answers while the pool is exhausted
+  crl [handlers-take-every-connection] : { poolUp SOUP } => { poolUp handlersHoldAll SOUP }
+    if not has(handlersHoldAll, SOUP) .
+  op probeUnderLoad : Soup -> Soup .
+  eq probeUnderLoad(SOUP) = probeAnswered SOUP [owise] .
+  crl [database-is-probed-under-load] : { handlersHoldAll SOUP } => { probeUnderLoad(handlersHoldAll SOUP) }
+    if not has(probeAnswered, SOUP) /\ not has(probeTimedOut, SOUP) .
+  eq holds("platform-infrastructure:P3", probeTimedOut SOUP) = false .
+  eq holds("platform-infrastructure:P3", SOUP) = true [owise] .
+
+  *** @stmt D1 @c74e7790 a long-lived pool logs an idle client's failure instead of ending the process
+  op idleFails : Soup -> Soup .
+  eq idleFails(SOUP) = idleFailureLogged SOUP [owise] .
+  crl [idle-client-fails] : { poolUp SOUP } => { idleFails(poolUp SOUP) }
+    if not has(idleFailureLogged, SOUP) /\ not has(processDead, SOUP) .
+  eq holds("platform-infrastructure:D1", processDead SOUP) = false .
+  eq holds("platform-infrastructure:D1", SOUP) = true [owise] .
+
+  op healthSaid : Soup -> Sayings .
+  eq healthSaid(apiDb(DATABASE) apiAnswered(answer(CODE, STATUS)) SOUP) =
+    answers("platform-infrastructure:P1", "GET /healthz", "status", CODE) ;;
+    answers("platform-infrastructure:P1", "GET /healthz", "body status", STATUS) ;;
+    (if CODE == "503" then answers("platform-infrastructure:P1", "GET /healthz", "reason", "connection failed")
+     else nothingSaid fi) ;;
+    answers("platform-infrastructure:P1", "getHealthStatus()", "connected",
+      if DATABASE == reachable then "true" else "false" fi) ;;
+    answers("platform-infrastructure:P1", "getHealthStatus()", "chunk_count",
+      if DATABASE == reachable then "the chunk count" else "null" fi) ;;
+    stationsSaid(SOUP) .
+  eq healthSaid(SOUP) = stationsSaid(SOUP) [owise] .
+
+  op stationsSaid : Soup -> Sayings .
+  eq stationsSaid(stationsAnswered(answer(CODE, STATUS)) SOUP) =
+    answers("platform-infrastructure:P2", "stations health endpoint", "status", CODE) ;;
+    answers("platform-infrastructure:P2", "stations health endpoint", "body status", STATUS) ;;
+    (if STATUS == "degraded"
+     then answers("platform-infrastructure:P2", "stations health endpoint", "reason names", "LORE_API_URL")
+     else nothingSaid fi) .
+  eq stationsSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(apiDb(noPool)) = "lore-api has no database configured." .
+  eq say(apiDb(reachable)) = "lore-api's database answers." .
+  eq say(apiDb(unreachable)) = "lore-api's database is unreachable." .
+  eq say(apiDb(probeThrows)) = "lore-api's database query throws." .
+  eq say(stationsDb(DATABASE, URL)) = "The stations have a database and a setting for LORE_API_URL." .
+  eq say(apiAnswered(answer(CODE, STATUS))) = "lore-api answers " + CODE + "." .
+  eq say(stationsAnswered(answer(CODE, STATUS))) = "The stations answer " + CODE + "." .
+  eq say(apiUnprobed) = "" .
+  eq say(stationsUnprobed) = "" .
+  eq say(poolUp) = "A service has a long-lived database pool." .
+  eq say(processDead) = "The process has died." .
+  eq say(idleFailureLogged) = "The idle client's failure is logged." .
+  eq say(handlersHoldAll) = "Handlers hold all five connections." .
+  eq say(probeAnswered) = "The database probe answers." .
+  eq say(probeTimedOut) = "The database probe times out." .
+  eq act('database-is-probed-under-load) = "The database is probed." .
+  eq act('lore-api-is-probed) = "lore-api is asked for its health." .
+  eq act('stations-are-probed) = "The stations are asked for their health." .
+  eq act('handlers-take-every-connection) = "The handlers take every pooled connection." .
+  eq act('idle-client-fails) = "An idle database client fails." .
+  eq claim("platform-infrastructure:P1") = "a working or unconfigured database is never answered with 503." .
+  eq claim("platform-infrastructure:P2") = "a probe that throws is never answered 200." .
+  eq claim("platform-infrastructure:P3") = "the database probe answers while the pool is held." .
+  eq claim("platform-infrastructure:D1") = "an idle client's failure never ends the process." .
+endm

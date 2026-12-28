@@ -46,9 +46,12 @@ mod EXTERNAL-FLOOR-LOOP-UPKEEP is
 
   *** @stmt FR12.19b @08f030df two give-ups park the ticket; upkeep looks past a park for a spent budget
   eq amendedBy("external-floor:FR12.19p") = "external-floor:FR12.19b" .
-  crl [upkeep-is-left-alone] : { settledPull SOUP } => { settledPull upkeepTurnedAway SOUP }
-    if has(parkedSpent, SOUP) /\ onlyBehind(SOUP) /\ not has(gaveUps(2), SOUP) /\ not mayUpkeep(SOUP)
-    /\ not has(upkeepOpen, SOUP) /\ not has(upkeepTurnedAway, SOUP) .
+  crl [upkeep-weighs-a-spent-park] : { settledPull SOUP } => { settledPull weighedPark(SOUP) SOUP }
+    if has(parkedSpent, SOUP) /\ onlyBehind(SOUP) /\ not has(gaveUps(2), SOUP) /\ not has(upkeepOpen, SOUP)
+    /\ not has(upkeepWeighed, SOUP) /\ not has(upkeepTurnedAway, SOUP) .
+  op upkeepWeighed : -> Fact [ctor] .
+  op weighedPark : Soup -> Fact .
+  eq weighedPark(SOUP) = if mayUpkeep(SOUP) then upkeepWeighed else upkeepTurnedAway fi .
   rl [upkeep-gets-through] : { upkeepOpen gaveUps(COUNT) SOUP } => { gaveUps(0) caughtUp(SOUP) } .
   rl [upkeep-gives-up] : { upkeepOpen gaveUps(COUNT) SOUP } => { gaveUps(upTo(2, COUNT)) SOUP } .
   crl [upkeep-give-up-parks] : { upkeepOpen gaveUps(COUNT) SOUP } =>

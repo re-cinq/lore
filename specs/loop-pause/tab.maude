@@ -1,0 +1,34 @@
+*** FR5: the Loops tab shows a paused loop.
+*** @spec loop-pause spec.md#FR5
+mod LOOP-PAUSE-TAB is
+  including LOOP-PAUSE-QUEUED .
+
+  vars LOOP : Loop .
+  vars SOUP : Soup .
+
+  *** @stmt V1 @59c0e217 the Loops route answers each loop's pause while it holds
+  *** @stmt V2 @37874440 a paused loop's pill dot is amber while its switch stays on
+  *** @stmt V3 @081a3305 under the name: why, since when, until when, the run, and Resume; none if running or off
+  *** @stmt V4 @e2a0d4e8 Resume calls the resume route and refreshes; a refused resume says why
+  op pausedSaid : Loop Soup -> Sayings .
+  eq pausedSaid(LOOP, SOUP) =
+    answers("loop-pause:V1", "GET /api/repos/{owner}/{repo}/loops", "pause of " + called(LOOP),
+      if holding(LOOP, SOUP) then "the pause" else "none" fi) ;;
+    (if holding(LOOP, SOUP) and not isOff(LOOP, SOUP) then
+       shows("loop-pause:V2", called(LOOP) + " pill dot", "colour", "amber") ;;
+       shows("loop-pause:V3", called(LOOP) + " pause notice", "says", "why, since when and any end") ;;
+       shows("loop-pause:V3", called(LOOP) + " pause notice", "links-to", "the run that paused it") ;;
+       shows("loop-pause:V3", called(LOOP) + " resume", "action", "person-resumes") ;;
+       shows("loop-pause:V4", called(LOOP) + " resume", "calls", "the resume route, then refreshes")
+     else
+       hides("loop-pause:V3", called(LOOP) + " pause notice") ;; hides("loop-pause:V3", called(LOOP) + " resume")
+     fi) ;;
+    (if has(refusedResume(LOOP), SOUP) then
+       shows("loop-pause:V4", called(LOOP) + " resume error", "says", "why lore-api refused")
+     else nothingSaid fi) .
+
+  op tabSaid : Soup -> Sayings .
+  eq tabSaid(SOUP) =
+    pausedSaid(implementation, SOUP) ;; pausedSaid(triage, SOUP) ;; pausedSaid(tickets, SOUP) ;;
+    pausedSaid(review, SOUP) .
+endm

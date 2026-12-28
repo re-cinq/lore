@@ -1,0 +1,46 @@
+*** What success is measured by, what is left out, and the decisions the spec left open.
+*** @spec collaborative-feature-planning spec.md#Success+Criteria,Out+of+Scope,Open+Decisions
+mod COLLABORATIVE-FEATURE-PLANNING-CLOSING is
+  including COLLABORATIVE-FEATURE-PLANNING-INTEGRATION .
+  protecting SERVICE .
+
+  op decided : Person -> Fact [ctor] .
+  op turnedAway : Person -> Fact [ctor] .
+
+  vars PERSON : Person .
+  vars SOUP : Soup .
+
+  *** @skip @2d818480 superseded by ADR-047: nothing is sealed
+  *** @skip @71772c01 superseded by ADR-047: there are no planning rounds to count
+  *** @skip @2d65fa31 superseded by ADR-047: there are no rounds
+  *** @skip @53060bf2 superseded by ADR-047: people write the plan themselves
+  *** @skip @329c2dcc out of scope: asks nothing of v1
+  *** @skip @96c27295 out of scope: asks nothing of v1
+  *** @skip @c59ba415 out of scope: asks nothing of v1
+  *** @skip @9b62e11c out of scope: asks nothing of v1
+
+  *** @stmt O2 @b7534843 any collaborator with repo access may Refine, Accept or Abandon
+  op decide : Person Soup -> Soup .
+  eq decide(PERSON, SOUP) = decided(PERSON) SOUP [owise] .
+  crl [collaborator-decides] : { inSession(PERSON) repoAccess(PERSON) SOUP } =>
+    { decide(PERSON, inSession(PERSON) repoAccess(PERSON) SOUP) }
+    if not has(decided(PERSON), SOUP) /\ not has(turnedAway(PERSON), SOUP) .
+  eq holds("collaborative-feature-planning:O2", turnedAway(PERSON) repoAccess(PERSON) SOUP) = false .
+  eq holds("collaborative-feature-planning:O2", SOUP) = true [owise] .
+
+  *** @stmt C1 @5815724b with 5 collaborators each edit reaches the others within 1 second (p95)
+  *** @stmt O1 @49b5fbcf the transport, merge and persistence are decided by ADR-047 and ADR-048
+  op closingSaid : -> Sayings .
+  eq closingSaid =
+    answers("collaborative-feature-planning:C1", "live channel", "edit reaches 5 collaborators", "within 1s p95") ;;
+    answers("collaborative-feature-planning:O1", "live channel", "socket", "/api/ws") ;;
+    answers("collaborative-feature-planning:O1", "live channel", "merged by", "Yjs") ;;
+    answers("collaborative-feature-planning:O1", "document state", "kept", "durably") ;;
+    answers("collaborative-feature-planning:O1", "document state", "stored by", "pgPlanStore") ;;
+    answers("collaborative-feature-planning:O1", "lore-api-helm", "replicaCount", "1") .
+
+  eq say(decided(PERSON)) = called(PERSON) + " refines, accepts or abandons." .
+  eq say(turnedAway(PERSON)) = called(PERSON) + " is not allowed to act." .
+  eq act('collaborator-decides) = "A collaborator presses Refine, Accept or Abandon." .
+  eq claim("collaborative-feature-planning:O2") = "no collaborator with repo access is turned away from acting." .
+endm

@@ -1,0 +1,93 @@
+*** The two stored axes, the inline script before first paint, and what reaches the document.
+*** @spec web-ui-theming spec.md#Architecture
+mod WEB-UI-THEMING-ARCHITECTURE is
+  including WEB-UI-THEMING-FAMILIES .
+
+  ops noFamily badFamily : -> FamilyValue [ctor] .
+  ops noPref badPref : -> PrefValue [ctor] .
+  op osIs : Scheme -> Fact [ctor] .
+  op storedFamily : FamilyValue -> Fact [ctor] .
+  op storedPref : PrefValue -> Fact [ctor] .
+  *** the page is requested and nothing is painted yet
+  op loading : -> Fact [ctor] .
+  op familyGlobal : Family -> Fact [ctor] .
+  *** what the provider holds once it is mounted
+  op context : Family Pref -> Fact [ctor] .
+  op listening : -> Fact [ctor] .
+
+  vars FAM SHOWN : Family .
+  vars VALUE : FamilyValue .
+  vars PREF : Pref .
+  vars KEPT : PrefValue .
+  vars SCHEME SYSTEM NEXT : Scheme .
+  vars SOUP : Soup .
+
+  op resolve : Pref Scheme -> Scheme .
+  eq resolve(prefLight, SYSTEM) = light .
+  eq resolve(prefDark, SYSTEM) = dark .
+  eq resolve(prefAuto, SYSTEM) = SYSTEM .
+
+  op parseFamily : FamilyValue -> Family .
+  eq parseFamily(FAM) = FAM .
+  eq parseFamily(VALUE) = lore [owise] .
+  op parsePref : PrefValue -> Pref .
+  eq parsePref(PREF) = PREF .
+  eq parsePref(KEPT) = prefAuto [owise] .
+
+  op flipped : Scheme -> Scheme .
+  eq flipped(light) = dark .
+  eq flipped(dark) = light .
+
+  *** @stmt A1 @42dbd80a the inline script sets family and scheme before first paint
+  *** @stmt A2 @90d0a0c4 two independent axes, persisted separately in localStorage
+  rl [theme-script-runs] : { loading storedFamily(VALUE) storedPref(KEPT) osIs(SYSTEM) SOUP } =>
+    { domIs(parseFamily(VALUE), resolve(parsePref(KEPT), SYSTEM)) familyGlobal(parseFamily(VALUE))
+      storedFamily(VALUE) storedPref(KEPT) osIs(SYSTEM) SOUP } .
+  eq holds("web-ui-theming:A1", domIs(SHOWN, SCHEME) storedFamily(VALUE) SOUP) = SHOWN == parseFamily(VALUE) .
+  eq holds("web-ui-theming:A1", SOUP) = true [owise] .
+  eq holds("web-ui-theming:A2", context(FAM, PREF) storedFamily(VALUE) storedPref(KEPT) SOUP) =
+    FAM == parseFamily(VALUE) and PREF == parsePref(KEPT) .
+  eq holds("web-ui-theming:A2", SOUP) = true [owise] .
+
+  *** the operating system switches; a listening provider repaints
+  op follow : Soup -> Soup .
+  eq follow(listening context(FAM, PREF) domIs(SHOWN, SCHEME) osIs(SYSTEM) SOUP) =
+    listening context(FAM, PREF) domIs(SHOWN, resolve(PREF, SYSTEM)) osIs(SYSTEM) SOUP .
+  eq follow(SOUP) = SOUP [owise] .
+
+  *** @stmt A3 @6dc59a50 auto resolves through the OS preference and updates live when it changes
+  *** @stmt A4 @6dc59a50 only the resolved scheme reaches the DOM; an explicit light or dark overrides the OS
+  crl [os-scheme-changes] : { osIs(SYSTEM) SOUP } => { follow(osIs(NEXT) SOUP) }
+    if NEXT := flipped(SYSTEM) .
+  eq holds("web-ui-theming:A3", context(FAM, prefAuto) domIs(SHOWN, SCHEME) osIs(SYSTEM) SOUP) = SCHEME == SYSTEM .
+  eq holds("web-ui-theming:A3", SOUP) = true [owise] .
+  eq holds("web-ui-theming:A4", context(FAM, PREF) domIs(SHOWN, SCHEME) osIs(SYSTEM) SOUP) =
+    SHOWN == FAM and SCHEME == resolve(PREF, SYSTEM) .
+  eq holds("web-ui-theming:A4", SOUP) = true [owise] .
+
+  op architectureSaid : Soup -> Sayings .
+  *** @stmt A5 @01d6984b theme.css: root is the default theme, Elegant light; the others override what differs
+  *** @stmt A6 @49f5a5a9 globals.css consumes tokens only and the lint rule rejects raw values
+  *** @stmt A7 @88ed569e Icon renders Lucide or Pixelarticons by family
+  eq architectureSaid(SOUP) =
+    says("web-ui-theming:A5", "default theme", "family", "elegant") ;;
+    says("web-ui-theming:A5", "default theme", "scheme", "light") ;;
+    says("web-ui-theming:A6", "globals.css", "raw values", "rejected by re-lint/prefer-design-tokens") ;;
+    says("web-ui-theming:A7", "elegant family", "icons", "Lucide") ;;
+    says("web-ui-theming:A7", "retro family", "icons", "Pixelarticons") .
+
+  eq say(osIs(light)) = "The operating system prefers light." .
+  eq say(osIs(dark)) = "The operating system prefers dark." .
+  eq say(storedFamily(VALUE)) = "" .
+  eq say(storedPref(KEPT)) = "" .
+  eq say(loading) = "The page is loading." .
+  eq say(familyGlobal(FAM)) = "" .
+  eq say(context(FAM, PREF)) = "The provider holds the " + named(FAM) + " family." .
+  eq say(listening) = "The provider listens to the OS preference." .
+  eq act('theme-script-runs) = "The inline script runs before first paint." .
+  eq act('os-scheme-changes) = "The operating system changes its preference." .
+  eq claim("web-ui-theming:A1") = "the theme is set from the stored choice before first paint." .
+  eq claim("web-ui-theming:A2") = "family and scheme are each kept in localStorage." .
+  eq claim("web-ui-theming:A3") = "under auto the page follows the operating system." .
+  eq claim("web-ui-theming:A4") = "the document carries the resolved scheme of the choice." .
+endm

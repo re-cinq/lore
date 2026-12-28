@@ -1,0 +1,76 @@
+*** Switching the new mode on: the check before the upgrade, run once on an install with what is wrong with it.
+*** @spec github-decides-repo-access spec.md#Switching+the+new+mode+on
+mod GITHUB-DECIDES-REPO-ACCESS-SWITCH-CHECK is
+  including PROMISE .
+
+  sorts Flaw Orgs Asked .
+  ops oneOrg manyOrgs : -> Orgs [ctor] .
+  ops configuredInstallation installationList listedInstallation unlistedInstallation : -> Asked [ctor] .
+  *** what GitHub or the settings can hold against the upgrade
+  ops wrongAccount noMembersRead mintDenied probeFails listRefused orgsOmitHome githubSilent
+    deadlinePassed badHost : -> Flaw [ctor] .
+  ops orgNotInstalled orgSuspended noActiveOrg unlistedBroken : -> Flaw [ctor] .
+  ops noAppId noPrivateKey noInstallationId noClientId noClientSecret noEncryptionKey noWebhookSecret
+    noHomeOrg : -> Flaw [ctor] .
+  *** what the cluster's Secrets can hold against it
+  ops secretAbsent keyAbsent keyEmpty pullSecretAbsent pullSecretEmpty tokensDiffer secretRefused
+    apiUnreachable listUnreadable noSecretList : -> Flaw [ctor] .
+
+  ops candidate flaw namedProblem warnedOf : Flaw -> Fact [ctor] .
+  op orgs : Orgs -> Fact [ctor] .
+  op checkAsked : Asked -> Fact [ctor] .
+  ops switchWorld undecided checkDue checkPassed upgradeFailed clusterAsked removalRefused bindingsRemoved
+    bindingNamed : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var FLAW : Flaw .
+  var ORGS : Orgs .
+
+  rl [install-is-sound] : { undecided SOUP } => { SOUP } .
+  rl [install-has-a-flaw] : { undecided candidate(FLAW) SOUP } => { flaw(FLAW) SOUP } .
+
+  op problem : Flaw Orgs -> Bool .
+  eq problem(orgNotInstalled, ORGS) = false .
+  eq problem(orgSuspended, ORGS) = false .
+  eq problem(noActiveOrg, ORGS) = false .
+  eq problem(unlistedBroken, ORGS) = false .
+  eq problem(pullSecretEmpty, ORGS) = false .
+  eq problem(noSecretList, ORGS) = false .
+  eq problem(noInstallationId, manyOrgs) = false .
+  eq problem(FLAW, ORGS) = true [owise] .
+  op warning : Flaw -> Bool .
+  eq warning(FLAW) = FLAW == orgNotInstalled or FLAW == orgSuspended or FLAW == noActiveOrg .
+
+  op findings : Soup Orgs -> Soup .
+  eq findings(flaw(FLAW) SOUP, ORGS) =
+    (if problem(FLAW, ORGS) then namedProblem(FLAW) else none fi)
+    (if warning(FLAW) then warnedOf(FLAW) else none fi) findings(SOUP, ORGS) .
+  eq findings(SOUP, ORGS) = none [owise] .
+
+  op silentToGithub : Soup Orgs -> Bool .
+  eq silentToGithub(SOUP, ORGS) = has(flaw(badHost), SOUP) or has(flaw(deadlinePassed), SOUP)
+    or has(flaw(orgsOmitHome), SOUP) or (ORGS == oneOrg and has(flaw(noInstallationId), SOUP)) .
+  op requestsFor : Orgs -> Soup .
+  eq requestsFor(oneOrg) = checkAsked(configuredInstallation) .
+  eq requestsFor(manyOrgs) = checkAsked(installationList) checkAsked(listedInstallation) .
+
+  op verdict : Soup -> Soup .
+  eq verdict(namedProblem(FLAW) SOUP) = upgradeFailed unbound(namedProblem(FLAW) SOUP) .
+  eq verdict(SOUP) = checkPassed SOUP [owise] .
+  *** a failed check takes its own rights away, and names what it could not remove
+  op unbound : Soup -> Soup .
+  eq unbound(SOUP) =
+    if has(removalRefused, SOUP) then bindingNamed SOUP
+    else if has(flaw(listUnreadable), SOUP) then bindingNamed bindingsRemoved SOUP
+    else bindingsRemoved SOUP fi fi .
+
+  op checkRun : Orgs Soup -> Soup .
+  eq checkRun(ORGS, SOUP) =
+    verdict(findings(SOUP, ORGS)
+      (if silentToGithub(SOUP, ORGS) then none else requestsFor(ORGS) fi)
+      (if has(flaw(noSecretList), SOUP) then none else clusterAsked fi)
+      SOUP) .
+  crl [upgrade-check-runs] : { switchWorld checkDue orgs(ORGS) SOUP } =>
+    { checkRun(ORGS, switchWorld orgs(ORGS) SOUP) }
+    if not has(undecided, SOUP) .
+endm

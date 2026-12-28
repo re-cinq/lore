@@ -1,0 +1,126 @@
+*** The words of the walk that switches the new mode on.
+*** @spec github-decides-repo-access spec.md#Switching+the+new+mode+on
+mod GITHUB-DECIDES-REPO-ACCESS-SWITCH-WORDS is
+  including GITHUB-DECIDES-REPO-ACCESS-SWITCH-CHECK-RULES .
+  including GITHUB-DECIDES-REPO-ACCESS-SWITCH-SECRETS .
+  including GITHUB-DECIDES-REPO-ACCESS-SWITCH-START-RULES .
+  including GITHUB-DECIDES-REPO-ACCESS-SWITCH-DECLARED .
+
+  var FLAW : Flaw .
+  var GIVEN : Given .
+
+  op flawName : Flaw -> String .
+  eq flawName(wrongAccount) = "the installation belongs to another account" .
+  eq flawName(noMembersRead) = "Members (read) is not granted" .
+  eq flawName(mintDenied) = "GitHub refuses to mint a token" .
+  eq flawName(probeFails) = "GitHub refuses to list a member" .
+  eq flawName(listRefused) = "GitHub refuses the list of installations" .
+  eq flawName(orgsOmitHome) = "GITHUB_ORGS leaves out GITHUB_ORG" .
+  eq flawName(githubSilent) = "a request to GitHub gets no answer" .
+  eq flawName(deadlinePassed) = "the check's 120 seconds have passed" .
+  eq flawName(badHost) = "GITHUB_HOST is no bare host name" .
+  eq flawName(orgNotInstalled) = "a listed organization has no installation" .
+  eq flawName(orgSuspended) = "a listed organization is suspended" .
+  eq flawName(noActiveOrg) = "no listed organization is active" .
+  eq flawName(unlistedBroken) = "an unlisted organization's installation is broken" .
+  eq flawName(noAppId) = "the App id is missing" .
+  eq flawName(noPrivateKey) = "the private key is missing" .
+  eq flawName(noInstallationId) = "the installation id is missing" .
+  eq flawName(noClientId) = "the client id is missing" .
+  eq flawName(noClientSecret) = "the client secret is missing" .
+  eq flawName(noEncryptionKey) = "the token encryption key is missing" .
+  eq flawName(noWebhookSecret) = "the webhook secret is missing" .
+  eq flawName(noHomeOrg) = "GITHUB_ORG is missing" .
+  eq flawName(secretAbsent) = "a Secret does not exist" .
+  eq flawName(keyAbsent) = "a Secret lacks a key" .
+  eq flawName(keyEmpty) = "a key is empty" .
+  eq flawName(pullSecretAbsent) = "an image pull Secret does not exist" .
+  eq flawName(pullSecretEmpty) = "an image pull Secret is empty" .
+  eq flawName(tokensDiffer) = "the two station tokens differ" .
+  eq flawName(secretRefused) = "the cluster refuses a Secret" .
+  eq flawName(apiUnreachable) = "the cluster's API cannot be reached" .
+  eq flawName(listUnreadable) = "a list of Secrets cannot be read" .
+  eq flawName(noSecretList) = "the chart hands over no list of Secrets" .
+  op askedName : Asked -> String .
+  eq askedName(configuredInstallation) = "the configured installation" .
+  eq askedName(installationList) = "the list of installations" .
+  eq askedName(listedInstallation) = "a listed organization's installation" .
+  eq askedName(unlistedInstallation) = "an unlisted organization's installation" .
+  op givenName : Given -> String .
+  eq givenName(noneGiven) = "no webhook secret" .
+  eq givenName(longSecret) = "a long webhook secret" .
+  eq givenName(shortSecret) = "a webhook secret under 32 characters" .
+
+  eq say(switchWorld) = "" .
+  eq say(undecided) = "" .
+  eq say(checkDue) = "" .
+  eq say(candidate(FLAW)) = "" .
+  eq say(flaw(FLAW)) = "On this install " + flawName(FLAW) + "." .
+  eq say(namedProblem(FLAW)) = "The check names the problem: " + flawName(FLAW) + "." .
+  eq say(warnedOf(FLAW)) = "The check warns: " + flawName(FLAW) + "." .
+  eq say(orgs(oneOrg)) = "The install serves one organization." .
+  eq say(orgs(manyOrgs)) = "GITHUB_ORGS names organizations." .
+  eq say(checkAsked(A:Asked)) = "The check asks GitHub for " + askedName(A:Asked) + "." .
+  eq say(checkPassed) = "The check passes." .
+  eq say(upgradeFailed) = "The check fails the upgrade." .
+  eq say(clusterAsked) = "The check reads the cluster's Secrets." .
+  eq say(removalRefused) = "The cluster refuses to remove a RoleBinding." .
+  eq say(bindingsRemoved) = "The check removes its RoleBindings." .
+  eq say(bindingNamed) = "The check names a RoleBinding for a person to delete." .
+  eq say(outgoingServing) = "The outgoing release is serving." .
+  eq say(loreStopped) = "lore-api is stopped." .
+  eq say(oldSessionLive) = "" .
+  eq say(oldTokenLive) = "" .
+  eq say(cleanupRun) = "The upgrade's cleanup runs." .
+  eq say(newRunning) = "lore-api runs in the new mode." .
+  eq say(settingsRead) = "lore-api reads the App's settings." .
+  eq say(secretWritten) = "The chart writes the webhook secret." .
+  eq say(installStopped) = "The chart stops the install, naming the setting." .
+  eq say(mayLose(FLAW)) = "" .
+  eq say(lostSince(FLAW)) = "After the check, " + flawName(FLAW) + "." .
+  eq say(startRefused(FLAW)) = "lore-api refuses to start: " + flawName(FLAW) + "." .
+  eq say(appLacks(G:Gap)) = "" .
+  eq say(logWarned(G:Gap)) = "lore-api logs a warning about " + gapName(G:Gap) + "." .
+  eq say(chartDue(GIVEN)) = "" .
+  eq say(chartGiven(GIVEN)) = "The install is given " + givenName(GIVEN) + "." .
+
+  eq act('install-is-sound) = "Nothing is wrong with the install." .
+  eq act('install-has-a-flaw) = "Something is wrong with the install." .
+  eq act('upgrade-check-runs) = "The check before the upgrade runs." .
+  eq act('chart-stops-lore-api-and-cleans-up) = "The chart stops lore-api and runs the cleanup." .
+  eq act('setting-is-lost-after-check) = "A setting is lost after the check." .
+  eq act('new-lore-api-starts) = "The incoming lore-api starts." .
+  eq act('lore-api-reads-app-settings) = "lore-api reads the App's permissions and webhook." .
+  eq act('install-chart-runs) = "The install chart runs." .
+
+  eq claim("github-decides-repo-access:FR-143") = "a passed check asked for the configured installation." .
+  eq claim("github-decides-repo-access:FR-443") = "another account fails the upgrade." .
+  eq claim("github-decides-repo-access:FR-385") = "no Members permission fails the upgrade." .
+  eq claim("github-decides-repo-access:FR-444") = "a failed member question fails the upgrade." .
+  eq claim("github-decides-repo-access:FR-506") = "a bad host fails without calling GitHub." .
+  eq claim("github-decides-repo-access:FR-386") = "no client id or secret fails the upgrade." .
+  eq claim("github-decides-repo-access:FR-473") = "the check runs the start's validation." .
+  eq claim("github-decides-repo-access:FR-474") = "every missing setting, Secret or key fails." .
+  eq claim("github-decides-repo-access:FR-475") = "every missing one is named." .
+  eq claim("github-decides-repo-access:FR-605") = "the installation id is needed for one organization only." .
+  eq claim("github-decides-repo-access:FR-606") = "only listed organizations are checked." .
+  eq claim("github-decides-repo-access:FR-607") = "a refused list fails the upgrade." .
+  eq claim("github-decides-repo-access:FR-608") = "an unconnected organization only warns." .
+  eq claim("github-decides-repo-access:FR-609") = "GITHUB_ORGS without GITHUB_ORG fails." .
+  eq claim("github-decides-repo-access:FR-610") = "an unanswered request fails and is named." .
+  eq claim("github-decides-repo-access:FR-611") = "nothing is asked after the deadline." .
+  eq claim("github-decides-repo-access:FR-613") = "a missing or empty Secret key fails." .
+  eq claim("github-decides-repo-access:FR-614") = "every bad Secret is named." .
+  eq claim("github-decides-repo-access:FR-615") = "differing station tokens fail." .
+  eq claim("github-decides-repo-access:FR-616") = "an unread Secret is never a pass." .
+  eq claim("github-decides-repo-access:FR-618") = "a failed check leaves no right unnamed." .
+  eq claim("github-decides-repo-access:FR-145") = "a failed check changes nothing." .
+  eq claim("github-decides-repo-access:FR-387") = "nothing is stopped before the check passed." .
+  eq claim("github-decides-repo-access:FR-381") = "no new mode without the client id." .
+  eq claim("github-decides-repo-access:FR-382") = "no new mode without the client secret." .
+  eq claim("github-decides-repo-access:FR-064") = "no new mode with a setting missing." .
+  eq claim("github-decides-repo-access:FR-504") = "the chart writes the webhook secret." .
+  eq claim("github-decides-repo-access:FR-509") = "a short secret stops the install." .
+  eq claim("github-decides-repo-access:FR-065") = "a missing permission is warned about." .
+  eq claim("github-decides-repo-access:FR-208") = "a missing webhook address is warned about." .
+endm

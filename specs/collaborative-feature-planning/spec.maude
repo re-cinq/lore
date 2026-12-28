@@ -1,0 +1,12 @@
+*** Several signed-in people shaping one feature draft at once: the whole of the spec's parts.
+*** @spec collaborative-feature-planning spec.md
+mod COLLABORATIVE-FEATURE-PLANNING is
+  including COLLABORATIVE-FEATURE-PLANNING-INTEGRATION .
+  including COLLABORATIVE-FEATURE-PLANNING-JOINING .
+  including COLLABORATIVE-FEATURE-PLANNING-ROUNDS .
+  including COLLABORATIVE-FEATURE-PLANNING-CONNECTION .
+  including COLLABORATIVE-FEATURE-PLANNING-ACCESS .
+  including COLLABORATIVE-FEATURE-PLANNING-RETIRED .
+  including COLLABORATIVE-FEATURE-PLANNING-OPERATIONS .
+  including COLLABORATIVE-FEATURE-PLANNING-CLOSING .
+endm

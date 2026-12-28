@@ -20,7 +20,10 @@ mod EXTERNAL-FLOOR-MERGE is
 
   *** @stmt FR10.1 @f67988ce the merge line is a floor pipeline where a floor is configured, else the Postgres line
   *** a refused client stands for a deployment with no floor
-  rl [merge-walks-on-postgres] : { clientRefused mergeDue SOUP } => { clientRefused postgresMerge SOUP } .
+  rl [merge-walks-on-postgres] : { clientRefused mergeDue SOUP } =>
+    { clientRefused mergeWithoutFloor(SOUP) SOUP } .
+  op mergeWithoutFloor : Soup -> Fact .
+  eq mergeWithoutFloor(SOUP) = postgresMerge [owise] .
   eq holds("external-floor:FR10.1", clientRefused mergeAt(STEP) SOUP) = false .
   eq holds("external-floor:FR10.1", SOUP) = true [owise] .
 

@@ -1,0 +1,103 @@
+*** The theme families: what each one looks like and what the spec promises about all of them.
+*** @spec web-ui-theming spec.md#Problem+Statement,Solution
+mod WEB-UI-THEMING-FAMILIES is
+  including SOUP .
+  protecting SCREEN .
+  protecting PHRASES .
+
+  sorts FamilyValue Family Scheme PrefValue Pref .
+  subsort Family < FamilyValue .
+  subsort Pref < PrefValue .
+  ops lore elegant retro chicago : -> Family [ctor] .
+  ops light dark : -> Scheme [ctor] .
+  ops prefLight prefDark prefAuto : -> Pref [ctor] .
+
+  *** the theme on the document element
+  op domIs : Family Scheme -> Fact [ctor] .
+
+  vars FAM OTHER : Family .
+  vars SCHEME : Scheme .
+  vars SOUP : Soup .
+
+  *** @skip @ed16f887 the history of the styling before this feature, nothing the model walks
+
+  op named : Family -> String .
+  eq named(lore) = "Lore" .
+  eq named(elegant) = "Elegant" .
+  eq named(retro) = "Retro" .
+  eq named(chicago) = "Classic" .
+
+  op fontOf : Family -> String .
+  eq fontOf(lore) = "IBM Plex Sans + JetBrains Mono" .
+  eq fontOf(elegant) = "Inter" .
+  eq fontOf(retro) = "GohuFont + IBM Plex Mono" .
+  eq fontOf(chicago) = "Tahoma / MS Sans Serif" .
+
+  op iconSet : Family -> String .
+  eq iconSet(lore) = "Lucide" .
+  eq iconSet(elegant) = "Lucide" .
+  eq iconSet(retro) = "Pixelarticons" .
+  eq iconSet(chicago) = "Pixelarticons" .
+
+  op corners : Family -> String .
+  eq corners(lore) = "full-pill controls, 20px cards" .
+  eq corners(elegant) = "rounded" .
+  eq corners(retro) = "sharp" .
+  eq corners(chicago) = "square" .
+
+  op ownFont : Family Family -> Bool .
+  eq ownFont(FAM, OTHER) = FAM == OTHER or fontOf(FAM) =/= fontOf(OTHER) .
+  op ownIcons : Family Family -> Bool .
+  eq ownIcons(FAM, OTHER) = FAM == OTHER or iconSet(FAM) =/= iconSet(OTHER) .
+
+  *** @stmt F1 @ebc495b9 each family has its own font
+  eq holds("web-ui-theming:F1", domIs(FAM, SCHEME) SOUP) =
+    ownFont(FAM, lore) and ownFont(FAM, elegant) and ownFont(FAM, retro) and ownFont(FAM, chicago) .
+  eq holds("web-ui-theming:F1", SOUP) = true [owise] .
+
+  *** @stmt F2 @ebc495b9 each family has its own icon set
+  eq holds("web-ui-theming:F2", domIs(FAM, SCHEME) SOUP) =
+    ownIcons(FAM, lore) and ownIcons(FAM, elegant) and ownIcons(FAM, retro) and ownIcons(FAM, chicago) .
+  eq holds("web-ui-theming:F2", SOUP) = true [owise] .
+
+  op familiesSaid : Soup -> Sayings .
+  *** @stmt F3 @54195733 two theme families, Elegant and Retro, replace the dark-only styling
+  *** @stmt F4 @ebc495b9 four theme families, each with light and dark variants and OS auto-switching
+  *** @stmt F5 @cac302be the dark-only look is replaced
+  *** @stmt F6 @af1e5a9a Lore is the default: its fonts, shapes, palette, mark, icons and scoped stylesheet
+  *** @stmt F7 @6e4eb72f Elegant: Inter, rounded corners, soft shadows, frosted glass, Lucide
+  *** @stmt F8 @666eedf2 Retro: Tokyo Night, GohuFont, sharp corners, accent glow, Pixelarticons
+  eq familiesSaid(SOUP) =
+    says("web-ui-theming:F3", "web-ui theming", "theme families", "two: Elegant and Retro") ;;
+    says("web-ui-theming:F4", "web-ui theming", "theme families", "four") ;;
+    says("web-ui-theming:F4", "web-ui theming", "variants per family", "light and dark, with OS auto") ;;
+    says("web-ui-theming:F5", "web-ui theming", "dark-only look", "replaced") ;;
+    says("web-ui-theming:F6", "default theme", "family", "lore") ;;
+    says("web-ui-theming:F6", "lore family", "font", fontOf(lore)) ;;
+    says("web-ui-theming:F6", "lore family", "icons", iconSet(lore)) ;;
+    says("web-ui-theming:F6", "lore family", "corners", corners(lore)) ;;
+    says("web-ui-theming:F6", "lore family", "palette", "navy and electric blue; dark is deep navy") ;;
+    says("web-ui-theming:F6", "lore family", "component layer", "lore.css scoped to the family") ;;
+    loreChrome(SOUP) ;;
+    says("web-ui-theming:F7", "elegant family", "font", fontOf(elegant)) ;;
+    says("web-ui-theming:F7", "elegant family", "icons", iconSet(elegant)) ;;
+    says("web-ui-theming:F7", "elegant family", "corners", corners(elegant)) ;;
+    says("web-ui-theming:F7", "elegant family", "shadows", "soft") ;;
+    says("web-ui-theming:F7", "elegant family", "elevated surfaces", "frosted glass") ;;
+    says("web-ui-theming:F8", "retro family", "font", fontOf(retro)) ;;
+    says("web-ui-theming:F8", "retro family", "icons", iconSet(retro)) ;;
+    says("web-ui-theming:F8", "retro family", "corners", corners(retro)) ;;
+    says("web-ui-theming:F8", "retro family", "shadows", "accent glow") ;;
+    says("web-ui-theming:F8", "retro family", "light scheme", "Tokyo Night Day") .
+
+  op loreChrome : Soup -> Sayings .
+  eq loreChrome(domIs(lore, SCHEME) SOUP) =
+    shows("web-ui-theming:F6", "sidebar mark", "carries", "braced ore cart beside lore / by re:cinq") ;;
+    shows("web-ui-theming:F6", "page title", "style", "re:cinq headline gradient") ;;
+    shows("web-ui-theming:F6", "nav captions", "style", "{group} mono") .
+  eq loreChrome(SOUP) = nothingSaid [owise] .
+
+  eq say(domIs(FAM, SCHEME)) = "The page shows the " + named(FAM) + " theme." .
+  eq claim("web-ui-theming:F1") = "each family has a font of its own." .
+  eq claim("web-ui-theming:F2") = "each family has an icon set of its own." .
+endm

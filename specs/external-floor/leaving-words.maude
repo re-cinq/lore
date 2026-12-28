@@ -1,0 +1,91 @@
+*** What leaving the old Floor says stands where, and the words of its walk.
+*** @spec external-floor spec.md#Leaving+the+old+Floor
+mod EXTERNAL-FLOOR-LEAVING-WORDS is
+  including EXTERNAL-FLOOR-LEAVING .
+  including EXTERNAL-FLOOR-REACHING .
+
+  vars PROC : Process .
+  vars SOUP : Soup .
+
+  *** FR16.12 deletes the approval-check sweep FR16.4 says runs
+  eq amendedBy("external-floor:FR16.4") = "external-floor:FR16.12" .
+
+  op leavingSaid : Soup -> Sayings .
+  eq leavingSaid(theFiles SOUP) =
+    *** @stmt FR16.4 @9d2e858f the merge-check, pr-ready-check and approval-check sweeps run on ticks stations claim
+    says("external-floor:FR16.4", "the merge-check sweep", "exists", "yes") ;;
+    says("external-floor:FR16.4", "the pr-ready-check sweep", "exists", "yes") ;;
+    says("external-floor:FR16.4", "the approval-check sweep", "exists", "yes") ;;
+    *** @stmt FR16.9 @e5f4fbdc the run page reads nothing from the old Floor: Postgres for its runs, else the floor
+    says("external-floor:FR16.9", "the run page", "reads from the old Floor", "nothing") ;;
+    answers("external-floor:FR16.9", "GET /api/assembly-runs/{id}/turns", "for a run Postgres has", "Postgres") ;;
+    answers("external-floor:FR16.9", "GET /api/assembly-runs/{id}/turns", "for any other run", "the floor") ;;
+    answers("external-floor:FR16.9", "GET /api/assembly-runs/{id}/events", "for a run Postgres has", "Postgres") ;;
+    answers("external-floor:FR16.9", "GET /api/assembly-runs/{id}/nodes/{name}/logs", "for another run's node",
+      "null") ;;
+    *** @stmt FR16.10 @51ef49c0 apps/floor is deleted; ingest-graph answers 410
+    says("external-floor:FR16.10", "apps/floor", "exists", "no") ;;
+    answers("external-floor:FR16.10", "POST /api/repos/{owner}/{repo}/ingest-graph", "status", "410") ;;
+    *** @stmt FR16.11 @0933783c the dark_factory block is deleted; a patch carrying it is refused
+    answers("external-floor:FR16.11", "PUT /api/repos/{owner}/{repo}/settings", "with a dark_factory block",
+      "400, nothing written") ;;
+    hides("external-floor:FR16.11", "Dark Factory tab") ;;
+    shows("external-floor:FR16.11", "repository activity card", "shows", "trust level and the week's task count") ;;
+    *** @stmt FR16.12 @4baf5a0c stations run sweeps and floor stations, no node of the old walk
+    says("external-floor:FR16.12", "the approval-check sweep", "exists", "no") ;;
+    says("external-floor:FR16.12", "the lore-station pod image", "exists", "no") ;;
+    *** @stmt FR16.13 @daaa3282 no MCP tool creates a task from a description
+    says("external-floor:FR16.13", "MCP tool lore_create_pipeline_task", "exists", "no") ;;
+    *** @stmt FR16.14 @f1deef1c the old line files are deleted; an old run is drawn from its stored graph, else none
+    says("external-floor:FR16.14", "an old run that stored its graph", "drawn from", "its own row") ;;
+    says("external-floor:FR16.14", "an old run that stored no graph", "drawn from", "nothing") ;;
+    says("external-floor:FR16.14", "the agent-definition usage route", "answers", "no usage") ;;
+    *** @stmt FR16.15 @07fdaa7f the old detector code is deleted; the drift rules live beside spec-upkeep
+    says("external-floor:FR16.15", "the old detectors", "exist", "no") ;;
+    says("external-floor:FR16.15", "the drift rules", "live in", "libs/shared/src/work/spec-upkeep") .
+  eq leavingSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(cronDue(oldProcess)) = "The old process is due to emit the tick." .
+  eq say(cronDue(newProcess)) = "The new process is due to emit the tick." .
+  eq say(asksDue(PROC)) = "" .
+  eq say(tickEvent) = "One tick event is inserted." .
+  eq say(slotPassed) = "A cron slot has passed." .
+  eq say(jobRecorded) = "The job's run is recorded." .
+  eq say(repoEventDue) = "A repository event arrives." .
+  eq say(repoEventAnswered) = "The stations service answers it." .
+  eq say(stuckDelivery) = "A delivery is stuck in processing." .
+  eq say(deliveryReaped) = "The delivery is reaped." .
+  eq say(fileIngested) = "A file is ingested." .
+  eq say(ingestAccepted) = "The ingest answers 200." .
+  eq say(detectionStarted) = "A detection line starts." .
+  eq say(teamChanged) = "A repository changes team." .
+  eq say(contextMoved) = "Its context is moved." .
+  eq say(nightDue) = "The night's consolidation is due." .
+  eq say(patternsStored) = "The patterns are stored." .
+  eq say(postFailed) = "The courier's post fails." .
+  eq say(stationEvent) = "A station has an event to write." .
+  eq say(routerLeftSet) = "A router address is left in the environment." .
+  eq say(eventWritten) = "The event is written to pipeline.events." .
+  eq say(sentToRouter) = "The event goes through the event-router." .
+  eq say(mergeCheckFailed) = "The merge check fails with the client's message." .
+  eq act('tick-is-emitted) = "A process emits the tick." .
+  eq act('scheduler-runs-due-job) = "A scheduler finds the job due and runs it." .
+  eq act('scheduler-leaves-job) = "A scheduler leaves the job alone." .
+  eq act('repository-event-is-answered) = "The stations service claims the event." .
+  eq act('stuck-delivery-is-reaped) = "The reaper runs." .
+  eq act('file-is-ingested) = "lore-api takes the file." .
+  eq act('team-change-moves-context) = "The stations drain handles the change." .
+  eq act('courier-posts-consolidation) = "The courier posts once." .
+  eq act('courier-post-fails) = "The courier's one post fails." .
+  eq act('stations-write-an-event) = "The stations service writes the event." .
+
+  eq claim("external-floor:FR16.1") = "one tick of one minute is one event." .
+  eq claim("external-floor:FR16.2") = "one cron slot is run once." .
+  eq claim("external-floor:FR16.3") = "a repository event is answered." .
+  eq claim("external-floor:FR16.5") = "a stuck delivery is reaped." .
+  eq claim("external-floor:FR16.6") = "no detection line is started." .
+  eq claim("external-floor:FR16.7") = "no task of a removed type is created." .
+  eq claim("external-floor:FR16.8") = "the consolidation is stored once at most and never retried." .
+  eq claim("external-floor:FR16.16") = "nothing is queued for the engine that is gone." .
+  eq claim("external-floor:FR16.17") = "no event goes through the event-router." .
+endm

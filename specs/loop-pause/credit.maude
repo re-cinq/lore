@@ -1,0 +1,66 @@
+*** FR3: any station in any loop that runs out of credit pauses that loop.
+*** @spec loop-pause spec.md#FR3
+mod LOOP-PAUSE-CREDIT is
+  including LOOP-PAUSE-WRITES .
+
+  sorts Station Result Visit Visits Line .
+  subsort Visit < Visits .
+  ops agentStation storyStep wholeReviewer : -> Station [ctor] .
+  ops succeeded outOfCredit otherError : -> Result [ctor] .
+  op visit : Station Result -> Visit [ctor] .
+  op noVisits : -> Visits [ctor] .
+  op _then_ : Visits Visits -> Visits [ctor assoc id: noVisits] .
+  ops implementationLine codeReviewLine triageLine ticketsLine onboardLine : -> Line [ctor] .
+  op noLoop : -> Loop [ctor] .
+
+  vars STATION : Station .
+  vars RESULT : Result .
+  vars REST : Visits .
+  vars LOOP : Loop .
+  vars ITEM : Item .
+  vars SOUP : Soup .
+
+  *** @stmt C1 @037da681 spent credit or unpaid billing is a credit failure unless a later success shows it came back
+  op recovered : Station Visits -> Bool .
+  eq recovered(STATION, noVisits) = false .
+  eq recovered(STATION, visit(STATION, succeeded) then REST) = true .
+  eq recovered(storyStep, visit(wholeReviewer, succeeded) then REST) = true .
+  eq recovered(STATION, visit(wholeReviewer, RESULT) then REST) = recovered(STATION, REST) [owise] .
+  eq recovered(STATION, visit(agentStation, RESULT) then REST) = recovered(STATION, REST) [owise] .
+  eq recovered(STATION, visit(storyStep, RESULT) then REST) = recovered(STATION, REST) [owise] .
+  op creditFailure : Visits -> Bool .
+  eq creditFailure(noVisits) = false .
+  eq creditFailure(visit(STATION, outOfCredit) then REST) =
+    if recovered(STATION, REST) then creditFailure(REST) else true fi .
+  eq creditFailure(visit(STATION, RESULT) then REST) = creditFailure(REST) [owise] .
+  eq scenario("loop-pause:C1") =
+    creditFailure(visit(agentStation, outOfCredit) then visit(wholeReviewer, succeeded))
+    and not creditFailure(visit(storyStep, outOfCredit) then visit(wholeReviewer, succeeded))
+    and not creditFailure(visit(agentStation, outOfCredit) then visit(agentStation, succeeded))
+    and not creditFailure(visit(agentStation, succeeded))
+    and not creditFailure(visit(agentStation, otherError)) .
+
+  *** @stmt C2 @5e31cca4 every floor line names its loop or is listed as belonging to none
+  op loopOfLine : Line -> Loop .
+  eq loopOfLine(implementationLine) = implementation .
+  eq loopOfLine(codeReviewLine) = review .
+  eq loopOfLine(triageLine) = triage .
+  eq loopOfLine(ticketsLine) = tickets .
+  eq loopOfLine(onboardLine) = noLoop .
+  eq scenario("loop-pause:C2") =
+    loopOfLine(implementationLine) == implementation and loopOfLine(onboardLine) == noLoop .
+
+  *** @stmt C3 @deffcce9 a settled run with a credit failure pauses its loop, with no end, before it is handed on
+  *** What becomes of the item is the effect leaveItem, stated by FR4.
+  op leaveItem : Loop Item Soup -> Soup .
+  rl [station-runs-out-of-credit] : { item(LOOP, ITEM, runningItem) SOUP } =>
+    { pauseLoop(LOOP, causedBy(ITEM), leaveItem(LOOP, ITEM, item(LOOP, ITEM, runningItem) SOUP)) } .
+  eq scenario("loop-pause:C3") =
+    pauseLoop(review, causedBy(jobOne), none) == loopPause(review, noEnd, causedBy(jobOne)) unresumed(review) .
+
+  *** @stmt C4 @2cc93d79 other loops keep running
+  eq scenario("loop-pause:C4") =
+    not holding(tickets, pauseLoop(implementation, causedBy(jobOne), none)) .
+
+  eq act('station-runs-out-of-credit) = "A station of the loop runs out of model credit." .
+endm

@@ -61,6 +61,7 @@ mod EXTERNAL-FLOOR-LOOP-PHRASES is
   eq say(ticketParked) = "The ticket is parked with lore:blocked." .
   eq say(parkedSpent) = "The ticket is parked for a spent budget." .
   eq say(upkeepTurnedAway) = "Upkeep leaves the ready pull request behind main alone." .
+  eq say(upkeepWeighed) = "" .
 
   eq act('loop-station-succeeds) = "The station succeeds." .
   eq act('dod-scopes-the-ticket-out) = "dod gives a scoping verdict." .
@@ -111,7 +112,7 @@ mod EXTERNAL-FLOOR-LOOP-PHRASES is
   eq act('settled-pull-build-fails) = "The build of the settled pull request fails." .
   eq act('settled-pull-gets-a-thread) = "A person opens a thread on the settled pull request." .
   eq act('upkeep-starts) = "An upkeep run starts." .
-  eq act('upkeep-is-left-alone) = "The handler starts nothing." .
+  eq act('upkeep-weighs-a-spent-park) = "The handler weighs the park for a spent budget." .
   eq act('upkeep-gets-through) = "The upkeep run gets through." .
   eq act('upkeep-gives-up) = "The upkeep run gives up." .
   eq act('upkeep-give-up-parks) = "The upkeep run gives up and its ticket is parked." .

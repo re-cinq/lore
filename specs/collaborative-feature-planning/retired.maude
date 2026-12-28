@@ -1,0 +1,20 @@
+*** The feedback document, the round actions and the planning prompt: all superseded by ADR-047.
+*** @spec collaborative-feature-planning spec.md#FR-3,FR-4,FR-5
+mod COLLABORATIVE-FEATURE-PLANNING-RETIRED is
+  including SOUP .
+
+  *** @skip @aa1d7fd2 superseded by ADR-047: there is no feedback document
+  *** @skip @d243b242 superseded by ADR-047: there is no feedback document
+  *** @skip @cf38cd9b superseded by ADR-047: there is no feedback document
+  *** @skip @14ef8f03 superseded by ADR-047: there is no feedback document
+  *** @skip @63f4aebe superseded by ADR-047: nothing is sealed
+  *** @skip @e43626f4 superseded by ADR-047: nothing is sealed
+
+  *** @skip @7fa126b9 superseded by ADR-047: there are no rounds
+  *** @skip @ffdce393 superseded by ADR-047: there are no rounds
+  *** @skip @997b9fa7 superseded by ADR-047: there are no rounds
+  *** @skip @2cb34759 superseded by ADR-047: there are no rounds
+
+  *** @skip @f8954a3f superseded by ADR-047: no timeline of rounds is composed
+  *** @skip @24db8aa7 superseded by ADR-047: no timeline of rounds is composed
+endm

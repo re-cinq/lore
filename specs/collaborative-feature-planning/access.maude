@@ -1,0 +1,85 @@
+*** Who an action is attributed to, who may stay in a session, and what a session is scoped to.
+*** @spec collaborative-feature-planning spec.md#FR-1,FR-2
+mod COLLABORATIVE-FEATURE-PLANNING-ACCESS is
+  including COLLABORATIVE-FEATURE-PLANNING-INTEGRATION .
+  including PROMISE .
+  protecting SERVICE .
+
+  sorts Plan .
+  ops planOne planTwo : -> Plan [ctor] .
+
+  *** the login an action of the first person is recorded under
+  op attributed : Person Person -> Fact [ctor] .
+  *** marks a world where someone's repo access can be taken away
+  op accessMayChange : -> Fact [ctor] .
+  op accessLost : Person -> Fact [ctor] .
+  op droppedByRecheck : Person -> Fact [ctor] .
+  op planContent : Plan -> Fact [ctor] .
+  op connectedTo : Person Plan -> Fact [ctor] .
+  op delivered : Plan Person -> Fact [ctor] .
+
+  vars PERSON OTHER : Person .
+  vars PLAN SECOND : Plan .
+  vars SOUP : Soup .
+
+  *** @stmt A1 @12219a5a an action is attributed to the session's login, never to a value the client sends
+  op attribute : Person Person Soup -> Soup .
+  eq attribute(PERSON, OTHER, SOUP) = attributed(PERSON, PERSON) SOUP [owise] .
+  crl [client-sends-a-login] : { inSession(PERSON) signedIn(OTHER) SOUP } =>
+    { attribute(PERSON, OTHER, inSession(PERSON) signedIn(OTHER) SOUP) }
+    if PERSON =/= OTHER /\ not has(attributed(PERSON, PERSON), SOUP) /\ not has(attributed(PERSON, OTHER), SOUP) .
+  eq holds("collaborative-feature-planning:A1", attributed(PERSON, OTHER) SOUP) =
+    PERSON == OTHER and holds("collaborative-feature-planning:A1", SOUP) .
+  eq holds("collaborative-feature-planning:A1", SOUP) = true [owise] .
+
+  *** @stmt A2 @f23db278 access is checked at connect and every 15 minutes; who loses it is disconnected
+  rl [repo-access-is-lost] : { accessMayChange repoAccess(PERSON) inSession(PERSON) SOUP } =>
+    { accessMayChange accessLost(PERSON) inSession(PERSON) SOUP } .
+  op recheck : Person Soup -> Soup .
+  eq recheck(PERSON, inSession(PERSON) SOUP) = droppedByRecheck(PERSON) SOUP [owise] .
+  rl [access-is-rechecked] : { accessLost(PERSON) inSession(PERSON) SOUP } =>
+    { recheck(PERSON, accessLost(PERSON) inSession(PERSON) SOUP) } .
+  eq holds("collaborative-feature-planning:A2", droppedByRecheck(PERSON) inSession(PERSON) SOUP) = false .
+  eq holds("collaborative-feature-planning:A2", SOUP) = true [owise] .
+  eq promise("collaborative-feature-planning:A2") =
+    [] (there(accessLost(ben)) -> <> ~ there(inSession(ben))) .
+
+  *** @stmt A3 @6cdc7da9 a session is one feature's; nothing of it reaches a connection for another
+  op deliver : Plan Person Soup -> Soup .
+  eq deliver(PLAN, PERSON, connectedTo(PERSON, PLAN) SOUP) =
+    delivered(PLAN, PERSON) connectedTo(PERSON, PLAN) SOUP .
+  eq deliver(PLAN, PERSON, SOUP) = SOUP [owise] .
+  crl [content-is-delivered] : { planContent(PLAN) connectedTo(PERSON, SECOND) SOUP } =>
+    { deliver(PLAN, PERSON, planContent(PLAN) connectedTo(PERSON, SECOND) SOUP) }
+    if not has(delivered(PLAN, PERSON), SOUP) /\ PLAN == SECOND .
+  eq holds("collaborative-feature-planning:A3", delivered(PLAN, PERSON) SOUP) =
+    has(connectedTo(PERSON, PLAN), SOUP) and holds("collaborative-feature-planning:A3", SOUP) .
+  eq holds("collaborative-feature-planning:A3", SOUP) = true [owise] .
+
+  *** @skip @928aaf95 superseded by ADR-047: lore.features is gone
+  *** @skip @d5551b54 presence is the planning editor's own, specified in planning-station
+  *** @skip @207fac8b presence is the planning editor's own, specified in planning-station
+  *** @skip @4d039ff8 presence is the planning editor's own, specified in planning-station
+
+  *** the interval A2 names
+  op accessSaid : -> Sayings .
+  eq accessSaid =
+    answers("collaborative-feature-planning:A2", "collab session", "access rechecked every", "15 minutes or less") .
+
+  eq say(attributed(PERSON, OTHER)) = called(PERSON) + "'s action is recorded as " + called(OTHER) + "'s." .
+  eq say(accessMayChange) = "" .
+  eq say(accessLost(PERSON)) = called(PERSON) + " can no longer see the repo." .
+  eq say(droppedByRecheck(PERSON)) = called(PERSON) + " is disconnected by the access check." .
+  eq say(planContent(PLAN)) = "" .
+  eq say(connectedTo(PERSON, planOne)) = called(PERSON) + " is connected to the first plan." .
+  eq say(connectedTo(PERSON, planTwo)) = called(PERSON) + " is connected to the second plan." .
+  eq say(delivered(PLAN, PERSON)) = called(PERSON) + " receives a plan's content." .
+  eq act('client-sends-a-login) = "A client sends an action naming someone else's login." .
+  eq act('repo-access-is-lost) = "A connected person loses access to the repo." .
+  eq act('access-is-rechecked) = "The service checks access again." .
+  eq act('content-is-delivered) = "The service delivers a plan's content." .
+  eq claim("collaborative-feature-planning:A1") = "an action is recorded under the login of who did it." .
+  eq claim("collaborative-feature-planning:A2") =
+    "a person who lost access is disconnected in the end, and stays out once dropped." .
+  eq claim("collaborative-feature-planning:A3") = "a plan's content reaches only connections for that plan." .
+endm

@@ -1,0 +1,38 @@
+*** Switching the new mode on: what the check, the chart and the install guide are said to do.
+*** @spec github-decides-repo-access spec.md#Switching+the+new+mode+on
+mod GITHUB-DECIDES-REPO-ACCESS-SWITCH-DECLARED is
+  including SERVICE .
+  including SCREEN .
+
+  vars TAG ITEM VALUE : String .
+
+  op listed : String String -> Saying .
+  eq listed(TAG, ITEM) =
+    shows("github-decides-repo-access:" + TAG, "install guide checklist entry " + ITEM, "text", ITEM) .
+  op checkSays : String String String -> Saying .
+  eq checkSays(TAG, ITEM, VALUE) = answers("github-decides-repo-access:" + TAG, "upgrade check", ITEM, VALUE) .
+
+  *** @stmt FR-505 @c247f5d0 the check asks the configured GitHub host, api.github.com when none is set
+  *** @stmt FR-617 @da72964b the check runs as an account that may only get its Secrets and unbind itself
+  *** @stmt FR-066 @8f8c449d the install guide lists the App settings lore-api cannot read back
+  *** @stmt FR-217 @a12f182f the callback URL
+  *** @stmt FR-384 @a1ff0c8d the client id, which is not the App id
+  *** @stmt FR-179 @ac68a1e9 the client secret
+  *** @stmt FR-181 @b0663a2f expiring user tokens
+  *** @stmt FR-182 @e539a656 the webhook address
+  *** @stmt FR-209 @5fb1da22 the webhook signing secret
+  *** @stmt FR-183 @155c57d3 Members (read) and its approval by an owner
+  op switchDeclared : -> Sayings .
+  eq switchDeclared =
+    checkSays("FR-505", "host asked", "GITHUB_HOST's API") ;;
+    checkSays("FR-505", "host asked when GITHUB_HOST is unset", "api.github.com") ;;
+    checkSays("FR-617", "account rights", "get the named Secrets and delete its own RoleBindings") ;;
+    shows("github-decides-repo-access:FR-066", "install guide checklist", "text", "settings not read back") ;;
+    listed("FR-217", "callback URL") ;;
+    listed("FR-384", "client id, not the App id") ;;
+    listed("FR-179", "client secret") ;;
+    listed("FR-181", "expiring user tokens") ;;
+    listed("FR-182", "webhook address") ;;
+    listed("FR-209", "webhook signing secret") ;;
+    listed("FR-183", "Members (read), approved by an owner") .
+endm

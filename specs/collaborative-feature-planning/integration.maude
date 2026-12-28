@@ -1,0 +1,66 @@
+*** What collaboration reuses: who a viewer is, who may see the repo, the waiting planning line and the live channel.
+*** @spec collaborative-feature-planning spec.md#Problem+Statement,Integration
+mod COLLABORATIVE-FEATURE-PLANNING-INTEGRATION is
+  including SOUP .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Person Line .
+  ops anna ben carl : -> Person [ctor] .
+  op atAuthor : -> Line [ctor] .
+  op resumedBy : Person -> Line [ctor] .
+
+  *** the person who started the draft
+  op author : Person -> Fact [ctor] .
+  op signedIn : Person -> Fact [ctor] .
+  op repoAccess : Person -> Fact [ctor] .
+  *** connected to the draft's session: the only way draft content reaches a person
+  op inSession : Person -> Fact [ctor] .
+  op planning : Line -> Fact [ctor] .
+
+  vars PERSON : Person .
+  vars SOUP : Soup .
+
+  op called : Person -> String .
+  eq called(anna) = "Anna" .
+  eq called(ben) = "Ben" .
+  eq called(carl) = "Carl" .
+
+  *** @skip @538e8405 describes the wizard before this feature, asks nothing of it
+  *** @skip @c1f06663 describes the wizard before this feature, asks nothing of it
+  *** @skip @a94c9288 describes the wizard before this feature, asks nothing of it
+
+  *** the rest of this item went with the wizard (superseded by ADR-047)
+  *** @stmt I1 @30d06d87 the planning line waits at author and is resumed by whichever collaborator acts
+  rl [collaborator-acts] : { planning(atAuthor) inSession(PERSON) SOUP } =>
+    { planning(resumedBy(PERSON)) inSession(PERSON) SOUP } .
+  eq holds("collaborative-feature-planning:I1", planning(resumedBy(PERSON)) SOUP) = has(inSession(PERSON), SOUP) .
+  eq holds("collaborative-feature-planning:I1", SOUP) = true [owise] .
+
+  *** @stmt I2 @b371b085 the GitHub session and userCanAccessRepo are reused; no new identity or invitation system
+  eq holds("collaborative-feature-planning:I2", inSession(PERSON) SOUP) =
+    has(signedIn(PERSON), SOUP) and has(repoAccess(PERSON), SOUP)
+    and holds("collaborative-feature-planning:I2", SOUP) .
+  eq holds("collaborative-feature-planning:I2", SOUP) = true [owise] .
+
+  *** @stmt I3 @f7e321bf co-editing needs a bidirectional channel and durable state, on a named single replica
+  op integrationSaid : -> Sayings .
+  eq integrationSaid =
+    answers("collaborative-feature-planning:I3", "live channel", "direction", "bidirectional") ;;
+    answers("collaborative-feature-planning:I3", "document state", "kept", "durably") ;;
+    answers("collaborative-feature-planning:I3", "lore-api-helm", "replicaCount", "1") .
+
+  *** @skip @5abe5a94 superseded by ADR-047: there is no features port
+  *** @skip @75713bb1 superseded by ADR-047: task-types.yaml is deleted and no timeline of rounds is composed
+
+  eq say(author(PERSON)) = called(PERSON) + " started the draft." .
+  eq say(signedIn(PERSON)) = called(PERSON) + " is signed in with GitHub." .
+  eq say(repoAccess(PERSON)) = called(PERSON) + " can see the repo." .
+  eq say(inSession(PERSON)) = called(PERSON) + " is in the draft's session." .
+  eq say(planning(atAuthor)) = "The planning line waits at author." .
+  eq say(planning(resumedBy(PERSON))) = called(PERSON) + " resumes the planning line." .
+  eq act('collaborator-acts) = "A collaborator in the session acts on the draft." .
+  eq claim("collaborative-feature-planning:I1") = "the planning line is resumed only by a collaborator." .
+  eq claim("collaborative-feature-planning:I2") =
+    "everyone in a session is signed in with GitHub and can see the repo." .
+endm

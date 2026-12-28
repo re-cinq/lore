@@ -1,0 +1,50 @@
+*** The upgrade and the rollback: what must hold of the rollback step and of what follows it.
+*** @spec github-decides-repo-access spec.md#The+upgrade
+mod GITHUB-DECIDES-REPO-ACCESS-ROLLBACK-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-ROLLBACK .
+
+  vars SOUP : Soup .
+  var REL : Release .
+
+  op untouched : Soup -> Bool .
+  eq untouched(SOUP) = anyLive(SOUP) and anyStored(SOUP) and has(mintedToken, SOUP) .
+
+  *** @stmt FR-062 @0d067dee a minted token carries a mark of the release that made it
+  eq holds("github-decides-repo-access:FR-062", upgradeWorld mintedToken SOUP) = has(releaseMark, SOUP) .
+  eq holds("github-decides-repo-access:FR-062", SOUP) = true [owise] .
+  *** @stmt FR-063 @a97c7901 the rollback step stops lore-api and cleans only when no pod runs
+  eq holds("github-decides-repo-access:FR-063", rollbackDone hasDeployment SOUP) =
+    has(rollbackStopped, SOUP) and not has(meets(podStays), SOUP) and not has(meets(podCheckFails), SOUP) .
+  eq holds("github-decides-repo-access:FR-063", SOUP) = true [owise] .
+  *** @stmt FR-336 @4cd2a8dc a pod still running fails the step, which changes nothing
+  eq holds("github-decides-repo-access:FR-336", meets(podStays) rollbackDone SOUP) = false .
+  eq holds("github-decides-repo-access:FR-336", meets(podStays) rollbackFailed SOUP) = untouched(SOUP) .
+  eq holds("github-decides-repo-access:FR-336", SOUP) = true [owise] .
+  *** @stmt FR-628 @3e9f2315 with no Deployment the step stops nothing, checks for pods and clears
+  eq holds("github-decides-repo-access:FR-628", noDeployment rollbackDone olderWanted(REL) SOUP) =
+    not has(rollbackStopped, SOUP) and not has(meets(podStays), SOUP) and not anyLive(SOUP)
+    and not anyStored(SOUP) .
+  eq holds("github-decides-repo-access:FR-628", SOUP) = true [owise] .
+  *** @stmt FR-629 @3fa1b6bd any other refusal of the scale fails the step, which changes nothing
+  eq holds("github-decides-repo-access:FR-629", meets(scaleRefused) rollbackDone SOUP) = false .
+  eq holds("github-decides-repo-access:FR-629", meets(scaleRefused) rollbackFailed SOUP) = untouched(SOUP) .
+  eq holds("github-decides-repo-access:FR-629", SOUP) = true [owise] .
+  *** @stmt FR-343 @899269c1 the older release is installed only after the rollback step has finished
+  eq holds("github-decides-repo-access:FR-343", olderRuns(REL) SOUP) = has(rollbackDone, SOUP) .
+  eq holds("github-decides-repo-access:FR-343", SOUP) = true [owise] .
+  *** @stmt FR-067 @50998ff3 the rollback step ends every session
+  eq holds("github-decides-repo-access:FR-067", rollbackDone olderWanted(REL) SOUP) =
+    not anyLive(SOUP) and not has(oldSessionLive, SOUP) .
+  eq holds("github-decides-repo-access:FR-067", SOUP) = true [owise] .
+  *** @stmt FR-068 @3b39b415 it revokes every token minted since the upgrade
+  eq holds("github-decides-repo-access:FR-068", rollbackDone mintedToken SOUP) = false .
+  eq holds("github-decides-repo-access:FR-068", SOUP) = true [owise] .
+  *** @stmt FR-069 @ad54a26e it deletes every stored GitHub token
+  eq holds("github-decides-repo-access:FR-069", rollbackDone SOUP) = not anyStored(SOUP) .
+  eq holds("github-decides-repo-access:FR-069", SOUP) = true [owise] .
+  *** @stmt FR-148 @89cfb8bf kept OAuth settings sign people in only on a rolled-back release that uses them
+  eq holds("github-decides-repo-access:FR-148", olderRuns(fromOneTwo) oauthSignedIn SOUP) = false .
+  eq holds("github-decides-repo-access:FR-148", olderRuns(beforeOneTwo) oauthSignedIn SOUP) =
+    has(keptOAuth, SOUP) .
+  eq holds("github-decides-repo-access:FR-148", SOUP) = true [owise] .
+endm

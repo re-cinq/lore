@@ -1,0 +1,83 @@
+*** Switching the new mode on: what must hold of every run of the check before the upgrade.
+*** @spec github-decides-repo-access spec.md#Switching+the+new+mode+on
+mod GITHUB-DECIDES-REPO-ACCESS-SWITCH-CHECK-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-SWITCH-CHECK .
+
+  vars SOUP : Soup .
+  var FLAW : Flaw .
+  var ASKED : Asked .
+
+  *** @stmt FR-143 @0e67ad27 before anything is stopped, a check asks GitHub as the App for the installation
+  eq holds("github-decides-repo-access:FR-143", switchWorld checkPassed orgs(oneOrg) SOUP) =
+    has(checkAsked(configuredInstallation), SOUP) .
+  eq holds("github-decides-repo-access:FR-143", SOUP) = true [owise] .
+  *** @stmt FR-443 @b8110041 the check fails when the installation's account is not the organisation
+  eq holds("github-decides-repo-access:FR-443", checkPassed flaw(wrongAccount) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-443", SOUP) = true [owise] .
+  *** @stmt FR-385 @0da70185 it fails without the Members permission
+  eq holds("github-decides-repo-access:FR-385", checkPassed flaw(noMembersRead) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-385", SOUP) = true [owise] .
+  *** @stmt FR-444 @5f8be568 it mints a token and fails when asking for one member does not succeed
+  eq holds("github-decides-repo-access:FR-444", checkPassed flaw(mintDenied) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-444", checkPassed flaw(probeFails) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-444", SOUP) = true [owise] .
+  *** @stmt FR-506 @9813f9af a GITHUB_HOST that is no bare host name fails without calling GitHub
+  eq holds("github-decides-repo-access:FR-506", checkPassed flaw(badHost) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-506", flaw(badHost) checkAsked(ASKED) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-506", SOUP) = true [owise] .
+  *** @stmt FR-386 @faffa53b it fails when the client id or secret is not set
+  eq holds("github-decides-repo-access:FR-386", checkPassed flaw(noClientId) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-386", checkPassed flaw(noClientSecret) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-386", SOUP) = true [owise] .
+
+  op tableSetting : Flaw -> Bool .
+  eq tableSetting(FLAW) = FLAW == noAppId or FLAW == noPrivateKey or FLAW == noClientId
+    or FLAW == noClientSecret or FLAW == noEncryptionKey or FLAW == noWebhookSecret or FLAW == noHomeOrg .
+
+  *** @stmt FR-473 @9d135db9 before anything is stopped, the check runs the new release's configuration validation
+  eq holds("github-decides-repo-access:FR-473", checkPassed flaw(FLAW) SOUP) = not tableSetting(FLAW) .
+  eq holds("github-decides-repo-access:FR-473", SOUP) = true [owise] .
+  *** @stmt FR-474 @25d47748 the validation fails for each missing setting, Secret or key of the table
+  eq holds("github-decides-repo-access:FR-474", checkPassed flaw(FLAW) SOUP) =
+    not (tableSetting(FLAW) or FLAW == secretAbsent or FLAW == keyAbsent) .
+  eq holds("github-decides-repo-access:FR-474", SOUP) = true [owise] .
+  *** @stmt FR-475 @9f04e610 it names every missing setting, Secret and key, not only the first
+  eq holds("github-decides-repo-access:FR-475", upgradeFailed flaw(FLAW) SOUP) =
+    not (tableSetting(FLAW) or FLAW == secretAbsent or FLAW == keyAbsent)
+    or has(namedProblem(FLAW), SOUP) .
+  eq holds("github-decides-repo-access:FR-475", SOUP) = true [owise] .
+  *** @stmt FR-605 @b65c740d with GITHUB_ORGS the installation id is not needed; without it, still needed
+  eq holds("github-decides-repo-access:FR-605", upgradeFailed orgs(manyOrgs) flaw(noInstallationId) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-605", checkPassed orgs(oneOrg) flaw(noInstallationId) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-605", orgs(oneOrg) flaw(noInstallationId) checkAsked(ASKED) SOUP) =
+    false .
+  eq holds("github-decides-repo-access:FR-605", SOUP) = true [owise] .
+  *** @stmt FR-606 @fe9491e5 it lists the App's installations and checks the listed organizations only
+  eq holds("github-decides-repo-access:FR-606", checkAsked(unlistedInstallation) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-606", checkPassed orgs(manyOrgs) flaw(FLAW) SOUP) =
+    FLAW =/= noMembersRead and FLAW =/= mintDenied and FLAW =/= probeFails .
+  eq holds("github-decides-repo-access:FR-606", checkPassed orgs(manyOrgs) SOUP) =
+    has(checkAsked(installationList), SOUP) [owise] .
+  eq holds("github-decides-repo-access:FR-606", SOUP) = true [owise] .
+  *** @stmt FR-607 @b0586be6 it fails when GitHub refuses the list or does not answer
+  eq holds("github-decides-repo-access:FR-607", checkPassed flaw(listRefused) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-607", SOUP) = true [owise] .
+  *** @stmt FR-608 @2516e186 an organization not installed or suspended is a warning, not a failure
+  eq holds("github-decides-repo-access:FR-608", upgradeFailed flaw(FLAW) SOUP) = not warning(FLAW) .
+  eq holds("github-decides-repo-access:FR-608", checkPassed flaw(FLAW) SOUP) =
+    not warning(FLAW) or has(warnedOf(FLAW), SOUP) .
+  eq holds("github-decides-repo-access:FR-608", SOUP) = true [owise] .
+  *** @stmt FR-609 @cf2961b5 GITHUB_ORGS without GITHUB_ORG fails and asks about no installation
+  eq holds("github-decides-repo-access:FR-609", checkPassed flaw(orgsOmitHome) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-609", flaw(orgsOmitHome) checkAsked(ASKED) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-609", SOUP) = true [owise] .
+  *** @stmt FR-610 @fe37f670 a request with no answer is given up and fails the upgrade, naming it
+  eq holds("github-decides-repo-access:FR-610", checkPassed flaw(githubSilent) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-610", upgradeFailed flaw(githubSilent) SOUP) =
+    has(namedProblem(githubSilent), SOUP) .
+  eq holds("github-decides-repo-access:FR-610", SOUP) = true [owise] .
+  *** @stmt FR-611 @e1f3ecb4 past the whole check's deadline no request is sent and the upgrade fails
+  eq holds("github-decides-repo-access:FR-611", checkPassed flaw(deadlinePassed) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-611", flaw(deadlinePassed) checkAsked(ASKED) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-611", SOUP) = true [owise] .
+endm

@@ -1,0 +1,56 @@
+*** Switching the new mode on: what must hold of the upgrade, the start and the install chart.
+*** @spec github-decides-repo-access spec.md#Switching+the+new+mode+on
+mod GITHUB-DECIDES-REPO-ACCESS-SWITCH-START-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-SWITCH-START .
+  including SCREEN .
+
+  vars SOUP : Soup .
+  var FLAW : Flaw .
+  var GAP : Gap .
+
+  *** @stmt FR-145 @e32d3507 a failed check stops nothing, ends no session, revokes no token
+  eq holds("github-decides-repo-access:FR-145", switchWorld upgradeFailed SOUP) =
+    has(outgoingServing, SOUP) and has(oldSessionLive, SOUP) and has(oldTokenLive, SOUP)
+    and not has(loreStopped, SOUP) .
+  eq holds("github-decides-repo-access:FR-145", SOUP) = true [owise] .
+  *** @stmt FR-387 @532f5da8 lore-api is stopped and cleaned up only after the check passed
+  eq holds("github-decides-repo-access:FR-387", cleanupRun SOUP) = has(checkPassed, SOUP) .
+  eq holds("github-decides-repo-access:FR-387", loreStopped SOUP) = has(checkPassed, SOUP) .
+  eq holds("github-decides-repo-access:FR-387", SOUP) = true [owise] .
+  *** @stmt FR-381 @f398a6d1 lore-api refuses the new mode without the client id
+  eq holds("github-decides-repo-access:FR-381", newRunning lostSince(noClientId) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-381", SOUP) = true [owise] .
+  *** @stmt FR-382 @3967d986 and without the client secret
+  eq holds("github-decides-repo-access:FR-382", newRunning lostSince(noClientSecret) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-382", SOUP) = true [owise] .
+  *** @stmt FR-064 @3fc25ea5 at start the same validation refuses the new mode when a setting is missing
+  eq holds("github-decides-repo-access:FR-064", newRunning lostSince(FLAW) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-064", SOUP) = true [owise] .
+  *** @stmt FR-504 @15bceee8 the install chart writes the webhook secret, given or generated
+  eq holds("github-decides-repo-access:FR-504", chartGiven(noneGiven) SOUP) = has(secretWritten, SOUP) .
+  eq holds("github-decides-repo-access:FR-504", chartGiven(longSecret) SOUP) = has(secretWritten, SOUP) .
+  eq holds("github-decides-repo-access:FR-504", SOUP) = true [owise] .
+  *** @stmt FR-509 @b2bd43b3 a secret under 32 characters stops the install, naming the setting
+  eq holds("github-decides-repo-access:FR-509", chartGiven(shortSecret) SOUP) =
+    has(installStopped, SOUP) and not has(secretWritten, SOUP) .
+  eq holds("github-decides-repo-access:FR-509", SOUP) = true [owise] .
+  *** @stmt FR-065 @c8ec4687 lore-api warns in its log for each missing permission
+  eq holds("github-decides-repo-access:FR-065", settingsRead appLacks(contentsPermission) SOUP) =
+    has(logWarned(contentsPermission), SOUP) .
+  eq holds("github-decides-repo-access:FR-065", SOUP) = true [owise] .
+  *** @stmt FR-208 @247fa0ec and when no webhook address is set
+  eq holds("github-decides-repo-access:FR-208", settingsRead appLacks(webhookAddress) SOUP) =
+    has(logWarned(webhookAddress), SOUP) .
+  eq holds("github-decides-repo-access:FR-208", SOUP) = true [owise] .
+
+  op gapName : Gap -> String .
+  eq gapName(contentsPermission) = "a missing App permission" .
+  eq gapName(webhookAddress) = "the missing webhook address" .
+
+  *** @stmt FR-146 @208e502b the settings page shows each missing permission or webhook setting
+  op switchSaid : Soup -> Sayings .
+  eq switchSaid(logWarned(GAP) SOUP) =
+    shows("github-decides-repo-access:FR-146", "settings warning about " + gapName(GAP), "text",
+      gapName(GAP)) ;; switchSaid(SOUP) .
+  eq switchSaid(SOUP) = nothingSaid [owise] .
+endm

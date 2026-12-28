@@ -1,0 +1,89 @@
+*** FR4: the item a credit failure interrupted stays queued.
+*** @spec loop-pause spec.md#FR4
+mod LOOP-PAUSE-QUEUED is
+  including LOOP-PAUSE-CREDIT .
+
+  *** what the implementation loop leaves on the ticket and its task
+  ops blockedLabel deferralCounted pauseComment reasonOnTask : -> Fact [ctor] .
+  *** bookkeeping: the ticket, or the triage of an issue, was interrupted by a credit failure
+  op ticketStarved : -> Fact [ctor] .
+  op creditStarved : Issue -> Fact [ctor] .
+
+  vars LOOP : Loop .
+  vars ITEM : Item .
+  vars END : End .
+  vars CAUSE : Cause .
+  vars ISSUE : Issue .
+  vars STAGE : Stage .
+  vars SOUP : Soup .
+
+  eq pauseComment pauseComment = pauseComment .
+  eq reasonOnTask reasonOnTask = reasonOnTask .
+  eq ticketStarved ticketStarved = ticketStarved .
+  eq creditStarved(ISSUE) creditStarved(ISSUE) = creditStarved(ISSUE) .
+
+  *** @stmt I1 @5ce47b42 the ticket is not blocked or counted; the task says why, one comment, it stays queued
+  eq leaveItem(implementation, ITEM, item(implementation, ITEM, runningItem) SOUP) =
+    item(implementation, ITEM, queuedItem) ticketStarved reasonOnTask pauseComment SOUP .
+  eq holds("loop-pause:I1", ticketStarved blockedLabel SOUP) = false .
+  eq holds("loop-pause:I1", ticketStarved deferralCounted SOUP) = false .
+  eq holds("loop-pause:I1", ticketStarved SOUP) = has(reasonOnTask, SOUP) and has(pauseComment, SOUP) [owise] .
+  eq holds("loop-pause:I1", SOUP) = true [owise] .
+
+  *** @stmt I2 @73f0b144 triage adds no failed label on a credit failure
+  *** @stmt I5 @73f0b144 so the issue stays waiting for triage and the sweep picks it again
+  op starveTriage : Issue Soup -> Soup .
+  ceq starveTriage(ISSUE, run(ISSUE, STAGE) SOUP) = creditStarved(ISSUE) clearTries(ISSUE, SOUP)
+    if not withdrawn("issue-triage:FR18", SOUP) .
+  eq starveTriage(ISSUE, run(ISSUE, STAGE) SOUP) =
+    creditStarved(ISSUE) label(ISSUE, failedLabel) clearTries(ISSUE, SOUP) [owise] .
+  crl [triage-station-runs-out-of-credit] : { run(ISSUE, STAGE) SOUP } =>
+    { pauseLoop(triage, noCause, starveTriage(ISSUE, run(ISSUE, STAGE) SOUP)) } if STAGE =/= atGate .
+  eq amendedBy("issue-triage:FR18") = "loop-pause:I2" .
+  *** a new run for the issue ends the interruption
+  eq { run(ISSUE, STAGE) creditStarved(ISSUE) SOUP } = { run(ISSUE, STAGE) SOUP } .
+  eq holds("loop-pause:I2", creditStarved(ISSUE) label(ISSUE, failedLabel) SOUP) = false .
+  eq holds("loop-pause:I2", SOUP) = true [owise] .
+  eq holds("loop-pause:I5", creditStarved(ISSUE) SOUP) = waiting(ISSUE, SOUP) .
+  eq holds("loop-pause:I5", SOUP) = true [owise] .
+
+  *** @stmt I3 @008a2459 a once-per-item loop runs the starved station again on resume, since nothing else would
+  eq leaveItem(tickets, ITEM, item(tickets, ITEM, runningItem) SOUP) = item(tickets, ITEM, starvedItem) SOUP .
+  eq leaveItem(upkeep, ITEM, item(upkeep, ITEM, runningItem) SOUP) = item(upkeep, ITEM, starvedItem) SOUP .
+  rl [floor-refuses-rerun] : { loopPause(tickets, END, CAUSE) SOUP } =>
+    { refusedResume(tickets) loopPause(tickets, END, CAUSE) SOUP } .
+  crl [floor-refuses-rerun-on-switch-on] : { loopOff(tickets) loopPause(tickets, END, CAUSE) SOUP } =>
+    { refusedResume(tickets) loopPause(tickets, END, CAUSE) SOUP }
+    if not has(refusedResume(tickets), SOUP) .
+  op pausedAtAll : Loop Soup -> Bool .
+  eq pausedAtAll(LOOP, loopPause(LOOP, END, CAUSE) SOUP) = true .
+  eq pausedAtAll(LOOP, SOUP) = false [owise] .
+  eq holds("loop-pause:I3", item(tickets, ITEM, starvedItem) SOUP) = pausedAtAll(tickets, SOUP) .
+  eq holds("loop-pause:I3", SOUP) = true [owise] .
+  eq scenario("loop-pause:I3") =
+    resume(tickets, loopPause(tickets, noEnd, causedBy(jobOne)) item(tickets, jobOne, starvedItem))
+      == item(tickets, jobOne, runningItem)
+    and resume(implementation, loopPause(implementation, noEnd, causedBy(jobOne))
+      item(implementation, jobOne, queuedItem)) == item(implementation, jobOne, queuedItem) .
+
+  *** @stmt I4 @1c36a2fb review approves without review when credit runs out, so the pull request is not held
+  eq leaveItem(review, ITEM, item(review, ITEM, runningItem) SOUP) = item(review, ITEM, approvedItem) SOUP .
+  eq holds("loop-pause:I4", item(review, ITEM, starvedItem) SOUP) = false .
+  eq holds("loop-pause:I4", item(review, ITEM, queuedItem) SOUP) = false .
+  eq holds("loop-pause:I4", SOUP) = true [owise] .
+
+  eq say(blockedLabel) = "The ticket is labelled lore:blocked." .
+  eq say(deferralCounted) = "An infrastructure deferral is counted." .
+  eq say(pauseComment) = "A comment on the issue says the loop paused." .
+  eq say(reasonOnTask) = "The task records why." .
+  eq say(ticketStarved) = "" .
+  eq say(creditStarved(ISSUE)) = "The triage of " + called(ISSUE) + " is cut short by spent credit." .
+  eq act('triage-station-runs-out-of-credit) = "A triage station runs out of model credit." .
+  eq act('floor-refuses-rerun) = "A resume is refused by the floor." .
+  eq act('floor-refuses-rerun-on-switch-on) = "The loop is switched on and the floor refuses the rerun." .
+  eq claim("loop-pause:I1") = "a starved ticket is not blocked or counted, and is explained." .
+  eq claim("loop-pause:I2") = "a credit failure leaves no triage: failed on the issue." .
+  eq claim("loop-pause:I5") = "an issue whose triage ran out of credit stays waiting for triage." .
+  eq claim("loop-pause:I3") = "a starved item of a once-per-item loop keeps a pause that will run it again." .
+  eq claim("loop-pause:I4") = "a pull request is not held because review credit ran out." .
+endm

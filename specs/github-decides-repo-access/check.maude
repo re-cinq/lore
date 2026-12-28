@@ -30,6 +30,20 @@ load connections.maude
 load connections-rules.maude
 load repo-identity.maude
 load repo-identity-rules.maude
+load switch-check.maude
+load switch-check-rules.maude
+load switch-secrets.maude
+load switch-start.maude
+load switch-start-rules.maude
+load switch-declared.maude
+load switch-words.maude
+load upgrade-job.maude
+load upgrade-job-rules.maude
+load rollback.maude
+load rollback-rules.maude
+load upgrade-declared.maude
+load upgrade-words.maude
+load operators.maude
 load spec.maude
 
 mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
@@ -45,8 +59,7 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
   eq checked = "github-decides-repo-access" .
 
   op callers : -> Soup .
-  eq callers = offer(person(readLevel)) offer(person(writeLevel)) offer(service(readLevel))
-    offer(service(writeLevel)) .
+  eq callers = offer(person(readLevel)) offer(person(writeLevel)) offer(service(readLevel)) offer(service(writeLevel)) .
   op levels : -> Soup .
   eq levels = gives(0, false) gives(readLevel, false) gives(writeLevel, false) gives(writeLevel, true)
     gives(readLevel, true) gives(adminLevel, false) .
@@ -61,16 +74,14 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
   eq start("step-two") = step(2) callers levels routes .
   eq start("step-three") = step(3) callers levels routes .
 
-  op signInWorlds : -> Soup .
+  ops signInWorlds requests stored : -> Soup .
   eq signInWorlds = signInWorld newcomer upgraded staleRow delivery(currentSecret)
     session("old-login", 0, live) idOn("old-login") storedFor("old-login", sealed, 1) accessExpiry(1)
     refreshExpiry(1) offered(viaApp, wholePair, inOrg) offered(viaOAuth, wholePair, inOrg)
     offered(viaApp, noExpiry, inOrg) offered(viaApp, noRefresh, inOrg) offered(viaApp, wholePair, outOfOrg)
     offered(viaApp, wholePair, invited) .
-  op requests : -> Soup .
   eq requests = refreshWorld delivery(currentSecret) mayLapse session("old-login", 0, live) idOn("old-login")
     request(reqOne, arrived) request(reqTwo, arrived) .
-  op stored : -> Soup .
   eq stored = storedFor("old-login", sealed, 1) accessExpiry(1) refreshExpiry(1) markOn(clearMark) .
 
   eq start("sign-in") = signInWorlds .
@@ -109,9 +120,8 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
   eq start("changes") = senders .
   eq start("changes-unreachable-url") = senders urlUnreachable .
   *** a first onboarding: once with the world moving under a run, once with each step failing
-  op onboarding : -> Soup .
+  ops onboarding goodRun : -> Soup .
   eq onboarding = onboardWorld granted(2, false) nameNow(sameName) .
-  op goodRun : -> Soup .
   eq goodRun = ciWill(ciSet) hookWill(hookSet) trouble(noTrouble) tokenInstall .
   eq start("onboard-changes") = onboarding goodRun asked(byPerson) worldMoves stationsNew agentAsks .
   eq start("onboard-token") = onboarding goodRun asked(bySchedule) worldMoves .
@@ -132,11 +142,9 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
   eq start("bad-credential") = failing(hookSet, ciSet, badCredential) tokenInstall .
   eq start("comment-refused") = failing(hookSet, ciSet, commentRefused) tokenInstall .
   eq start("finish-row-down") = failing(hookSet, ciSet, finishRowDown) tokenInstall .
-
   eq start("membership") = memberWorld onRoster(inOrg) answerAge(fresh) talk(answering) listDue mintedToken
     session("old-login", 0, live) idOn("old-login") session("idle-login", 0, live) idOn("idle-login")
     arrives(bySession("old-login")) arrives(bySession("idle-login")) arrives(byToken) .
-
   *** a session ending under open connections; a frame checked again; a collaboration token
   eq start("socket-end") = socketWorld mayEnd session("old-login", 0, live) idOn("old-login") onRoster(outOfOrg)
     checkedAge(fresh) link(liveSocket, sameReplica, "old-login")
@@ -148,7 +156,6 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
   eq start("collab-token") = socketWorld mayEnd session("old-login", 0, live) idOn("old-login")
     wantsLink(planCollab, sameReplica) onRoster(inOrg) checkedAge(fresh)
     frameDue(planCollab, sameReplica) .
-
   *** a name taken by another repository; rows the migration cannot settle; the default branch
   op askers : -> Soup .
   eq askers = identityWorld asker(personAsks) asker(serviceAsks) .
@@ -160,6 +167,34 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
     repoRow(rowTwo, 0, noBranch) ghAnswers(rowTwo, 4004, newBranch) .
   eq start("default-branch") = identityWorld serverStarted onboardAgain repoRow(rowOne, 1001, oldBranch)
     ghAnswers(rowOne, 1001, newBranch) repoRow(rowTwo, 1002, oldBranch) ghAnswers(rowTwo, 4004, newBranch) .
-
-  eq said(SOUP) = levelsDeclared ;; signInDeclared ;; personDeclared ;; onboardDeclared ;; memberDeclared .
+  *** switching the new mode on: the check, then the start; the install chart on its own
+  ops upgradeInstall commonFlaws settingFlaws secretFlaws : -> Soup .
+  eq upgradeInstall = switchWorld checkDue outgoingServing oldSessionLive oldTokenLive
+    appLacks(contentsPermission) appLacks(webhookAddress) .
+  eq commonFlaws = candidate(noMembersRead) candidate(mintDenied) candidate(probeFails)
+    candidate(githubSilent) candidate(deadlinePassed) candidate(badHost) candidate(noInstallationId) .
+  eq settingFlaws = candidate(noAppId) candidate(noPrivateKey) candidate(noClientId)
+    candidate(noClientSecret) candidate(noEncryptionKey) candidate(noWebhookSecret) candidate(noHomeOrg)
+    mayLose(noClientId) mayLose(noClientSecret) mayLose(noEncryptionKey) .
+  eq secretFlaws = candidate(secretAbsent) candidate(keyAbsent) candidate(keyEmpty)
+    candidate(pullSecretAbsent) candidate(pullSecretEmpty) candidate(tokensDiffer) candidate(secretRefused)
+    candidate(apiUnreachable) candidate(listUnreadable) candidate(noSecretList) .
+  eq start("upgrade-one-org") = upgradeInstall undecided orgs(oneOrg) commonFlaws candidate(wrongAccount)
+    settingFlaws secretFlaws .
+  eq start("upgrade-many-orgs") = upgradeInstall undecided orgs(manyOrgs) commonFlaws candidate(listRefused)
+    candidate(orgsOmitHome) candidate(orgNotInstalled) candidate(orgSuspended) candidate(noActiveOrg)
+    candidate(unlistedBroken) .
+  eq start("upgrade-several-flaws") = upgradeInstall orgs(oneOrg) removalRefused flaw(noClientId)
+    flaw(noWebhookSecret) flaw(secretAbsent) flaw(keyAbsent) .
+  eq start("chart-install") = chartDue(noneGiven) .
+  eq start("chart-given") = chartDue(longSecret) .
+  eq start("chart-short") = chartDue(shortSecret) .
+  *** the upgrade's cleanup job and the rollback step
+  eq start("cleanup-job") = jobSnags hasDeployment oldSessionLive oldTokenLive mayMeet(deploymentHidden) .
+  eq start("cleanup-first-install") = jobSnags noDeployment .
+  eq start("rollback-old") = rolledOut hasDeployment olderWanted(beforeOneTwo) keptOAuth mayUpgradeAgain .
+  eq start("rollback-newer") = rolledOut hasDeployment olderWanted(fromOneTwo) keptOAuth .
+  eq start("rollback-no-deployment") = rolledOut noDeployment olderWanted(beforeOneTwo) .
+  eq said(SOUP) = upgradeDeclared ;; operatorsDeclared ;; levelsDeclared ;; signInDeclared ;; personDeclared
+    ;; onboardDeclared ;; memberDeclared ;; switchDeclared ;; switchSaid(SOUP) .
 endm

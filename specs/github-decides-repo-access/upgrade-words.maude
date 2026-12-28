@@ -1,0 +1,107 @@
+*** The words of the upgrade and rollback walks.
+*** @spec github-decides-repo-access spec.md#The+upgrade
+mod GITHUB-DECIDES-REPO-ACCESS-UPGRADE-WORDS is
+  including GITHUB-DECIDES-REPO-ACCESS-UPGRADE-JOB-RULES .
+  including GITHUB-DECIDES-REPO-ACCESS-ROLLBACK-RULES .
+  including GITHUB-DECIDES-REPO-ACCESS-UPGRADE-DECLARED .
+
+  var SNAG : Snag .
+  var REL : Release .
+
+  op snagName : Snag -> String .
+  eq snagName(recordReadRefused) = "the database refuses to read the record" .
+  eq snagName(noTable) = "a table is not there yet" .
+  eq snagName(noSchema) = "the schema is not there yet" .
+  eq snagName(noColumn) = "a column is not there yet" .
+  eq snagName(tablesNever) = "the tables do not appear in time" .
+  eq snagName(deploymentHidden) = "tables are missing and the Deployment cannot be read" .
+  eq snagName(scaleRefused) = "the scale to zero is refused" .
+  eq snagName(podStays) = "a lore-api pod keeps running" .
+  eq snagName(podCheckFails) = "the pods cannot be listed" .
+  eq snagName(recordRefused) = "the database refuses the cleanup statement" .
+  op releaseName : Release -> String .
+  eq releaseName(beforeOneTwo) = "a release before 1.2.0" .
+  eq releaseName(fromOneTwo) = "a release from 1.2.0 on" .
+
+  *** what the walks of the job and of the rollback step start from
+  ops bothSnags jobSnags rolledOut : -> Soup .
+  eq bothSnags = mayMeet(scaleRefused) mayMeet(podStays) mayMeet(podCheckFails) .
+  eq jobSnags = upgradeWorld checkPassed jobDue firstRun snagUndecided bothSnags mayMeet(recordReadRefused)
+    mayMeet(noTable) mayMeet(noSchema) mayMeet(noColumn) mayMeet(tablesNever) mayMeet(recordRefused) .
+  eq rolledOut = upgradeWorld checkPassed rollbackDue snagUndecided bothSnags cleanupRecorded newRunning
+    session("new-login", 0, live) idOn("new-login") storedFor("new-login", sealed, 1) accessExpiry(1)
+    refreshExpiry(1) mintedToken releaseMark .
+
+  eq say(upgradeWorld) = "" .
+  eq say(snagUndecided) = "" .
+  eq say(mayMeet(SNAG)) = "" .
+  eq say(meets(SNAG)) = "In this run " + snagName(SNAG) + "." .
+  eq say(hasDeployment) = "A lore-api Deployment exists." .
+  eq say(noDeployment) = "There is no lore-api Deployment." .
+  eq say(jobDue) = "The cleanup job is due." .
+  eq say(jobFailed) = "The job fails." .
+  eq say(jobSucceeded) = "The job succeeds." .
+  eq say(jobSkipped) = "The job finds the cleanup recorded and does nothing." .
+  eq say(firstRun) = "" .
+  eq say(scaledToZero) = "The job scales lore-api to zero." .
+  eq say(kubeCalled) = "" .
+  eq say(deploymentRead) = "" .
+  eq say(cleanupRecorded) = "The cleanup is recorded as finished." .
+  eq say(firstInstallDone) = "" .
+  eq say(waitedForTables) = "The job waits for the migrations." .
+  eq say(saidFirstInstall) = "The log says it is a first install." .
+  eq say(saidRunsLater) = "The log says the cleanup runs at the next upgrade or sync." .
+  eq say(olderWanted(REL)) = "" .
+  eq say(olderRuns(REL)) = "The operator runs " + releaseName(REL) + "." .
+  eq say(rollbackDue) = "" .
+  eq say(rollbackDone) = "The rollback step finishes." .
+  eq say(rollbackFailed) = "The rollback step fails." .
+  eq say(rollbackStopped) = "lore-api is scaled to zero." .
+  eq say(releaseMark) = "" .
+  eq say(keptOAuth) = "The install kept the OAuth App's settings." .
+  eq say(oauthSignedIn) = "The OAuth App has admitted a person." .
+  eq say(mayUpgradeAgain) = "" .
+
+  eq act('run-meets-no-snag) = "Nothing goes wrong." .
+  eq act('run-meets-a-snag) = "Something goes wrong." .
+  eq act('cleanup-job-runs) = "The cleanup job runs." .
+  eq act('incoming-release-rolls-out) = "The incoming release rolls out." .
+  eq act('next-upgrade-after-a-failed-job) = "The operator upgrades again after a failed job." .
+  eq act('next-sync-after-a-first-install) = "The next sync runs after a first install." .
+  eq act('operator-runs-the-rollback-step) = "The operator runs the rollback step." .
+  eq act('operator-installs-the-older-release) = "The operator installs the older release." .
+  eq act('older-release-signs-in-and-mints) = "A person signs in to the older release and mints a token." .
+  eq act('older-release-signs-in-through-oauth) = "A person signs in through the OAuth App." .
+  eq act('operator-upgrades-again) = "The operator upgrades once more." .
+
+  eq claim("github-decides-repo-access:FR-060") = "no session from before the upgrade outlives it." .
+  eq claim("github-decides-repo-access:FR-061") = "no token from before the upgrade outlives it." .
+  eq claim("github-decides-repo-access:FR-332") = "the job scales to zero before it cleans up." .
+  eq claim("github-decides-repo-access:FR-333") = "no cleanup while a pod may run." .
+  eq claim("github-decides-repo-access:FR-334") = "a running pod fails the job and nothing ends." .
+  eq claim("github-decides-repo-access:FR-335") = "the incoming release waits for the job." .
+  eq claim("github-decides-repo-access:FR-495") = "a later run does nothing." .
+  eq claim("github-decides-repo-access:FR-496") = "a failed cleanup is run again." .
+  eq claim("github-decides-repo-access:FR-619") = "a first install stops nothing and says so." .
+  eq claim("github-decides-repo-access:FR-620") = "a first install records the cleanup." .
+  eq claim("github-decides-repo-access:FR-621") = "a first install waits for the migrations." .
+  eq claim("github-decides-repo-access:FR-622") = "tables that never appear leave no record." .
+  eq claim("github-decides-repo-access:FR-623") = "a running pod fails a first install." .
+  eq claim("github-decides-repo-access:FR-624") = "a refused record fails a first install." .
+  eq claim("github-decides-repo-access:FR-625") = "a refused scale writes nothing." .
+  eq claim("github-decides-repo-access:FR-626") = "missing tables stop nothing." .
+  eq claim("github-decides-repo-access:FR-630") = "an unreadable Deployment is not stopped." .
+  eq claim("github-decides-repo-access:FR-631") = "a missing schema or column is waited for." .
+  eq claim("github-decides-repo-access:FR-632") = "a refused read makes no Kubernetes call." .
+  eq claim("github-decides-repo-access:FR-627") = "with a Deployment the job scales and records." .
+  eq claim("github-decides-repo-access:FR-062") = "every minted token carries a release mark." .
+  eq claim("github-decides-repo-access:FR-063") = "the rollback cleans only with lore-api stopped." .
+  eq claim("github-decides-repo-access:FR-336") = "a running pod fails the rollback step." .
+  eq claim("github-decides-repo-access:FR-628") = "with no Deployment the step still clears." .
+  eq claim("github-decides-repo-access:FR-629") = "a refused scale fails the rollback step." .
+  eq claim("github-decides-repo-access:FR-343") = "the older release comes after the rollback step." .
+  eq claim("github-decides-repo-access:FR-067") = "the rollback step ends every session." .
+  eq claim("github-decides-repo-access:FR-068") = "the rollback step revokes the new tokens." .
+  eq claim("github-decides-repo-access:FR-069") = "the rollback step deletes stored tokens." .
+  eq claim("github-decides-repo-access:FR-148") = "OAuth sign-in needs kept settings and an old release." .
+endm

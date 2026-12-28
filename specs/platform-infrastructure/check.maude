@@ -1,0 +1,41 @@
+*** What the check of the platform infrastructure spec runs: the kernel, the parts, one world per area.
+load ../../kernel/all.maude
+load health.maude
+load stations-boot.maude
+load github-client.maude
+load github-host.maude
+load github-port.maude
+load credentials.maude
+load repo.maude
+load plumbing.maude
+load spec.maude
+
+mod PLATFORM-INFRASTRUCTURE-CHECK is
+  including PLATFORM-INFRASTRUCTURE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "platform-infrastructure" .
+  eq start("no database") = apiUnprobed apiDb(noPool) stationsUnprobed stationsDb(reachable, false) .
+  eq start("database up") = apiUnprobed apiDb(reachable) stationsUnprobed stationsDb(reachable, true) poolUp .
+  eq start("database down") = apiUnprobed apiDb(unreachable) stationsUnprobed stationsDb(unreachable, false) .
+  eq start("probe throws") = apiUnprobed apiDb(probeThrows) stationsUnprobed stationsDb(probeThrows, true) .
+  eq start("floor without url") = boot(true, false) containerStarting .
+  eq start("floor with url") = boot(true, true) planWanted .
+  eq start("no floor") = boot(false, false) planWanted .
+  eq start("pull request") = token pull(openPr, noChecks, noReview) .
+  eq start("no token") = noToken pull(openPr, noChecks, noReview) .
+  eq start("host") = unconfigured offered(unsetHost) offered(emptyHost) offered(dotCom) offered(server)
+    offered(residency) offered(lookalike) offered(badHost) .
+  eq start("approval rule") = loopOn openArmable rule(true) mergeability(notComputed) blockedComment .
+  eq start("no approval rule") = loopOn openArmable rule(false) mergeability(notComputed) .
+  eq start("reviewer") = podPending secretMissing ownPr .
+  eq start("legacy database") = checkout head(onMain) branch(detached) legacySchema .
+  eq start("empty database") = emptySchema .
+  eq start("with key") = graphAsked anthropicKey cronDue .
+  eq start("without key") = graphAsked noAnthropicKey .
+
+  eq said(SOUP) = healthSaid(SOUP) ;; bootSaid(SOUP) ;; chartSaid ;; hostSaid(SOUP) ;; portSaid(SOUP) ;;
+    credentialsSaid(SOUP) ;; repoSaid(SOUP) ;; plumbingSaid(SOUP) .
+endm

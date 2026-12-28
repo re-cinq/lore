@@ -1,0 +1,32 @@
+*** What the check of the web-ui-theming spec runs: the kernel, the parts, and the worlds a search starts from.
+load ../../kernel/all.maude
+load families.maude
+load architecture.maude
+load changed.maude
+load scales.maude
+load spec.maude
+
+mod WEB-UI-THEMING-CHECK is
+  including WEB-UI-THEMING .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "web-ui-theming" .
+
+  op choices : -> Soup .
+  eq choices = familyOption(lore) familyOption(elegant) familyOption(retro) familyOption(chicago)
+    prefOption(prefLight) prefOption(prefDark) prefOption(prefAuto) .
+
+  eq start("first-visit") = loading storedFamily(noFamily) storedPref(noPref) osIs(light) choices .
+  eq start("returning") = loading storedFamily(retro) storedPref(prefDark) osIs(light) choices .
+  eq start("garbage") = loading storedFamily(badFamily) storedPref(badPref) osIs(dark) choices .
+  eq start("less-glass") = loading storedFamily(elegant) storedPref(prefLight) osIs(light) reducedTransparency
+    choices .
+  eq start("no-blur") = loading storedFamily(elegant) storedPref(prefLight) osIs(light) noBackdrop choices .
+  eq start("full-card") = card(folded) cardContent .
+  eq start("empty-card") = card(folded) cardEmpty .
+
+  eq said(SOUP) = familiesSaid(SOUP) ;; architectureSaid(SOUP) ;; switcherSaid(SOUP) ;; cardSaid(SOUP) ;;
+    changedSaid(SOUP) ;; scalesSaid(SOUP) ;; classicSaid(SOUP) .
+endm

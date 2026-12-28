@@ -1,0 +1,45 @@
+*** Running the live service: one replica, no planning without it, and a bound on each client.
+*** @spec collaborative-feature-planning spec.md#FR-6
+mod COLLABORATIVE-FEATURE-PLANNING-OPERATIONS is
+  including COLLABORATIVE-FEATURE-PLANNING-CONNECTION .
+
+  *** a client about to send more than the bound allows
+  op floods : Person -> Fact [ctor] .
+  op toldOverBound : Person -> Fact [ctor] .
+
+  vars PERSON : Person .
+  vars OPERATION : Operation .
+  vars SOUP : Soup .
+
+  *** @stmt P2 @11cc0104 planning does not work without the live service, and the plan page says so
+  eq holds("collaborative-feature-planning:P2", served(OPERATION, serviceDown) SOUP) = false .
+  eq holds("collaborative-feature-planning:P2", planTab(PERSON, opened) planTab(PERSON, cannotOpen) SOUP) = false .
+  eq holds("collaborative-feature-planning:P2", SOUP) = true [owise] .
+
+  *** @stmt P3 @45fb2afc size and rate are bounded; a client over the bound is disconnected with a reason
+  op cutOff : Person Soup -> Soup .
+  eq cutOff(PERSON, inSession(PERSON) SOUP) = toldOverBound(PERSON) SOUP [owise] .
+  rl [client-exceeds-bound] : { floods(PERSON) inSession(PERSON) SOUP } =>
+    { cutOff(PERSON, inSession(PERSON) SOUP) } .
+  eq holds("collaborative-feature-planning:P3", toldOverBound(PERSON) inSession(PERSON) SOUP) = false .
+  eq holds("collaborative-feature-planning:P3", SOUP) = true [owise] .
+
+  *** @skip @99718025 superseded by ADR-047: deleting a plan removes its document with it
+
+  *** @stmt P1 @b57bdcea one replica, with the constraint and the way past it documented
+  op operationsSaid : Soup -> Sayings .
+  eq operationsSaid(planTab(PERSON, cannotOpen) SOUP) =
+    shows("collaborative-feature-planning:P2", "plan status of " + called(PERSON), "label", "why it cannot open")
+    ;; operationsSaid(SOUP) .
+  eq operationsSaid(SOUP) =
+    answers("collaborative-feature-planning:P1", "lore-api-helm", "replicaCount", "1") ;;
+    answers("collaborative-feature-planning:P1", "ADR-047", "documents", "one replica and what a second needs")
+    [owise] .
+
+  eq say(floods(PERSON)) = called(PERSON) + "'s client is about to exceed the bound." .
+  eq say(toldOverBound(PERSON)) = called(PERSON) + " is disconnected and told the bound was exceeded." .
+  eq act('client-exceeds-bound) = "A client exceeds the message bound." .
+  eq claim("collaborative-feature-planning:P2") =
+    "nothing is served without the live service, and a page that cannot open has not opened." .
+  eq claim("collaborative-feature-planning:P3") = "a client told it exceeded the bound is out of the session." .
+endm

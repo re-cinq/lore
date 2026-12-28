@@ -1,0 +1,86 @@
+*** Which repository and branch a checkout is on, and the migrations that repair schema drift.
+*** @spec platform-infrastructure spec.md#Repo+detection,Schema+migrations
+mod PLATFORM-INFRASTRUCTURE-REPO is
+  including SERVICE .
+  including PROMISE .
+
+  sort Head .
+  ops onMain onFeature detached : -> Head [ctor] .
+  op head : Head -> Fact [ctor] .
+  ops cached answered : Bool -> Fact [ctor] .
+  op branch : Head -> Fact [ctor] .
+  ops checkout gitRan repoAskedAgain cacheReset : -> Fact [ctor] .
+  ops legacySchema emptySchema schemaReady migratedOnce migratedTwice : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars FOUND : Bool .
+  vars HEAD OTHER : Head .
+
+  *** @stmt R1 @a6b1ca95 the origin is parsed, null when git throws, cached until the cache is reset
+  rl [repo-is-asked] : { checkout SOUP } => { answered(true) cached(true) gitRan SOUP } .
+  rl [repo-is-asked-and-git-throws] : { checkout SOUP } => { answered(false) cached(false) gitRan SOUP } .
+  crl [repo-is-asked-again] : { cached(FOUND) SOUP } => { cached(FOUND) repoAskedAgain SOUP }
+    if not has(repoAskedAgain, SOUP) .
+  crl [repo-cache-is-reset] : { cached(FOUND) answered(FOUND) gitRan SOUP } => { cacheReset checkout SOUP }
+    if not has(cacheReset, SOUP) .
+  eq holds("platform-infrastructure:R1", cached(FOUND) answered(not FOUND) SOUP) = false .
+  eq holds("platform-infrastructure:R1", SOUP) = true [owise] .
+
+  *** @stmt R2 @8aa80217 the branch is read on every call, null on a detached HEAD
+  op branchAnswer : Head -> String .
+  eq branchAnswer(onMain) = "main" .
+  eq branchAnswer(onFeature) = "feature" .
+  eq branchAnswer(detached) = "null" .
+  rl [session-switches-branch] : { head(onMain) SOUP } => { head(onFeature) SOUP } .
+  rl [session-detaches-head] : { head(onFeature) SOUP } => { head(detached) SOUP } .
+  crl [branch-is-asked] : { head(HEAD) branch(OTHER) SOUP } => { head(HEAD) branch(HEAD) SOUP } if HEAD =/= OTHER .
+  eq scenario("platform-infrastructure:R2") = branchAnswer(detached) == "null" .
+
+  *** @stmt M1 @dd3d2101 migrations add the missing columns and tables if not exists, and can run again
+  op migrate : Soup -> Soup .
+  eq migrate(legacySchema SOUP) = schemaReady SOUP .
+  eq migrate(emptySchema SOUP) = schemaReady SOUP .
+  eq migrate(SOUP) = SOUP [owise] .
+  crl [migrations-run] : { SOUP } => { migratedOnce migrate(SOUP) }
+    if not has(migratedOnce, SOUP) /\ (has(legacySchema, SOUP) or has(emptySchema, SOUP)) .
+  crl [migrations-run-again] : { migratedOnce SOUP } => { migratedOnce migratedTwice migrate(SOUP) }
+    if not has(migratedTwice, SOUP) .
+  ceq holds("platform-infrastructure:M1", migratedOnce SOUP) = false if not has(schemaReady, SOUP) .
+  eq holds("platform-infrastructure:M1", SOUP) = true [owise] .
+
+  op repoSaid : Soup -> Sayings .
+  eq repoSaid(SOUP) =
+    (if has(answered(true), SOUP)
+     then answers("platform-infrastructure:R1", "detectCurrentRepo", "returns", "owner/repo") else nothingSaid fi) ;;
+    (if has(answered(false), SOUP)
+     then answers("platform-infrastructure:R1", "detectCurrentRepo", "returns", "null") else nothingSaid fi) ;;
+    (if has(schemaReady, SOUP)
+     then answers("platform-infrastructure:M1", "memory.facts", "confidence tiers",
+       "verified/observed/inferred/stale")
+     else nothingSaid fi) .
+
+  eq say(checkout) = "A session is in a checkout." .
+  eq say(gitRan) = "Git is run." .
+  eq say(answered(FOUND)) = if FOUND then "The repository is answered." else "Null is answered." fi .
+  eq say(cached(FOUND)) = "The answer is cached." .
+  eq say(repoAskedAgain) = "The cached answer serves a second call." .
+  eq say(cacheReset) = "The cache is cleared." .
+  eq say(head(HEAD)) = "HEAD is " + branchAnswer(HEAD) + "." .
+  eq say(branch(HEAD)) = "The branch answered is " + branchAnswer(HEAD) + "." .
+  eq say(legacySchema) = "The database is partially migrated." .
+  eq say(emptySchema) = "The database is empty." .
+  eq say(schemaReady) = "The required schema is there." .
+  eq say(migratedOnce) = "The migrations have run." .
+  eq say(migratedTwice) = "The migrations have run again." .
+  eq act('repo-is-asked) = "The repository is asked for." .
+  eq act('repo-is-asked-and-git-throws) = "The repository is asked for and git throws." .
+  eq act('repo-is-asked-again) = "The repository is asked for again." .
+  eq act('repo-cache-is-reset) = "The cache is reset." .
+  eq act('session-switches-branch) = "The session switches branches." .
+  eq act('session-detaches-head) = "The session detaches HEAD." .
+  eq act('branch-is-asked) = "The branch is asked for." .
+  eq act('migrations-run) = "The migrations run." .
+  eq act('migrations-run-again) = "The migrations run again." .
+  eq claim("platform-infrastructure:R1") = "the cached repository answer is the one that was given." .
+  eq claim("platform-infrastructure:M1") = "after the migrations the required schema is there." .
+endm

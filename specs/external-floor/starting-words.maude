@@ -1,0 +1,114 @@
+*** What the starts of reviews say stands where, and the words of their walk.
+*** @spec external-floor spec.md#Starting+and+ending+reviews
+mod EXTERNAL-FLOOR-STARTING-WORDS is
+  including EXTERNAL-FLOOR-STARTING-RECHECK .
+
+  vars WHO : Who .
+  vars LAST : LastRun .
+  vars REFUSAL : Refusal .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  op startingSaid : Soup -> Sayings .
+  eq startingSaid(theFiles SOUP) = gateSaid ;;
+    *** @stmt FR4.4 @b54108e8 an issue the body closes is stored as a file and passed as the issue item; Refs is not
+    says("external-floor:FR4.4", "a start for a body that closes an issue", "issue item", "the issue as a file") ;;
+    says("external-floor:FR4.4", "a start for a body that names none or only Refs one", "issue item", "none") ;;
+    *** @stmt FR4.10 @5319d8fd auto_review is read off the settings, stored as an object or as JSON text
+    says("external-floor:FR4.10", "auto_review stored as an object or as JSON text", "read", "both") ;;
+    *** @stmt FR4.13 @3fe0c284 in flight counts the floor's open review runs too, and none with no floor
+    says("external-floor:FR4.13", "a review in flight", "asked of", "the floor and Postgres") ;;
+    says("external-floor:FR4.13", "a deployment with no floor", "floor runs counted", "none") ;;
+    says("external-floor:FR4.13", "apps/floor", "exists", "yes") .
+  eq startingSaid(SOUP) = nothingSaid [owise] .
+
+  op gateSaid : -> Sayings .
+  eq gateSaid =
+    says("external-floor:FR4.1", "a run of another pull request of the repository", "counts", "no") ;;
+    says("external-floor:FR4.2", "the start of code-review", "carries",
+      "the branch, its url, a description, the head sha") ;;
+    says("external-floor:FR4.11", "a comment with no lore review keyword", "asks for a review", "no") ;;
+    says("external-floor:FR4.11", "Lore's own App login", "reviewed on open", "yes") ;;
+    says("external-floor:FR4.11a", "a MEMBER's permission", "looked up", "never") .
+
+  op whoName : Who -> String .
+  eq whoName(member) = "a MEMBER" .
+  eq whoName(privateWriter) = "a CONTRIBUTOR with write permission" .
+  eq whoName(reader) = "a reader" .
+  eq whoName(lookupBroken) = "a CONTRIBUTOR whose lookup fails" .
+  eq whoName(botMember) = "a bot" .
+  eq whoName(firstTimer) = "a first-time contributor" .
+  op lastName : LastRun -> String .
+  eq lastName(lastSucceeded) = "succeeded" .
+  eq lastName(lastFailed) = "failed" .
+  eq lastName(lastCancelled) = "was cancelled" .
+  eq lastName(lastOpen) = "is still open" .
+  eq lastName(rebasedAway) = "succeeded and was then rebased away" .
+
+  eq say(reviewComment(WHO)) = "A lore review comment comes from " + whoName(WHO) + "." .
+  eq say(changesReview(WHO)) = "A review requesting changes comes from " + whoName(WHO) + "." .
+  eq say(startedFor(WHO)) = "A run starts for " + whoName(WHO) + "." .
+  eq say(turnedAway(WHO)) = "Nothing starts for " + whoName(WHO) + "." .
+  eq say(autoOn) = "auto_review is on." .
+  eq say(autoOff) = "auto_review is off." .
+  eq say(prIsDraft) = "The pull request under review is still a draft." .
+  eq say(prIsClosed) = "The pull request under review is closed." .
+  eq say(prPushed) = "A push or an opening arrives." .
+  eq say(prCloses) = "The pull request is about to close." .
+  eq say(plainComment) = "A plain comment arrives." .
+  eq say(approvingReview) = "An approving review arrives." .
+  eq say(clicked) = "Someone presses Trigger review." .
+  eq say(announced) = "The run is announced on the pull request." .
+  eq say(autoStarted) = "A review starts on its own." .
+  eq say(forcedStart) = "A review is forced." .
+  eq say(recheckWanted) = "A re-check is called for." .
+  eq say(recheckSuperseded) = "The open re-check is cancelled as superseded." .
+  eq say(runsClosed) = "The open review runs are cancelled as pr_closed." .
+  eq say(finishedRun) = "A finished run stays." .
+  eq say(lastRun(LAST)) = "The run of sha-b " + lastName(LAST) + "." .
+  eq say(brief(shaOld)) = "The brief names sha-a." .
+  eq say(brief(shaNewer)) = "The brief names sha-b." .
+  eq say(brief(wholePull)) = "The brief asks for the whole pull request." .
+  eq say(briefDue) = "A re-check is to be briefed." .
+  eq say(earlierVerdict) = "A verdict was posted on sha-a." .
+  eq say(newShaPushed) = "A newer sha is pushed." .
+  eq say(olderRecheck) = "A re-check of an older sha is open." .
+  eq say(newCommits(realCommits)) = "A push brings commits." .
+  eq say(newCommits(skipCiCommits)) = "A push brings only commits that skip CI." .
+  eq say(newCommits(mixedCommits)) = "A push brings a formatter commit and a real one." .
+  eq say(recheckEarned) = "The push earns a re-check." .
+  eq say(recheckNotEarned) = "The push earns no re-check." .
+  eq say(stationsBoot) = "The stations service starts." .
+  eq say(reviewEventsClaimed) = "The review's events are claimed." .
+  eq say(blockedEventsClaimed) = "The blocked-reason events are claimed." .
+  eq say(refused(missingLine))= "The floor refuses a start: no line named." .
+  eq say(refused(otherCause)) = "The floor refuses a start for another reason." .
+  eq say(budget(REFUSAL, COUNT)) = "The delivery gets " + string(COUNT, 10) + " attempts." .
+
+  eq act('pull-request-is-pushed) = "The pull request is opened or pushed to." .
+  eq act('review-is-asked-by-comment) = "Someone comments lore review." .
+  eq act('review-is-asked-by-click) = "A review is asked from the run page." .
+  eq act('plain-comment-is-written) = "A plain comment is written." .
+  eq act('changes-are-requested) = "A review requests changes." .
+  eq act('review-approves) = "A review approves." .
+  eq act('pull-request-is-closed) = "The pull request is closed." .
+  eq act('recheck-is-briefed) = "The re-check start reads the earlier runs." .
+  eq act('newer-sha-starts-a-recheck) = "The start of a re-check of the newer sha runs." .
+  eq act('commits-are-weighed) = "The start weighs the push." .
+  eq act('stations-claim-with-a-floor) = "The stations subscribe with a floor." .
+  eq act('stations-claim-without-a-floor) = "The stations subscribe with no floor." .
+  eq act('start-is-refused) = "The bus reads the refusal's budget." .
+
+  eq claim("external-floor:FR4.1") = "an automatic start matches whether a review has run and needs auto_review." .
+  eq claim("external-floor:FR4.2") = "a run is announced once." .
+  eq claim("external-floor:FR4.3") = "a draft starts nothing on its own and a closed pull request nothing." .
+  eq claim("external-floor:FR4.5") = "only a successful verdict's sha is named, and one re-check judges." .
+  eq claim("external-floor:FR4.6") = "a forced review leaves no re-check running and needs write standing." .
+  eq claim("external-floor:FR4.7") = "only a trusted reviewer starts a reply." .
+  eq claim("external-floor:FR4.8") = "a closed pull request keeps no open review run." .
+  eq claim("external-floor:FR4.9") = "no review event is claimed without a floor." .
+  eq claim("external-floor:FR4.11") = "an automatic start needs an open, ready pull request." .
+  eq claim("external-floor:FR4.11a") = "a trusted asker is not turned away and no other starts a run." .
+  eq claim("external-floor:FR4.12") = "a push is refused only for a judging run or skipped CI." .
+  eq claim("external-floor:FR4.14") = "a missing line gets ten attempts and other refusals five." .
+endm

@@ -1,0 +1,38 @@
+*** What the check of the loop pause spec runs: the kernel, issue triage, the parts, where a search starts.
+load ../../kernel/all.maude
+load ../issue-triage/reproduction.maude
+load ../issue-triage/diagnosis.maude
+load ../issue-triage/obsolete.maude
+load ../issue-triage/splitting.maude
+load ../issue-triage/dashboard.maude
+load ../issue-triage/handoff.maude
+load ../issue-triage/requirements.maude
+load pausing.maude
+load writes.maude
+load credit.maude
+load queued.maude
+load tab.maude
+load held.maude
+load spec.maude
+
+mod LOOP-PAUSE-CHECK is
+  including LOOP-PAUSE .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "loop-pause" .
+  eq horizon = 3 .
+
+  eq start("queue") = item(implementation, jobOne, queuedItem) notOnboarded prStored .
+  eq start("specs") = item(tickets, jobOne, runningItem) item(tickets, jobTwo, runningItem) .
+  eq start("review") = item(review, jobOne, runningItem) .
+  eq start("timed") = item(implementation, jobOne, queuedItem) loopPause(implementation, endsAt(2), noCause) now(0) .
+  eq start("no row") = item(implementation, jobOne, runningItem) noRow .
+  *** the worlds of issue triage, so its runs can meet the pause
+  eq start("implemented") = repo(first) implemented(first) proven(first) .
+  eq start("large") = repo(second) multiPart(second) .
+  eq start("two") = repo(first) repo(second) .
+
+  eq said(SOUP) = triageSaid(SOUP) ;; writesSaid(SOUP) ;; tabSaid(SOUP) ;; heldSaid(SOUP) .
+endm

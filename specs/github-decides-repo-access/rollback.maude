@@ -1,0 +1,47 @@
+*** The upgrade and the rollback: the rollback step, the older release, and upgrading once more.
+*** @spec github-decides-repo-access spec.md#The+upgrade
+mod GITHUB-DECIDES-REPO-ACCESS-ROLLBACK is
+  including GITHUB-DECIDES-REPO-ACCESS-UPGRADE-JOB .
+  including GITHUB-DECIDES-REPO-ACCESS-SIGN-IN .
+
+  sorts Release .
+  ops beforeOneTwo fromOneTwo : -> Release [ctor] .
+  ops olderWanted olderRuns : Release -> Fact [ctor] .
+  ops rollbackDue rollbackDone rollbackFailed rollbackStopped releaseMark keptOAuth oauthSignedIn
+    mayUpgradeAgain : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var REL : Release .
+
+  ops rollbackRun checkingPods clearing takenDown : Soup -> Soup .
+  eq rollbackRun(SOUP) =
+    if has(meets(scaleRefused), SOUP) then rollbackFailed SOUP
+    else if has(hasDeployment, SOUP) then checkingPods(rollbackStopped SOUP)
+    else checkingPods(SOUP) fi fi .
+  eq checkingPods(SOUP) =
+    if has(meets(podStays), SOUP) or has(meets(podCheckFails), SOUP) then rollbackFailed SOUP
+    else rollbackDone clearing(takenDown(SOUP)) fi .
+  eq clearing(SOUP) = revokeMinted(endAll(dropTokens(SOUP))) .
+  *** what of the upgraded release is no longer there
+  eq takenDown(newRunning SOUP) = takenDown(SOUP) .
+  eq takenDown(loreStopped SOUP) = takenDown(SOUP) .
+  eq takenDown(cleanupRun SOUP) = takenDown(SOUP) .
+  eq takenDown(jobSucceeded SOUP) = takenDown(SOUP) .
+  eq takenDown(jobSkipped SOUP) = takenDown(SOUP) .
+  eq takenDown(oldSessionLive SOUP) = takenDown(SOUP) .
+  eq takenDown(SOUP) = SOUP [owise] .
+
+  crl [operator-runs-the-rollback-step] : { upgradeWorld rollbackDue SOUP } =>
+    { rollbackRun(upgradeWorld SOUP) }
+    if not has(snagUndecided, SOUP) .
+  rl [operator-installs-the-older-release] : { rollbackDone olderWanted(REL) SOUP } =>
+    { rollbackDone olderRuns(REL) SOUP } .
+  crl [older-release-signs-in-and-mints] : { olderRuns(REL) SOUP } =>
+    { olderRuns(REL) oldSessionLive oldTokenLive SOUP }
+    if not has(oldSessionLive, SOUP) .
+  crl [older-release-signs-in-through-oauth] : { olderRuns(beforeOneTwo) keptOAuth SOUP } =>
+    { olderRuns(beforeOneTwo) keptOAuth oauthSignedIn SOUP }
+    if not has(oauthSignedIn, SOUP) .
+  rl [operator-upgrades-again] : { mayUpgradeAgain olderRuns(REL) oldSessionLive rollbackDone SOUP } =>
+    { jobDue oldSessionLive SOUP } .
+endm

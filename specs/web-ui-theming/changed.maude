@@ -1,0 +1,198 @@
+*** What changed: the provider, the token file, the switcher and the shared components.
+*** @spec web-ui-theming spec.md#What+Changed
+mod WEB-UI-THEMING-CHANGED is
+  including WEB-UI-THEMING-ARCHITECTURE .
+
+  ops onSettings unmounted reducedTransparency noBackdrop cardContent cardEmpty : -> Fact [ctor] .
+  op familyOption : Family -> Fact [ctor] .
+  op prefOption : Pref -> Fact [ctor] .
+  sort Fold .
+  ops folded opened : -> Fold [ctor] .
+  ops card reported clickedAt : Fold -> Fact [ctor] .
+
+  vars FAM NEW SHOWN : Family .
+  vars VALUE : FamilyValue .
+  vars PREF CHOSEN : Pref .
+  vars KEPT : PrefValue .
+  vars SCHEME SYSTEM : Scheme .
+  vars FOLD NOW : Fold .
+  vars SIZE : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt C1 @c60b8037 an explicit pref wins over the system, auto follows it; bad values fall back to the default
+  eq scenario("web-ui-theming:C1") =
+    resolve(prefLight, dark) == light and resolve(prefDark, light) == dark and resolve(prefAuto, dark) == dark
+    and parseFamily(retro) == retro and parseFamily(badFamily) == lore and parseFamily(noFamily) == lore
+    and parsePref(prefDark) == prefDark and parsePref(badPref) == prefAuto and parsePref(noPref) == prefAuto .
+  *** @skip @8776f5b3 a test file is not behaviour the model walks
+
+  *** @stmt C2 @1ddbe661 the provider listens only while auto, stops on unmount and leaving auto, starts again on return
+  *** @stmt C3 @156a4cfc on mount the family comes from the script, the scheme from storage, both written to the DOM
+  op subscribe : Pref -> Soup .
+  eq subscribe(prefAuto) = listening .
+  eq subscribe(PREF) = none [owise] .
+  crl [provider-mounts] : { familyGlobal(FAM) storedPref(KEPT) osIs(SYSTEM) domIs(SHOWN, SCHEME) SOUP } =>
+    { context(FAM, parsePref(KEPT)) subscribe(parsePref(KEPT)) familyGlobal(FAM) storedPref(KEPT)
+      osIs(SYSTEM) domIs(FAM, resolve(parsePref(KEPT), SYSTEM)) SOUP }
+    if not mounted(SOUP) /\ not has(unmounted, SOUP) .
+  rl [provider-unmounts] : { context(FAM, PREF) SOUP } => { unmounted drop(SOUP) } .
+  op mounted : Soup -> Bool .
+  eq mounted(context(FAM, PREF) SOUP) = true .
+  eq mounted(SOUP) = false [owise] .
+  op drop : Soup -> Soup .
+  eq drop(listening SOUP) = SOUP .
+  eq drop(SOUP) = SOUP [owise] .
+  eq holds("web-ui-theming:C2", context(FAM, PREF) SOUP) = has(listening, SOUP) == (PREF == prefAuto) .
+  eq holds("web-ui-theming:C2", SOUP) = not has(listening, SOUP) [owise] .
+  eq holds("web-ui-theming:C3", context(FAM, PREF) familyGlobal(NEW) SOUP) = FAM == NEW .
+  eq holds("web-ui-theming:C3", SOUP) = true [owise] .
+  op seeded : FamilyValue FamilyValue -> Family .
+  eq seeded(FAM, VALUE) = FAM .
+  eq seeded(noFamily, FAM) = FAM .
+  eq seeded(noFamily, noFamily) = lore .
+  eq scenario("web-ui-theming:C3") = seeded(noFamily, retro) == retro and seeded(noFamily, noFamily) == lore .
+
+  rl [settings-opened] : { context(FAM, PREF) SOUP } => { onSettings context(FAM, PREF) without-settings(SOUP) } .
+  op without-settings : Soup -> Soup .
+  eq without-settings(onSettings SOUP) = SOUP .
+  eq without-settings(SOUP) = SOUP [owise] .
+
+  *** @stmt C4 @298e6018 an inactive radio calls setFamily or setScheme; sun, monitor, moon icons; active marked
+  crl [family-chosen] :
+    { onSettings familyOption(NEW) context(FAM, PREF) storedFamily(VALUE) familyGlobal(SHOWN) domIs(SHOWN, SCHEME)
+      SOUP } =>
+    { onSettings familyOption(NEW) context(NEW, PREF) storedFamily(NEW) familyGlobal(NEW) domIs(NEW, SCHEME) SOUP }
+    if NEW =/= FAM .
+  crl [scheme-chosen] :
+    { onSettings prefOption(CHOSEN) context(FAM, PREF) storedPref(KEPT) osIs(SYSTEM) domIs(SHOWN, SCHEME) SOUP } =>
+    { onSettings prefOption(CHOSEN) context(FAM, CHOSEN) storedPref(CHOSEN) osIs(SYSTEM)
+      domIs(SHOWN, resolve(CHOSEN, SYSTEM)) subscribe(CHOSEN) drop(SOUP) }
+    if CHOSEN =/= PREF .
+
+  *** @stmt C5 @96f21198 header labels are plain string data rendered as muted tags
+  *** @stmt C6 @51281161 empty labels are dropped inside the card
+  op labelShown : String -> Bool .
+  eq labelShown("") = false .
+  eq labelShown("v1") = true .
+  eq scenario("web-ui-theming:C6") = not labelShown("") and labelShown("v1") .
+  *** @stmt C7 @83a5c6f1 the header action does not toggle the fold
+  rl [card-action-clicked] : { card(FOLD) SOUP } => { card(FOLD) clickedAt(FOLD) unclicked(SOUP) } .
+  op unclicked : Soup -> Soup .
+  eq unclicked(clickedAt(FOLD) SOUP) = SOUP .
+  eq unclicked(SOUP) = SOUP [owise] .
+  eq holds("web-ui-theming:C7", clickedAt(FOLD) card(NOW) SOUP) = FOLD == NOW .
+  eq holds("web-ui-theming:C7", SOUP) = true [owise] .
+  *** @stmt C8 @7ef5a008 onToggle reports the fold state on every toggle
+  op other : Fold -> Fold .
+  eq other(folded) = opened .
+  eq other(opened) = folded .
+  op unreported : Soup -> Soup .
+  eq unreported(reported(FOLD) SOUP) = SOUP .
+  eq unreported(SOUP) = SOUP [owise] .
+  rl [card-toggled] : { card(FOLD) SOUP } => { card(other(FOLD)) reported(other(FOLD)) unreported(unclicked(SOUP)) } .
+  eq holds("web-ui-theming:C8", reported(FOLD) card(NOW) SOUP) = FOLD == NOW .
+  eq holds("web-ui-theming:C8", SOUP) = true [owise] .
+
+  op glass : Soup -> Bool .
+  eq glass(reducedTransparency SOUP) = false .
+  eq glass(noBackdrop SOUP) = false .
+  eq glass(domIs(elegant, SCHEME) SOUP) = true [owise] .
+  eq glass(SOUP) = false [owise] .
+  *** @stmt C9 @a63e3b41 reduced transparency or no backdrop support drops glass to opaque
+  eq holds("web-ui-theming:C9", reducedTransparency SOUP) = not glass(reducedTransparency SOUP) .
+  eq holds("web-ui-theming:C9", noBackdrop SOUP) = not glass(noBackdrop SOUP) .
+  eq holds("web-ui-theming:C9", SOUP) = true [owise] .
+
+  op switcherSaid : Soup -> Sayings .
+  *** @stmt C10 @b204c8f9 a Family toggle listing Lore first and a Light/Auto/Dark toggle, on /settings only
+  eq switcherSaid(onSettings context(FAM, PREF) SOUP) =
+    shows("web-ui-theming:C10", "family toggle", "first", "Lore") ;;
+    shows("web-ui-theming:C10", "family toggle", "kind", "text radio group") ;;
+    shows("web-ui-theming:C10", "appearance toggle", "offers", "Light, Auto, Dark") ;;
+    shows("web-ui-theming:C10", "appearance toggle", "kind",
+      if FAM == lore then "labelled cards" else "icon-only" fi) ;;
+    shows("web-ui-theming:C4", "active family label " + named(FAM), "state", "selected") ;;
+    shows("web-ui-theming:C4", "inactive family radios", "action", "family-chosen") ;;
+    shows("web-ui-theming:C4", "inactive appearance radios", "action", "scheme-chosen") ;;
+    shows("web-ui-theming:C4", "appearance icons", "are", "sun, monitor, moon") .
+  eq switcherSaid(SOUP) = hides("web-ui-theming:C10", "family toggle") [owise] .
+
+  op cardSaid : Soup -> Sayings .
+  *** @stmt C11 @8aac5a8f a status renders as the shared toned pill in the header
+  *** @stmt C12 @15c16aa2 a card with emptyState and no content renders the note as body text
+  *** @stmt C13 @9ce576d1 with content the emptyState note stays hidden
+  eq cardSaid(cardEmpty SOUP) =
+    shows("web-ui-theming:C12", "card empty note", "style", "plain body text") ;; headerSaid .
+  eq cardSaid(cardContent SOUP) = hides("web-ui-theming:C13", "card empty note") ;; headerSaid .
+  eq cardSaid(SOUP) = nothingSaid [owise] .
+  op headerSaid : -> Sayings .
+  eq headerSaid =
+    shows("web-ui-theming:C5", "card labels", "style", "muted tags beside the title") ;;
+    shows("web-ui-theming:C11", "card status pill", "within", "card header") ;;
+    shows("web-ui-theming:C7", "card action", "within", "card header") ;;
+    shows("web-ui-theming:C7", "card action", "action", "card-action-clicked") .
+
+  op changedSaid : Soup -> Sayings .
+  *** @stmt C14 @95f4a9ae fonts.ts provides Inter, IBM Plex Mono and self-hosted GohuFont
+  *** @stmt C15 @5f4e6d1e a blocking script prevents FOUC and seeds the family global
+  *** @stmt C16 @93889a26 useTheme outside a provider throws a descriptive error
+  *** @stmt C17 @e3c069a2 root declares every token once as Elegant light; other blocks override only those
+  *** @stmt C18 @5ffe534e the overrides; each overriding palette defines the chart palette per scheme, default once
+  *** @stmt C19 @d63a5dc0 layout and globals.css tokenized, emoji glyphs migrated to Icon
+  *** @stmt C20 @6fa6e885 Alert is the one passive note, announced as a status region, not an alert
+  *** @stmt C21 @3885c117 Alert defaults to info
+  *** @stmt C22 @932f1ff6 Alert offers a muted secondary variant
+  *** @stmt C23 @5135f6a5 an action follows the message in its own element, never inside the sentence
+  *** @stmt C24 @7426c271 an alert keeps a bottom margin, the last child of its container none
+  *** @stmt C25 @f86bc384 an empty list is the shared EmptyState, not an Alert
+  *** @stmt C26 @6cfcec66 StatusPill styles its label by the tone, ok through err
+  *** @stmt C27 @12eba534 Icon defaults to size 16, optional class and label, baseline alignment only inline
+  eq changedSaid(SOUP) =
+    says("web-ui-theming:C14", "fonts.ts", "provides", "Inter, IBM Plex Mono, GohuFont") ;;
+    says("web-ui-theming:C15", "theme script", "runs", "blocking, seeding window.__loreFamily") ;;
+    says("web-ui-theming:C16", "useTheme outside a provider", "result", "descriptive error") ;;
+    says("web-ui-theming:C17", "default theme", "family", "elegant") ;;
+    says("web-ui-theming:C17", "default theme", "scheme", "light") ;;
+    says("web-ui-theming:C17", "override blocks", "tokens", "only those root declares") ;;
+    says("web-ui-theming:C18", "chart palette of elegant", "defined", "once") ;;
+    says("web-ui-theming:C18", "chart palette of retro", "defined", "per scheme") ;;
+    says("web-ui-theming:C19", "status glyphs", "drawn with", "tokens and Icon") ;;
+    shows("web-ui-theming:C20", "alert", "role", "status") ;;
+    shows("web-ui-theming:C21", "alert", "default variant", "info") ;;
+    shows("web-ui-theming:C22", "alert", "quiet variant", "secondary") ;;
+    shows("web-ui-theming:C23", "alert action", "within", "alert") ;;
+    shows("web-ui-theming:C23", "alert action", "place", "after the message, in its own element") ;;
+    shows("web-ui-theming:C24", "alert", "bottom margin", "standard, none as last child") ;;
+    shows("web-ui-theming:C25", "empty list", "atom", "EmptyState") ;;
+    shows("web-ui-theming:C26", "status pill", "styled by", "tone, ok through err") ;;
+    says("web-ui-theming:C27", "Icon", "default size", string(iconSize(0), 10)) .
+  op iconSize : Nat -> Nat .
+  eq iconSize(0) = 16 .
+  eq iconSize(SIZE) = SIZE [owise] .
+  eq scenario("web-ui-theming:C27") = iconSize(0) == 16 and iconSize(24) == 24 .
+
+  eq say(onSettings) = "The settings page is open." .
+  eq say(unmounted) = "The provider is gone." .
+  eq say(card(FOLD)) = "" .
+  eq say(reported(FOLD)) = "The fold state is reported." .
+  eq say(clickedAt(FOLD)) = "The header action was clicked." .
+  eq say(reducedTransparency) = "The reader asks for less transparency." .
+  eq say(noBackdrop) = "The browser cannot blur a backdrop." .
+  eq say(cardContent) = "" .
+  eq say(cardEmpty) = "" .
+  eq say(familyOption(FAM)) = "" .
+  eq say(prefOption(PREF)) = "" .
+  eq unsay(listening, SOUP) = "The provider stops listening." .
+  eq act('provider-mounts) = "The provider mounts." .
+  eq act('provider-unmounts) = "The provider unmounts." .
+  eq act('settings-opened) = "The reader opens the settings page." .
+  eq act('family-chosen) = "The reader chooses another family." .
+  eq act('scheme-chosen) = "The reader chooses another appearance." .
+  eq act('card-action-clicked) = "The reader clicks the card's header action." .
+  eq act('card-toggled) = "The reader folds or unfolds the card." .
+  eq claim("web-ui-theming:C2") = "the provider listens to the OS only while auto and mounted." .
+  eq claim("web-ui-theming:C3") = "the provider takes the family the script seeded." .
+  eq claim("web-ui-theming:C7") = "the header action leaves the fold as it was." .
+  eq claim("web-ui-theming:C8") = "every toggle reports the fold state." .
+  eq claim("web-ui-theming:C9") = "glass drops to opaque without transparency or backdrop support." .
+endm

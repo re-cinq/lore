@@ -1,0 +1,78 @@
+*** The upgrade and the rollback: the job that cleans up before the incoming release starts.
+*** @spec github-decides-repo-access spec.md#The+upgrade
+mod GITHUB-DECIDES-REPO-ACCESS-UPGRADE-JOB is
+  including GITHUB-DECIDES-REPO-ACCESS-SWITCH-START .
+
+  sorts Snag .
+  *** what one run of the job, or of the rollback step, can run into
+  ops recordReadRefused noTable noSchema noColumn tablesNever deploymentHidden scaleRefused
+    podStays podCheckFails recordRefused : -> Snag [ctor] .
+  ops mayMeet meets : Snag -> Fact [ctor] .
+  ops upgradeWorld snagUndecided hasDeployment noDeployment jobDue jobFailed jobSucceeded jobSkipped
+    firstRun scaledToZero kubeCalled deploymentRead cleanupRecorded firstInstallDone waitedForTables
+    saidFirstInstall saidRunsLater : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var SNAG : Snag .
+
+  rl [run-meets-no-snag] : { snagUndecided SOUP } => { SOUP } .
+  rl [run-meets-a-snag] : { snagUndecided mayMeet(SNAG) SOUP } => { meets(SNAG) SOUP } .
+
+  op tablesMissing : Soup -> Bool .
+  eq tablesMissing(SOUP) = has(meets(noTable), SOUP) or has(meets(noSchema), SOUP)
+    or has(meets(noColumn), SOUP) or has(meets(tablesNever), SOUP) or has(meets(deploymentHidden), SOUP) .
+
+  ops jobRun noTables scaling waiting cleaning : Soup -> Soup .
+  eq jobRun(SOUP) =
+    if has(meets(recordReadRefused), SOUP) then jobFailed SOUP
+    else if has(cleanupRecorded, SOUP) then jobSkipped SOUP
+    else if tablesMissing(SOUP) then noTables(kubeCalled deploymentRead SOUP)
+    else scaling(kubeCalled SOUP) fi fi fi .
+  eq noTables(SOUP) =
+    if has(hasDeployment, SOUP) or has(meets(deploymentHidden), SOUP) then jobFailed SOUP
+    else if has(meets(tablesNever), SOUP)
+    then waitedForTables saidFirstInstall saidRunsLater jobSucceeded SOUP
+    else waitedForTables saidFirstInstall cleanupRecorded firstInstallDone jobSucceeded SOUP fi fi .
+  eq scaling(SOUP) =
+    if has(meets(scaleRefused), SOUP) then jobFailed SOUP
+    else if has(hasDeployment, SOUP) then waiting(scaledToZero SOUP)
+    else waiting(saidFirstInstall SOUP) fi fi .
+  eq waiting(SOUP) =
+    if has(meets(podStays), SOUP) or has(meets(podCheckFails), SOUP) then jobFailed SOUP
+    else cleaning(SOUP) fi .
+  *** one statement ends the sessions, revokes the tokens and records the cleanup; refused, it does none
+  op ended : Soup -> Soup .
+  eq ended(oldSessionLive SOUP) = ended(SOUP) .
+  eq ended(oldTokenLive SOUP) = ended(SOUP) .
+  eq ended(SOUP) = SOUP [owise] .
+  eq cleaning(SOUP) =
+    if has(meets(recordRefused), SOUP) then jobFailed SOUP
+    else if has(hasDeployment, SOUP)
+    then cleanupRun loreStopped cleanupRecorded jobSucceeded ended(SOUP)
+    else cleanupRecorded firstInstallDone jobSucceeded ended(SOUP) fi fi .
+
+  crl [cleanup-job-runs] : { upgradeWorld jobDue SOUP } => { jobRun(upgradeWorld SOUP) }
+    if not has(snagUndecided, SOUP) .
+
+  *** where lore-api was stopped and cleaned up, the switch walk's start rule brings it up
+  crl [incoming-release-rolls-out] : { upgradeWorld SOUP } => { upgradeWorld newRunning SOUP }
+    if (has(jobSucceeded, SOUP) or has(jobSkipped, SOUP)) /\ not has(loreStopped, SOUP)
+      /\ not has(newRunning, SOUP) .
+
+  *** what a new run of the job starts without
+  op cleared : Soup -> Soup .
+  eq cleared(meets(SNAG) SOUP) = cleared(SOUP) .
+  eq cleared(scaledToZero SOUP) = cleared(SOUP) .
+  eq cleared(loreStopped SOUP) = cleared(SOUP) .
+  eq cleared(kubeCalled SOUP) = cleared(SOUP) .
+  eq cleared(deploymentRead SOUP) = cleared(SOUP) .
+  eq cleared(saidFirstInstall SOUP) = cleared(SOUP) .
+  eq cleared(saidRunsLater SOUP) = cleared(SOUP) .
+  eq cleared(waitedForTables SOUP) = cleared(SOUP) .
+  eq cleared(SOUP) = SOUP [owise] .
+
+  rl [next-upgrade-after-a-failed-job] : { upgradeWorld firstRun jobFailed SOUP } =>
+    { upgradeWorld jobDue cleared(SOUP) } .
+  rl [next-sync-after-a-first-install] : { upgradeWorld firstRun noDeployment jobSucceeded newRunning SOUP } =>
+    { upgradeWorld hasDeployment jobDue cleared(SOUP) } .
+endm

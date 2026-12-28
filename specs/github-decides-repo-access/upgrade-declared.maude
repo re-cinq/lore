@@ -1,0 +1,27 @@
+*** The upgrade and the rollback: what the job, the chart, the check and the install guide are said to do.
+*** @spec github-decides-repo-access spec.md#The+upgrade
+mod GITHUB-DECIDES-REPO-ACCESS-UPGRADE-DECLARED is
+  including SERVICE .
+  including SCREEN .
+
+  op upgradeDeclared : -> Sayings .
+
+  *** @stmt FR-633 @199066bb the wait for tables lasts as long as the wait for pods unless set
+  *** @stmt FR-147 @b05b87fe the OAuth App values are still accepted, written and passed on, never read
+  *** @stmt FR-149 @d3804748 nothing reads or requires an OAuth App setting
+  *** @stmt FR-150 @00cb471d the guide says the OAuth App can be deleted and when the Secret must stay
+  eq upgradeDeclared =
+    answers("github-decides-repo-access:FR-633", "upgrade cleanup job", "wait for tables when none is set",
+      "as long as the wait for pods") ;;
+    answers("github-decides-repo-access:FR-147", "install chart", "secrets.githubOAuth beside the App's",
+      "accepted, written to lore-github-oauth, passed to lore-api") ;;
+    answers("github-decides-repo-access:FR-147", "lore-api start", "OAuth App settings read", "none") ;;
+    answers("github-decides-repo-access:FR-149", "lore-api start", "OAuth App settings read", "none") ;;
+    answers("github-decides-repo-access:FR-149", "lore-api start", "OAuth App settings required", "none") ;;
+    answers("github-decides-repo-access:FR-149", "upgrade check", "report with OAuth settings unset",
+      "the same as with both set") ;;
+    answers("github-decides-repo-access:FR-149", "install chart", "lore-github-oauth written",
+      "only when secrets.githubOAuth is set") ;;
+    shows("github-decides-repo-access:FR-150", "install guide note on the OAuth App", "text",
+      "may be deleted; keep lore-github-oauth while a rollback to 2.1.0 or older is possible") .
+endm

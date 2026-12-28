@@ -1,0 +1,95 @@
+*** Starting and ending reviews: what starts a review, who may ask, and what a closed pull request ends.
+*** @spec external-floor spec.md#Starting+and+ending+reviews
+mod EXTERNAL-FLOOR-STARTING is
+  including EXTERNAL-FLOOR-REACHING .
+  including EXTERNAL-FLOOR-REPLY .
+  including EXTERNAL-FLOOR-RECHECK .
+
+  *** member: MEMBER; writer: CONTRIBUTOR with write; reader: read only; lookup-less: the lookup fails
+  sorts Who .
+  ops member privateWriter reader lookupBroken botMember firstTimer : -> Who [ctor] .
+  op reviewComment : Who -> Fact [ctor] .
+  op changesReview : Who -> Fact [ctor] .
+  ops startedFor turnedAway : Who -> Fact [ctor] .
+  ops autoOn autoOff prIsDraft prIsClosed prPushed prCloses : -> Fact [ctor] .
+  ops plainComment approvingReview clicked announced autoStarted forcedStart : -> Fact [ctor] .
+  ops recheckWanted recheckSuperseded runsClosed finishedRun : -> Fact [ctor] .
+
+  vars WHO : Who .
+  vars KEY : Key .
+  vars STEP : Step .
+  vars SOUP : Soup .
+
+  *** @stmt FR4.1 @156bd5f6 opened or pushed: code-review when none has run, else a re-check, where auto_review is on
+  *** @stmt FR4.3 @da5aae63 a closed pull request starts nothing; an automatic start skips a draft
+  rl [pull-request-is-pushed] : { prPushed SOUP } => { automaticStart(SOUP) } .
+  op automaticStart : Soup -> Soup .
+  eq automaticStart(autoOff SOUP) = autoOff SOUP .
+  eq automaticStart(prIsDraft SOUP) = prIsDraft SOUP .
+  eq automaticStart(prIsClosed SOUP) = prIsClosed SOUP .
+  eq automaticStart(reviewedOnce SOUP) = reviewedOnce recheckWanted SOUP [owise] .
+  eq automaticStart(SOUP) = autoStarted startReview(SOUP) [owise] .
+  eq holds("external-floor:FR4.1", recheckWanted unreviewed SOUP) = false .
+  eq holds("external-floor:FR4.1", autoStarted reviewedOnce SOUP) = false .
+  eq holds("external-floor:FR4.1", autoStarted autoOff SOUP) = false .
+  eq holds("external-floor:FR4.1", SOUP) = true [owise] .
+  eq holds("external-floor:FR4.3", autoStarted prIsDraft SOUP) = false .
+  eq holds("external-floor:FR4.3", prIsClosed openRun(KEY) SOUP) = false .
+  eq holds("external-floor:FR4.3", SOUP) = true [owise] .
+
+  *** @stmt FR4.2 @5565630a the run is announced on the pull request once; a start that joins posts nothing
+  op startReview : Soup -> Soup .
+  eq startReview(openRun(pullRequestKey) SOUP) = openRun(pullRequestKey) SOUP .
+  eq startReview(SOUP) = announced joinRun(pullRequestKey, SOUP) [owise] .
+  eq holds("external-floor:FR4.2", announced announced SOUP) = false .
+  eq holds("external-floor:FR4.2", SOUP) = true [owise] .
+
+  *** @stmt FR4.6 @4e7d951d a review asked by hand is forced past draft and auto_review and supersedes a re-check
+  *** @stmt FR4.11a @b3b32857 a private member with write is trusted; a reader, a bot and a failed lookup are not
+  rl [review-is-asked-by-comment] : { reviewComment(WHO) SOUP } => { byHand(WHO, SOUP) } .
+  rl [review-is-asked-by-click] : { clicked SOUP } => { forced(SOUP) } .
+  rl [plain-comment-is-written] : { plainComment SOUP } => { SOUP } .
+  op byHand : Who Soup -> Soup .
+  eq byHand(WHO, SOUP) =
+    if isTrusted(WHO) and not has(prIsClosed, SOUP) then startedFor(WHO) forced(SOUP) else turnedAway(WHO) SOUP fi .
+  op forced : Soup -> Soup .
+  eq forced(prIsClosed SOUP) = prIsClosed SOUP .
+  eq forced(SOUP) = forcedStart startReview(supersede(SOUP)) [owise] .
+  op supersede : Soup -> Soup .
+  eq supersede(recheckRunning SOUP) = recheckSuperseded SOUP .
+  eq supersede(SOUP) = SOUP [owise] .
+  op isTrusted : Who -> Bool .
+  eq isTrusted(WHO) = WHO == member or WHO == privateWriter .
+  eq holds("external-floor:FR4.6", forcedStart recheckRunning SOUP) = false .
+  ceq holds("external-floor:FR4.6", startedFor(WHO) SOUP) = false if not isTrusted(WHO) .
+  eq holds("external-floor:FR4.6", SOUP) = true [owise] .
+  ceq holds("external-floor:FR4.11a", turnedAway(WHO) SOUP) = has(prIsClosed, SOUP) if isTrusted(WHO) .
+  ceq holds("external-floor:FR4.11a", startedFor(WHO) SOUP) = false if not isTrusted(WHO) .
+  eq holds("external-floor:FR4.11a", SOUP) = true [owise] .
+
+  *** @stmt FR4.7 @c9b651cc a trusted reviewer's request for changes starts the reply; approvals, bots, strangers none
+  *** @stmt FR4.11 @c6e3adb3 the gates: open, not a draft; a reply only for a person's comment on such a pull request
+  rl [changes-are-requested] : { changesReview(WHO) SOUP } => { reply(WHO, SOUP) } .
+  rl [review-approves] : { approvingReview SOUP } => { SOUP } .
+  op reply : Who Soup -> Soup .
+  eq reply(WHO, SOUP) =
+    if isTrusted(WHO) and not has(prIsClosed, SOUP) and not has(prIsDraft, SOUP)
+    then startedFor(WHO) replyRun replyAt(readReview) SOUP else SOUP fi .
+  ceq holds("external-floor:FR4.7", startedFor(WHO) SOUP) = false if not isTrusted(WHO) .
+  eq holds("external-floor:FR4.7", SOUP) = true [owise] .
+  eq holds("external-floor:FR4.11", autoStarted autoOff SOUP) = false .
+  eq holds("external-floor:FR4.11", autoStarted prIsDraft SOUP) = false .
+  eq holds("external-floor:FR4.11", prIsDraft replyRun SOUP) = false .
+  eq holds("external-floor:FR4.11", SOUP) = true [owise] .
+
+  *** @stmt FR4.8 @707bbd77 closing cancels the open review runs as pr_closed, whatever auto_review says
+  rl [pull-request-is-closed] : { prCloses SOUP } => { prIsClosed runsClosed closeRuns(SOUP) } .
+  op closeRuns : Soup -> Soup .
+  eq closeRuns(openRun(KEY) SOUP) = closeRuns(SOUP) .
+  eq closeRuns(recheckRunning SOUP) = closeRuns(SOUP) .
+  eq closeRuns(replyAt(STEP) SOUP) = closeRuns(SOUP) .
+  eq closeRuns(SOUP) = SOUP [owise] .
+  eq holds("external-floor:FR4.8", runsClosed openRun(KEY) SOUP) = false .
+  eq holds("external-floor:FR4.8", runsClosed recheckRunning SOUP) = false .
+  eq holds("external-floor:FR4.8", SOUP) = true [owise] .
+endm

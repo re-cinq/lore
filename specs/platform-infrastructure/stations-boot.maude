@@ -1,0 +1,69 @@
+*** How the stations boot: the chart's default address, the refusal without it, and the startup probe.
+*** @spec platform-infrastructure spec.md#Stations+boot
+mod PLATFORM-INFRASTRUCTURE-STATIONS-BOOT is
+  including SERVICE .
+  including PROMISE .
+
+  op boot : Bool Bool -> Fact [ctor] .
+  op running : Bool -> Fact [ctor] .
+  ops refusedStart postgresConnected programLoaded containerStarting listening containerKilled : -> Fact [ctor] .
+  ops planWanted planSent planRefused visitFailed : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars FLOOR URL : Bool .
+
+  *** @stmt B1 @6ad88dd0 the chart defaults LORE_API_URL to lore-api's in-cluster address
+  op chartSaid : -> Sayings .
+  eq chartSaid = answers("platform-infrastructure:B1", "stations-helm values", "env.LORE_API_URL",
+    "http://lore-api.lore-api.svc.cluster.local:3000") .
+
+  *** @stmt B2 @198586d9 with a floor and no LORE_API_URL the stations refuse to start, before Postgres and the program
+  op startStations : Bool Bool -> Soup .
+  eq startStations(true, false) = refusedStart .
+  eq startStations(FLOOR, URL) = running(URL) postgresConnected programLoaded [owise] .
+  rl [stations-start] : { boot(FLOOR, URL) SOUP } => { startStations(FLOOR, URL) SOUP } .
+  rl [a-station-asks-for-a-plan] : { running(URL) planWanted SOUP } =>
+    { running(URL) (if URL then planSent else planRefused fi) SOUP } .
+  rl [lore-api-answers-non-2xx] : { planSent SOUP } => { visitFailed SOUP } .
+  eq holds("platform-infrastructure:B2", refusedStart postgresConnected SOUP) = false .
+  eq holds("platform-infrastructure:B2", refusedStart programLoaded SOUP) = false .
+  eq holds("platform-infrastructure:B2", running(false) planSent SOUP) = false .
+  eq holds("platform-infrastructure:B2", SOUP) = true [owise] .
+
+  *** @stmt B3 @1e91c889 the startup probe allows boot at least 180 seconds before liveness counts a miss
+  ops startupSeconds loadSeconds : -> Nat .
+  eq startupSeconds = 180 .
+  eq loadSeconds = 60 .
+  rl [stations-container-loads] : { containerStarting SOUP } =>
+    { (if loadSeconds <= startupSeconds then listening else containerKilled fi) SOUP } .
+  eq holds("platform-infrastructure:B3", containerKilled SOUP) = false .
+  eq holds("platform-infrastructure:B3", SOUP) = startupSeconds >= 180 [owise] .
+
+  op bootSaid : Soup -> Sayings .
+  eq bootSaid(refusedStart SOUP) =
+    answers("platform-infrastructure:B2", "stations start", "log", "a single line naming LORE_API_URL") .
+  eq bootSaid(planRefused SOUP) =
+    answers("platform-infrastructure:B2", "requestPlan", "refused naming", "LORE_API_URL") .
+  eq bootSaid(visitFailed SOUP) = answers("platform-infrastructure:B2", "requestPlan", "visit", "failed") .
+  eq bootSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(boot(FLOOR, URL)) = (if FLOOR then "A floor is configured" else "No floor is configured" fi) +
+    (if URL then " and LORE_API_URL is set." else " and LORE_API_URL is empty." fi) .
+  eq say(running(URL)) = "The stations are running." .
+  eq say(refusedStart) = "The stations refuse to start." .
+  eq say(postgresConnected) = "Postgres is connected." .
+  eq say(programLoaded) = "" .
+  eq say(containerStarting) = "The stations container is starting." .
+  eq say(listening) = "The port is open." .
+  eq say(containerKilled) = "The container is killed during boot." .
+  eq say(planWanted) = "A station needs a plan." .
+  eq say(planSent) = "The plan call is sent." .
+  eq say(planRefused) = "The plan call is refused unsent." .
+  eq say(visitFailed) = "The visit fails." .
+  eq act('stations-start) = "The stations process starts." .
+  eq act('a-station-asks-for-a-plan) = "A station asks for a plan." .
+  eq act('lore-api-answers-non-2xx) = "lore-api answers non-2xx." .
+  eq act('stations-container-loads) = "The container loads the process." .
+  eq claim("platform-infrastructure:B2") = "a refused start touches nothing, and no plan is sent without the address." .
+  eq claim("platform-infrastructure:B3") = "boot is never cut short by a probe." .
+endm

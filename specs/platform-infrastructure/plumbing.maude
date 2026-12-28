@@ -1,0 +1,57 @@
+*** The graph LLM caller, the Anthropic cost sync window, and the record of two retired stores.
+*** @spec platform-infrastructure spec.md#Route+plumbing,Anthropic+cost,Background,Context-core,Research+store
+mod PLATFORM-INFRASTRUCTURE-PLUMBING is
+  including SERVICE .
+  including PROMISE .
+
+  ops anthropicKey noAnthropicKey graphAsked llmCaller noCaller cronDue rowsSynced spendRead : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars DAY : Int .
+
+  *** @stmt L1 @3d5a5880 no key means no caller; otherwise the Llm singleton under graph-extraction
+  rl [graph-caller-is-made-with-key] : { graphAsked anthropicKey SOUP } => { llmCaller anthropicKey SOUP } .
+  rl [graph-caller-is-made-without-key] : { graphAsked noAnthropicKey SOUP } => { noCaller noAnthropicKey SOUP } .
+  eq holds("platform-infrastructure:L1", llmCaller noAnthropicKey SOUP) = false .
+  eq holds("platform-infrastructure:L1", SOUP) = true [owise] .
+
+  *** @stmt S1 @d7c41e8c the daily sync is the only Admin API caller and asks for today back to 30 days ago
+  op windowStart : Int -> Int .
+  eq windowStart(DAY) = DAY - 30 .
+  op buckets : Int -> Int .
+  eq buckets(DAY) = (DAY - windowStart(DAY)) + 1 .
+  rl [cost-sync-runs] : { cronDue SOUP } => { rowsSynced SOUP } .
+  crl [spend-is-read] : { rowsSynced SOUP } => { rowsSynced spendRead SOUP } if not has(spendRead, SOUP) .
+  eq holds("platform-infrastructure:S1", SOUP) = buckets(31) <= 31 and windowStart(31) == 1 .
+  eq scenario("platform-infrastructure:S1") = buckets(31) == 31 and windowStart(31) == 1 and windowStart(10) == -20 .
+
+  *** @skip @6e05096b the context-core store was deleted with its tests on 2026-10-02; kept as a record only
+  *** @skip @6da1b7e3 the research store was deleted with its tests on 2026-10-02; kept as a record only
+
+  op plumbingSaid : Soup -> Sayings .
+  eq plumbingSaid(SOUP) =
+    (if has(llmCaller, SOUP)
+     then answers("platform-infrastructure:L1", "makeGraphLlmCall", "job name", "graph-extraction")
+     else nothingSaid fi) ;;
+    (if has(noCaller, SOUP)
+     then answers("platform-infrastructure:L1", "makeGraphLlmCall", "returns", "undefined") else nothingSaid fi) ;;
+    (if has(spendRead, SOUP)
+     then answers("platform-infrastructure:S1", "/spend", "reads from", "the synced rows in the database") ;;
+       answers("platform-infrastructure:S1", "cost report request", "ending_at", "not sent")
+     else nothingSaid fi) .
+
+  eq say(anthropicKey) = "ANTHROPIC_API_KEY is set." .
+  eq say(noAnthropicKey) = "ANTHROPIC_API_KEY is unset." .
+  eq say(graphAsked) = "A graph LLM caller is wanted." .
+  eq say(llmCaller) = "A caller is returned." .
+  eq say(noCaller) = "No caller is returned." .
+  eq say(cronDue) = "The daily cost sync is due." .
+  eq say(rowsSynced) = "The cost rows are synced." .
+  eq say(spendRead) = "/spend is read." .
+  eq act('graph-caller-is-made-with-key) = "The caller is made." .
+  eq act('graph-caller-is-made-without-key) = "The caller is asked for." .
+  eq act('cost-sync-runs) = "The cost sync runs." .
+  eq act('spend-is-read) = "Someone reads /spend." .
+  eq claim("platform-infrastructure:L1") = "without a key there is no caller." .
+  eq claim("platform-infrastructure:S1") = "the window never exceeds 31 buckets and reaches the 1st on the 31st." .
+endm

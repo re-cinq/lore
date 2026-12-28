@@ -1,0 +1,71 @@
+*** Seeding: lore-api puts the shipped pipelines to the floor at boot, and tries again for those unanswered.
+*** @spec external-floor spec.md#Seeding
+mod EXTERNAL-FLOOR-SEEDING is
+  including EXTERNAL-FLOOR-REACHING .
+  including PROMISE .
+
+  sorts PipelineFile .
+  ops walkFile otherFile : -> PipelineFile [ctor] .
+  ops toPut taken refusedFile unreached leftToNextStart : PipelineFile -> Fact [ctor] .
+  ops fileChanged floorEdited valueUnset refusedByName newVersion : PipelineFile -> Fact [ctor] .
+  op retries : PipelineFile Nat -> Fact [ctor] .
+  ops bootAsked booting listening filesRead readFailed : -> Fact [ctor] .
+
+  vars FILE : PipelineFile .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt FR3.3 @49169d48 out of reach is logged, the boot goes on; no floor, no file read; a refusal stops none
+  rl [boot-reads-the-files] : { clientBuilt bootAsked SOUP } =>
+    { clientBuilt booting filesRead toPut(walkFile) toPut(otherFile) SOUP } .
+  rl [boot-cannot-read-the-files] : { clientBuilt bootAsked SOUP } => { clientBuilt booting readFailed SOUP } .
+  rl [boot-without-a-floor] : { clientRefused bootAsked SOUP } => { clientRefused booting SOUP } .
+  *** a file with an unfilled placeholder is never sent, so the floor cannot answer for it
+  crl [floor-refuses-the-file] : { toPut(FILE) SOUP } => { refusedFile(FILE) SOUP }
+    if not has(valueUnset(FILE), SOUP) .
+  crl [floor-does-not-answer] : { toPut(FILE) SOUP } => { unreached(FILE) retries(FILE, 0) SOUP }
+    if not has(valueUnset(FILE), SOUP) .
+  eq holds("external-floor:FR3.3", clientRefused filesRead SOUP) = false .
+  eq holds("external-floor:FR3.3", SOUP) = true [owise] .
+  op bootBegun : -> Prop [ctor] .
+  eq { booting SOUP } |= bootBegun = true .
+  eq { listening SOUP } |= bootBegun = true .
+  eq promise("external-floor:FR3.3") = [] (bootBegun -> <> there(listening)) .
+
+  *** @stmt FR3.1 @32e76d36 every file is put before lore-api listens; only a changed file becomes a new version
+  crl [floor-takes-the-file] : { toPut(FILE) SOUP } => { taken(FILE) versionOf(FILE, SOUP) SOUP }
+    if not has(valueUnset(FILE), SOUP) .
+  crl [lore-listens] : { booting SOUP } => { listening SOUP } if nothingToPut(SOUP) .
+  op nothingToPut : Soup -> Bool .
+  eq nothingToPut(toPut(FILE) SOUP) = false .
+  eq nothingToPut(SOUP) = true [owise] .
+  op versionOf : PipelineFile Soup -> Soup .
+  eq versionOf(FILE, fileChanged(FILE) SOUP) = newVersion(FILE) .
+  eq versionOf(FILE, SOUP) = none [owise] .
+  eq holds("external-floor:FR3.1", listening toPut(FILE) SOUP) = false .
+  eq holds("external-floor:FR3.1", newVersion(FILE) floorEdited(FILE) SOUP) = has(fileChanged(FILE), SOUP) .
+  eq holds("external-floor:FR3.1", SOUP) = true [owise] .
+
+  *** @stmt FR3.2 @84e25564 a placeholder with no value is refused by name, never seeded half-written
+  rl [value-is-unset] : { toPut(FILE) valueUnset(FILE) SOUP } => { refusedByName(FILE) valueUnset(FILE) SOUP } .
+  eq holds("external-floor:FR3.2", taken(FILE) valueUnset(FILE) SOUP) = false .
+  eq holds("external-floor:FR3.2", SOUP) = true [owise] .
+
+  *** @stmt FR3.3a @352a9cbf an unanswered put is retried five times after boot; a refused file is never retried
+  crl [retry-is-taken] : { listening unreached(FILE) retries(FILE, COUNT) SOUP } =>
+    { listening taken(FILE) retries(FILE, s COUNT) versionOf(FILE, SOUP) SOUP } if COUNT < 5 .
+  crl [retry-is-refused] : { listening unreached(FILE) retries(FILE, COUNT) SOUP } =>
+    { listening refusedFile(FILE) retries(FILE, s COUNT) SOUP } if COUNT < 5 .
+  crl [retry-is-unanswered] : { listening unreached(FILE) retries(FILE, COUNT) SOUP } =>
+    { listening unreached(FILE) retries(FILE, s COUNT) SOUP } if COUNT < 5 .
+  crl [retry-cannot-read] : { listening unreached(FILE) retries(FILE, COUNT) SOUP } =>
+    { listening unreached(FILE) retries(FILE, s COUNT) readFailed SOUP } if COUNT < 5 /\ not has(readFailed, SOUP) .
+  rl [retries-are-spent] : { unreached(FILE) retries(FILE, 5) SOUP } =>
+    { leftToNextStart(FILE) retries(FILE, 5) SOUP } .
+  eq holds("external-floor:FR3.3a", refusedFile(FILE) unreached(FILE) SOUP) = false .
+  eq holds("external-floor:FR3.3a", retries(FILE, s s s s s s COUNT) SOUP) = false .
+  eq holds("external-floor:FR3.3a", SOUP) = true [owise] .
+  op waitingFor : PipelineFile -> Prop [ctor] .
+  eq { unreached(FILE) SOUP } |= waitingFor(FILE) = true .
+  eq promise("external-floor:FR3.3a") = <> [] ~ waitingFor(walkFile) .
+endm

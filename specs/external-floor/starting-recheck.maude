@@ -1,0 +1,73 @@
+*** The re-check's start and brief, the events taken on, reviews in flight and a start the floor refuses.
+*** @spec external-floor spec.md#Starting+and+ending+reviews
+mod EXTERNAL-FLOOR-STARTING-RECHECK is
+  including EXTERNAL-FLOOR-STARTING .
+
+  sorts LastRun Judged Commits Refusal .
+  ops missingLine otherCause : -> Refusal [ctor] .
+  op refused : Refusal -> Fact [ctor] .
+  op budget : Refusal Nat -> Fact [ctor] .
+  *** how the run of the newer sha-b ended; rebasedAway: it succeeded and sha-b left the branch
+  ops lastSucceeded lastFailed lastCancelled lastOpen rebasedAway : -> LastRun [ctor] .
+  ops shaOld shaNewer wholePull : -> Judged [ctor] .
+  ops realCommits skipCiCommits mixedCommits : -> Commits [ctor] .
+  op lastRun : LastRun -> Fact [ctor] .
+  op brief : Judged -> Fact [ctor] .
+  op newCommits : Commits -> Fact [ctor] .
+  ops briefDue earlierVerdict newShaPushed olderRecheck recheckEarned recheckNotEarned : -> Fact [ctor] .
+  ops stationsBoot reviewEventsClaimed blockedEventsClaimed : -> Fact [ctor] .
+
+  vars LAST : LastRun .
+  vars COMMITS : Commits .
+  vars REFUSAL : Refusal .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt FR4.5 @3aaa0d39 the brief names the sha of the newest successful verdict; one re-check per head sha
+  rl [recheck-is-briefed] : { briefDue lastRun(LAST) SOUP } =>
+    { brief(judgedBy(LAST, SOUP)) lastRun(LAST) SOUP } .
+  op judgedBy : LastRun Soup -> Judged .
+  eq judgedBy(lastSucceeded, SOUP) = shaNewer .
+  eq judgedBy(rebasedAway, SOUP) = wholePull .
+  eq judgedBy(LAST, earlierVerdict SOUP) = shaOld [owise] .
+  eq judgedBy(LAST, SOUP) = wholePull [owise] .
+  rl [newer-sha-starts-a-recheck] : { newShaPushed SOUP } => { startRecheck(SOUP) } .
+  op startRecheck : Soup -> Soup .
+  eq startRecheck(recheckRunning SOUP) = recheckRunning SOUP .
+  *** shaJudged is the head sha's: FR2.9b gives a judged sha no second re-check
+  eq startRecheck(shaJudged SOUP) = shaJudged SOUP .
+  eq startRecheck(olderRecheck SOUP) = recheckSuperseded startRecheck(SOUP) .
+  eq startRecheck(SOUP) = recheckRunning SOUP [owise] .
+  ceq holds("external-floor:FR4.5", brief(shaNewer) lastRun(LAST) SOUP) = false if LAST =/= lastSucceeded .
+  eq holds("external-floor:FR4.5", recheckRunning recheckRunning SOUP) = false .
+  eq holds("external-floor:FR4.5", recheckRunning olderRecheck SOUP) = false .
+  eq holds("external-floor:FR4.5", SOUP) = true [owise] .
+
+  *** @stmt FR4.12 @11b5b3bb a push earns a re-check unless the sha is being judged or every commit skips CI
+  rl [commits-are-weighed] : { newCommits(COMMITS) SOUP } => { weighed(COMMITS, SOUP) SOUP } .
+  op weighed : Commits Soup -> Fact .
+  eq weighed(COMMITS, openRun(headShaKey) SOUP) = recheckNotEarned .
+  eq weighed(skipCiCommits, earlierVerdict SOUP) = recheckNotEarned .
+  eq weighed(COMMITS, SOUP) = recheckEarned [owise] .
+  eq holds("external-floor:FR4.12", recheckEarned openRun(headShaKey) SOUP) = false .
+  eq holds("external-floor:FR4.12", recheckNotEarned SOUP) =
+    has(openRun(headShaKey), SOUP) or has(earlierVerdict, SOUP) .
+  eq holds("external-floor:FR4.12", SOUP) = true [owise] .
+
+  *** @stmt FR4.9 @1e6f5b89 the review's pull-request events are claimed only where there is a floor
+  rl [stations-claim-with-a-floor] : { stationsBoot clientBuilt SOUP } =>
+    { reviewEventsClaimed blockedEventsClaimed clientBuilt SOUP } .
+  rl [stations-claim-without-a-floor] : { stationsBoot clientRefused SOUP } =>
+    { blockedEventsClaimed clientRefused SOUP } .
+  eq holds("external-floor:FR4.9", clientRefused reviewEventsClaimed SOUP) = false .
+  eq holds("external-floor:FR4.9", SOUP) = true [owise] .
+
+  *** @stmt FR4.14 @09acd974 a start refused for a missing line gets ten attempts, any other refusal the default
+  rl [start-is-refused] : { refused(REFUSAL) SOUP } => { budget(REFUSAL, attempts(REFUSAL)) SOUP } .
+  op attempts : Refusal -> Nat .
+  eq attempts(missingLine) = 10 .
+  eq attempts(REFUSAL) = 5 [owise] .
+  ceq holds("external-floor:FR4.14", budget(missingLine, COUNT) SOUP) = false if COUNT =/= 10 .
+  ceq holds("external-floor:FR4.14", budget(otherCause, COUNT) SOUP) = false if COUNT =/= 5 .
+  eq holds("external-floor:FR4.14", SOUP) = true [owise] .
+endm

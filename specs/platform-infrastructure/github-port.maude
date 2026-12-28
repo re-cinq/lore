@@ -1,0 +1,85 @@
+*** The new reads and writes of the GitHub port, as the auto-merge loop uses them.
+*** @spec platform-infrastructure spec.md#GitHub+port
+mod PLATFORM-INFRASTRUCTURE-GITHUB-PORT is
+  including SERVICE .
+  including PROMISE .
+
+  sort Mergeability .
+  ops notComputed mergeable notMergeable : -> Mergeability [ctor] .
+  op rule : Bool -> Fact [ctor] .
+  op mergeability : Mergeability -> Fact [ctor] .
+  ops openArmable armed mergedByLoop loopOn loopOff blockedComment commentEdited filesRead : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars APPROVAL : Bool .
+  vars MERGE : Mergeability .
+
+  *** @stmt G1 @154d9fa6 the branch rule decides: arm when an approval is asked for, merge when none is
+  *** @stmt G4 @f1a2630f arm with SQUASH, only where an approval is required and the PR is not yet mergeable
+  rl [loop-arms-auto-merge] : { loopOn openArmable rule(true) mergeability(notMergeable) SOUP } =>
+    { loopOn armed rule(true) mergeability(notMergeable) SOUP } .
+  rl [loop-merges-itself] : { loopOn openArmable rule(false) mergeability(mergeable) SOUP } =>
+    { loopOn mergedByLoop rule(false) mergeability(mergeable) SOUP } .
+  eq holds("platform-infrastructure:G1", armed rule(false) SOUP) = false .
+  eq holds("platform-infrastructure:G1", mergedByLoop rule(true) SOUP) = false .
+  eq holds("platform-infrastructure:G1", SOUP) = true [owise] .
+  eq holds("platform-infrastructure:G4", armed rule(false) SOUP) = false .
+  eq holds("platform-infrastructure:G4", armed mergeability(mergeable) SOUP) = false .
+  eq holds("platform-infrastructure:G4", SOUP) = true [owise] .
+
+  *** @stmt G2 @ff2e2042 mergeability comes late; null is not yet computed, never "not mergeable"
+  rl [github-computes-mergeable] : { mergeability(notComputed) SOUP } => { mergeability(mergeable) SOUP } .
+  rl [github-computes-not-mergeable] : { mergeability(notComputed) SOUP } => { mergeability(notMergeable) SOUP } .
+  eq holds("platform-infrastructure:G2", armed mergeability(notComputed) SOUP) = false .
+  eq holds("platform-infrastructure:G2", SOUP) = true [owise] .
+
+  *** @stmt G3 @0aebf0a8 the changed files classify a PR as routine or sensitive
+  crl [blocked-reason-reads-files] : { openArmable SOUP } => { openArmable filesRead SOUP }
+    if not has(filesRead, SOUP) .
+
+  *** @stmt G5 @e6c437de switching the loop off disables auto-merge on every open PR the loop armed
+  op switchOff : Soup -> Soup .
+  eq switchOff(armed SOUP) = openArmable switchOff(SOUP) .
+  eq switchOff(SOUP) = SOUP [owise] .
+  rl [loop-is-switched-off] : { loopOn SOUP } => { loopOff switchOff(SOUP) } .
+  eq holds("platform-infrastructure:G5", loopOff armed SOUP) = false .
+  eq holds("platform-infrastructure:G5", SOUP) = true [owise] .
+
+  *** @stmt G6 @f413a8c3 a comment is edited in place, keeping one blocked-reason comment
+  rl [blocked-reason-edits-comment] : { blockedComment SOUP } => { commentEdited SOUP } .
+
+  op portSaid : Soup -> Sayings .
+  eq portSaid(SOUP) =
+    (if has(filesRead, SOUP)
+     then answers("platform-infrastructure:G3", "getChangedFiles", "returns", "the PR's paginated file list")
+     else nothingSaid fi) ;;
+    (if has(commentEdited, SOUP)
+     then answers("platform-infrastructure:G6", "updateIssueComment", "method", "PATCH") else nothingSaid fi) ;;
+    (if has(armed, SOUP)
+     then answers("platform-infrastructure:G4", "enablePullRequestAutoMerge", "mergeMethod", "SQUASH")
+     else nothingSaid fi) .
+
+  eq say(rule(APPROVAL)) =
+    if APPROVAL then "The branch rule asks for an approval." else "The branch rule asks for no approval." fi .
+  eq say(mergeability(MERGE)) = if MERGE == notComputed then "GitHub has not computed mergeability."
+    else if MERGE == mergeable then "The pull request is mergeable." else "The pull request is not mergeable." fi fi .
+  eq say(openArmable) = "A pull request is open." .
+  eq say(armed) = "Auto-merge is armed." .
+  eq say(mergedByLoop) = "The loop merges the pull request." .
+  eq say(loopOn) = "The auto-merge loop is on." .
+  eq say(loopOff) = "The auto-merge loop is off." .
+  eq say(blockedComment) = "There is a blocked-reason comment." .
+  eq say(commentEdited) = "The comment is edited in place." .
+  eq say(filesRead) = "The changed files are read." .
+  eq act('loop-arms-auto-merge) = "The loop arms auto-merge." .
+  eq act('loop-merges-itself) = "The loop merges." .
+  eq act('github-computes-mergeable) = "GitHub finds it mergeable." .
+  eq act('github-computes-not-mergeable) = "GitHub finds it not mergeable." .
+  eq act('blocked-reason-reads-files) = "The blocked-reason station reads the files." .
+  eq act('loop-is-switched-off) = "The loop is switched off." .
+  eq act('blocked-reason-edits-comment) = "The blocked-reason station updates its comment." .
+  eq claim("platform-infrastructure:G1") = "the loop arms only for an approval rule and merges only without one." .
+  eq claim("platform-infrastructure:G2") = "nothing is armed while mergeability is not computed." .
+  eq claim("platform-infrastructure:G4") = "auto-merge is armed only where GitHub allows it." .
+  eq claim("platform-infrastructure:G5") = "a switched-off loop leaves no pull request armed." .
+endm

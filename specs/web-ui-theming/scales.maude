@@ -1,0 +1,72 @@
+*** The type and design scales, what is out of scope, the verification and the amendments.
+*** @spec web-ui-theming spec.md#Type+Scale,Design+Scales,Out+of+Scope,Verification,Amendments
+mod WEB-UI-THEMING-SCALES is
+  including WEB-UI-THEMING-CHANGED .
+
+  vars FAM : Family .
+  vars SCHEME : Scheme .
+  vars SOUP : Soup .
+
+  op baseSize : Family -> String .
+  eq baseSize(retro) = "14px" .
+  eq baseSize(elegant) = "16px" .
+  eq baseSize(FAM) = "its own" [owise] .
+
+  op scalesSaid : Soup -> Sayings .
+  *** @stmt V1 @b74b3e1a type scale per family: Retro pins body sizes to 14px, Elegant 12 / 16 / 25
+  *** @stmt V2 @eae281d8 root declares spacing, weight, line height and layer scales
+  *** @stmt V3 @69861a75 Classic tightens the spacers and makes emphasized weights bold
+  *** @stmt V4 @e9671894 the preference stays in localStorage on the device, not on a server
+  *** @stmt V5 @64180860 no CRT scanline overlay
+  *** @stmt V6 @dccbb375 no raw colors or font sizes outside theme.css and globals.css, no emoji glyphs
+  *** @stmt V7 @36c8e3a5 pages re-tokenized; chart tokens once for Elegant, per scheme for Retro
+  eq scalesSaid(SOUP) =
+    says("web-ui-theming:V1", "elegant family", "base size", baseSize(elegant)) ;;
+    says("web-ui-theming:V1", "retro family", "base size", baseSize(retro)) ;;
+    says("web-ui-theming:V1", "font-size literals in src", "remaining", "none") ;;
+    says("web-ui-theming:V2", "design scales", "declared in", "root") ;;
+    says("web-ui-theming:V3", "classic family", "scales", "tighter spacing, bold emphasis") ;;
+    says("web-ui-theming:V4", "theme preference", "kept in", "localStorage on the device") ;;
+    hides("web-ui-theming:V5", "CRT scanline overlay") ;;
+    says("web-ui-theming:V6", "raw values in tsx and module css", "remaining", "none") ;;
+    says("web-ui-theming:V6", "status glyphs", "drawn with", "tokens and Icon") ;;
+    says("web-ui-theming:V7", "chart palette of elegant", "defined", "once") ;;
+    says("web-ui-theming:V7", "chart palette of retro", "defined", "per scheme") .
+
+  *** @skip @3cb7574d the test suite passing is not behaviour the model walks
+  *** @skip @80b3608a type check and build passing are not behaviour the model walks
+
+  *** @stmt V8 @0ad8fde3 no FOUC on reload for Elegant and Retro
+  op painted : Soup -> Bool .
+  eq painted(domIs(FAM, SCHEME) SOUP) = true .
+  eq painted(SOUP) = false [owise] .
+  eq holds("web-ui-theming:V8", familyGlobal(FAM) SOUP) = painted(SOUP) .
+  eq holds("web-ui-theming:V8", SOUP) = true [owise] .
+  *** @stmt V9 @0ad8fde3 a live OS flip reaches the page while auto
+  eq holds("web-ui-theming:V9", listening domIs(FAM, SCHEME) osIs(light) SOUP) = SCHEME == light .
+  eq holds("web-ui-theming:V9", listening domIs(FAM, SCHEME) osIs(dark) SOUP) = SCHEME == dark .
+  eq holds("web-ui-theming:V9", SOUP) = true [owise] .
+  *** @stmt V10 @0ad8fde3 switching between Elegant and Retro changes font, corners and icon set
+  eq holds("web-ui-theming:V10", SOUP) =
+    fontOf(elegant) =/= fontOf(retro) and corners(elegant) =/= corners(retro) and iconSet(elegant) =/= iconSet(retro) .
+  *** @stmt V11 @0ad8fde3 glass on Elegant only
+  eq holds("web-ui-theming:V11", domIs(FAM, SCHEME) SOUP) = FAM == elegant or not glass(domIs(FAM, SCHEME) SOUP) .
+  eq holds("web-ui-theming:V11", SOUP) = true [owise] .
+
+  *** @stmt V12 @660c12ae Classic: Win98 surfaces, type, square corners, no drop shadows, shared machinery and icons
+  op classicSaid : Soup -> Sayings .
+  eq classicSaid(SOUP) =
+    says("web-ui-theming:V12", "classic family", "font", fontOf(chicago)) ;;
+    says("web-ui-theming:V12", "classic family", "corners", corners(chicago)) ;;
+    says("web-ui-theming:V12", "classic family", "shadows", "none, a 3D bevel instead") ;;
+    says("web-ui-theming:V12", "classic family", "icons", iconSet(chicago)) ;;
+    says("web-ui-theming:V12", "classic family", "dark scheme", "High Contrast Black") ;;
+    says("web-ui-theming:V12", "classic family", "picker label", named(chicago)) ;;
+    says("web-ui-theming:V12", "chart palette of classic", "defined", "per scheme") ;;
+    says("web-ui-theming:V12", "chicago.css", "token-only rule", "the one exception") .
+
+  eq claim("web-ui-theming:V8") = "a painted page already carries a theme." .
+  eq claim("web-ui-theming:V9") = "a listening page matches the operating system." .
+  eq claim("web-ui-theming:V10") = "switching Elegant and Retro changes font, corners and icons." .
+  eq claim("web-ui-theming:V11") = "only Elegant has glass." .
+endm

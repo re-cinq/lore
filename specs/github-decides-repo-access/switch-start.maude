@@ -1,0 +1,48 @@
+*** Switching the new mode on: what follows the check, the start of lore-api, and the install chart.
+*** @spec github-decides-repo-access spec.md#Switching+the+new+mode+on
+mod GITHUB-DECIDES-REPO-ACCESS-SWITCH-START is
+  including GITHUB-DECIDES-REPO-ACCESS-SWITCH-CHECK .
+
+  sorts Gap Given .
+  ops contentsPermission webhookAddress : -> Gap [ctor] .
+  ops noneGiven longSecret shortSecret : -> Given [ctor] .
+  ops outgoingServing loreStopped oldSessionLive oldTokenLive cleanupRun newRunning settingsRead
+    secretWritten installStopped : -> Fact [ctor] .
+  ops mayLose lostSince startRefused : Flaw -> Fact [ctor] .
+  ops appLacks logWarned : Gap -> Fact [ctor] .
+  op chartDue : Given -> Fact [ctor] .
+  op chartGiven : Given -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var FLAW : Flaw .
+  var GIVEN : Given .
+
+  crl [chart-stops-lore-api-and-cleans-up] : { checkPassed outgoingServing oldSessionLive oldTokenLive SOUP } =>
+    { checkPassed loreStopped cleanupRun SOUP }
+    if not has(cleanupRun, SOUP) .
+  *** the install changes between the check and the start
+  crl [setting-is-lost-after-check] : { checkPassed mayLose(FLAW) SOUP } => { checkPassed lostSince(FLAW) SOUP }
+    if not has(newRunning, SOUP) /\ not lostAny(SOUP) /\ not refusedAny(SOUP) .
+  ops lostAny refusedAny : Soup -> Bool .
+  eq lostAny(lostSince(FLAW) SOUP) = true .
+  eq lostAny(SOUP) = false [owise] .
+  eq refusedAny(startRefused(FLAW) SOUP) = true .
+  eq refusedAny(SOUP) = false [owise] .
+
+  op started : Soup -> Soup .
+  eq started(lostSince(FLAW) SOUP) = startRefused(FLAW) lostSince(FLAW) SOUP .
+  eq started(SOUP) = newRunning SOUP [owise] .
+  crl [new-lore-api-starts] : { cleanupRun loreStopped SOUP } => { cleanupRun started(SOUP) }
+    if not has(newRunning, SOUP) /\ not refusedAny(SOUP) .
+
+  op warnings : Soup -> Soup .
+  eq warnings(appLacks(G:Gap) SOUP) = appLacks(G:Gap) logWarned(G:Gap) warnings(SOUP) .
+  eq warnings(SOUP) = SOUP [owise] .
+  crl [lore-api-reads-app-settings] : { newRunning SOUP } => { newRunning settingsRead warnings(SOUP) }
+    if not has(settingsRead, SOUP) .
+
+  op installed : Given -> Soup .
+  eq installed(shortSecret) = installStopped .
+  eq installed(GIVEN) = secretWritten [owise] .
+  rl [install-chart-runs] : { chartDue(GIVEN) SOUP } => { chartGiven(GIVEN) installed(GIVEN) SOUP } .
+endm

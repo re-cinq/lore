@@ -1,0 +1,45 @@
+*** Sharing a draft and joining its session. Presence itself is specified in planning-station.
+*** @spec collaborative-feature-planning spec.md#Scenario+1
+mod COLLABORATIVE-FEATURE-PLANNING-JOINING is
+  including COLLABORATIVE-FEATURE-PLANNING-INTEGRATION .
+
+  op linkSent : Person -> Fact [ctor] .
+  *** bookkeeping for S3: a person who tried to join was turned away
+  op refused : Person -> Fact [ctor] .
+
+  vars PERSON OTHER : Person .
+  vars SOUP : Soup .
+
+  *** @stmt S1 @79181eb0 the author copies the page URL and sends it to a teammate
+  crl [author-shares-link] : { author(PERSON) signedIn(OTHER) SOUP } =>
+    { linkSent(OTHER) author(PERSON) signedIn(OTHER) SOUP }
+    if PERSON =/= OTHER /\ not has(linkSent(OTHER), SOUP) .
+
+  *** @stmt S2 @67abbd09 the teammate opens the link, signed in with GitHub
+  *** @stmt S3 @6b38a434 a signed-in user with repo access can join; one without is refused and receives nothing
+  op openDraft : Person Soup -> Soup .
+  eq openDraft(PERSON, SOUP) =
+    if has(repoAccess(PERSON), SOUP) then inSession(PERSON) SOUP else refused(PERSON) SOUP fi [owise] .
+  crl [teammate-opens-draft] : { linkSent(PERSON) signedIn(PERSON) SOUP } =>
+    { openDraft(PERSON, linkSent(PERSON) signedIn(PERSON) SOUP) }
+    if not has(inSession(PERSON), SOUP) /\ not has(refused(PERSON), SOUP) .
+  eq holds("collaborative-feature-planning:S3", inSession(PERSON) SOUP) =
+    has(repoAccess(PERSON), SOUP) and holds("collaborative-feature-planning:S3", SOUP) .
+  eq holds("collaborative-feature-planning:S3", refused(PERSON) SOUP) =
+    not has(repoAccess(PERSON), SOUP) and holds("collaborative-feature-planning:S3", SOUP) .
+  eq holds("collaborative-feature-planning:S3", SOUP) = true [owise] .
+
+  *** @skip @c2e1eccd presence is specified in planning-station, not here, and the gap sections are gone
+  *** @skip @a8028df8 presence is specified in planning-station, not here
+  *** @skip @e40ee8c3 presence is specified in planning-station, not here
+  *** @skip @5a5c7e98 the wizard's gap sections are gone, and focus is presence, specified in planning-station
+  *** @skip @992effe0 presence is specified in planning-station, not here
+  *** @skip @d83bab03 removed by the 2026-11-13 amendment: lore.features and its created_by are gone
+
+  eq say(linkSent(PERSON)) = called(PERSON) + " has been sent the draft's link." .
+  eq say(refused(PERSON)) = called(PERSON) + " is turned away." .
+  eq act('author-shares-link) = "The author sends the page's link to a teammate." .
+  eq act('teammate-opens-draft) = "The teammate opens the link." .
+  eq claim("collaborative-feature-planning:S3") =
+    "a user with repo access gets into the session, and one without never does." .
+endm

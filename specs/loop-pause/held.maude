@@ -1,0 +1,77 @@
+*** FR6: the Loops tab shows a loop held by onboarding. Also the Out of Scope list.
+*** @spec loop-pause spec.md#FR6,Out+of+Scope
+mod LOOP-PAUSE-HELD is
+  including LOOP-PAUSE-QUEUED .
+
+  sorts Hold .
+  ops unheld heldOff heldPaused heldNotOnboarded : -> Hold [ctor] .
+  *** the onboarding pull request has not merged, and whether it is stored
+  ops notOnboarded prStored : -> Fact [ctor] .
+  *** bookkeeping for H1: the implementation loop started work before onboarding merged
+  op startedNotOnboarded : -> Fact [ctor] .
+
+  vars LOOP : Loop .
+  vars ITEM : Item .
+  vars SOUP : Soup .
+
+  eq startedNotOnboarded startedNotOnboarded = startedNotOnboarded .
+
+  *** @stmt H1 @19ec79c9 one rule says what holds a loop: off, then paused, then (implementation only) not onboarded
+  op loopHold : Loop Soup -> Hold .
+  eq loopHold(LOOP, SOUP) =
+    if isOff(LOOP, SOUP) then heldOff
+    else if holding(LOOP, SOUP) then heldPaused
+    else if LOOP == implementation and has(notOnboarded, SOUP) then heldNotOnboarded
+    else unheld fi fi fi .
+  crl [implementation-tick-picks-ticket] : { item(implementation, ITEM, queuedItem) SOUP } =>
+    { if has(notOnboarded, SOUP) then startedNotOnboarded else none fi
+      begin(implementation, ITEM, item(implementation, ITEM, queuedItem) SOUP) }
+    if loopHold(implementation, SOUP) == unheld .
+  rl [onboarding-merges] : { notOnboarded SOUP } => { SOUP } .
+  eq holds("loop-pause:H1", startedNotOnboarded SOUP) = false .
+  eq holds("loop-pause:H1", SOUP) = true [owise] .
+  eq scenario("loop-pause:H1") =
+    loopHold(implementation, loopOff(implementation) loopPause(implementation, noEnd, noCause)) == heldOff
+    and loopHold(implementation, notOnboarded loopPause(implementation, noEnd, noCause)) == heldPaused
+    and loopHold(implementation, notOnboarded) == heldNotOnboarded and loopHold(review, notOnboarded) == unheld .
+
+  *** @stmt H2 @2f53af4d the Loops route answers each loop's hold, its sentence and the onboarding pull request
+  *** @stmt H3 @09d63aea a loop held by onboarding has an amber pill, the sentence, and a link to the PR or /onboard
+  op holdName : Hold -> String .
+  eq holdName(unheld) = "null" .
+  eq holdName(heldOff) = "loop_off: Off: switch it on to start work" .
+  eq holdName(heldPaused) = "loop_paused: On, but paused: out of model credit" .
+  eq holdName(heldNotOnboarded) =
+    "not_onboarded: On, but nothing starts: the repository's onboarding pull request has not merged" .
+  op holdSaid : Loop Soup -> Sayings .
+  eq holdSaid(LOOP, SOUP) =
+    answers("loop-pause:H2", "GET /api/repos/{owner}/{repo}/loops", "hold of " + called(LOOP),
+      holdName(loopHold(LOOP, SOUP))) ;;
+    (if loopHold(LOOP, SOUP) == heldNotOnboarded then
+       shows("loop-pause:H3", called(LOOP) + " pill dot", "colour", "amber") ;;
+       shows("loop-pause:H3", called(LOOP) + " onboarding notice", "says", holdName(heldNotOnboarded)) ;;
+       shows("loop-pause:H3", called(LOOP) + " onboarding notice", "links-to",
+         if has(prStored, SOUP) then "the onboarding pull request" else "/onboard" fi)
+     else nothingSaid fi) .
+
+  op heldSaid : Soup -> Sayings .
+  eq heldSaid(SOUP) =
+    holdSaid(implementation, SOUP) ;; holdSaid(triage, SOUP) ;; holdSaid(tickets, SOUP) ;;
+    holdSaid(review, SOUP) .
+
+  *** @skip @fc4456ad out of scope: nothing pauses on a token-usage burst, so there is nothing to walk
+
+  eq say(notOnboarded) = "The onboarding pull request has not merged." .
+  eq unsay(notOnboarded, SOUP) = "The onboarding pull request merges." .
+  eq say(prStored) = "" .
+  eq say(startedNotOnboarded) = "Work starts before onboarding merged." .
+  eq say(item(LOOP, ITEM, queuedItem)) = "A " + called(LOOP) + " item is queued." .
+  eq say(item(LOOP, ITEM, runningItem)) = "A " + called(LOOP) + " item is running." .
+  eq say(item(LOOP, ITEM, starvedItem)) = "A " + called(LOOP) + " item is left starved." .
+  eq say(item(LOOP, ITEM, approvedItem)) = "The pull request is approved without review." .
+  eq say(item(LOOP, ITEM, doneItem)) = "A " + called(LOOP) + " item is done." .
+  eq say(item(LOOP, ITEM, failedItem)) = "A " + called(LOOP) + " item fails." .
+  eq act('implementation-tick-picks-ticket) = "The implementation tick picks the queued ticket." .
+  eq act('onboarding-merges) = "The onboarding pull request is merged." .
+  eq claim("loop-pause:H1") = "the implementation loop starts nothing before onboarding merged." .
+endm

@@ -1,0 +1,33 @@
+*** The wizard's round scenarios, all three superseded by ADR-047: nothing in them is still asked for.
+*** @spec collaborative-feature-planning spec.md#Scenario+2,Scenario+3,Scenario+4
+mod COLLABORATIVE-FEATURE-PLANNING-ROUNDS is
+  including SOUP .
+
+  *** @skip @ebd9fc81 superseded by ADR-047: there is no round feedback
+  *** @skip @02002bf3 superseded by ADR-047: there is no round feedback
+  *** @skip @d0d8e3ed superseded by ADR-047: there is no round feedback
+  *** @skip @2296671d superseded by ADR-047: there is no round feedback
+  *** @skip @3d8bae09 superseded by ADR-047: there is no round feedback
+  *** @skip @585c3983 superseded by ADR-047: there is no round feedback
+  *** @skip @49dd574e superseded by ADR-047: there is no round feedback
+  *** @skip @5441b671 superseded by ADR-047: there is no round feedback
+  *** @skip @c7d92aa5 superseded by ADR-047: there is no round feedback
+
+  *** @skip @dffa2137 superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @4d38a3f6 superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @9731ed08 superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @c5cf3f5e superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @b3bef0a5 superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @34a74d9a superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @7689d4dc superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @1203d286 superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @f2229097 superseded by ADR-047: a Refine is asked per section and seals nothing
+  *** @skip @233e3297 superseded by ADR-047: a Refine is asked per section and seals nothing
+
+  *** @skip @09428737 superseded by ADR-047: a round is neither accepted nor abandoned
+  *** @skip @fec50e5a superseded by ADR-047: a round is neither accepted nor abandoned
+  *** @skip @dc7b2c57 superseded by ADR-047: a round is neither accepted nor abandoned
+  *** @skip @02007cd2 superseded by ADR-047: a round is neither accepted nor abandoned
+  *** @skip @4cef0bd6 superseded by ADR-047: a round is neither accepted nor abandoned
+  *** @skip @e45c7863 superseded by ADR-047: a round is neither accepted nor abandoned
+endm

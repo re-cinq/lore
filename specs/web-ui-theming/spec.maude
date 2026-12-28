@@ -1,0 +1,8 @@
+*** Web UI theming: the whole, one part per group of sections.
+*** @spec web-ui-theming spec.md
+mod WEB-UI-THEMING is
+  including WEB-UI-THEMING-FAMILIES .
+  including WEB-UI-THEMING-ARCHITECTURE .
+  including WEB-UI-THEMING-CHANGED .
+  including WEB-UI-THEMING-SCALES .
+endm

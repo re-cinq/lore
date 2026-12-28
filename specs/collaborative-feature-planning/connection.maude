@@ -1,0 +1,139 @@
+*** Losing and regaining the connection, and opening the plan page while the live service is down.
+*** @spec collaborative-feature-planning spec.md#Scenario+5,Scenario+6
+mod COLLABORATIVE-FEATURE-PLANNING-CONNECTION is
+  including COLLABORATIVE-FEATURE-PLANNING-INTEGRATION .
+  protecting SCREEN .
+
+  sorts Link Health Tab Operation .
+  ops live reconnecting offline : -> Link [ctor] .
+  ops serviceUp serviceDown : -> Health [ctor] .
+  ops connecting opened cannotOpen : -> Tab [ctor] .
+  ops reading writing refining approving : -> Operation [ctor] .
+
+  op connection : Person Link -> Fact [ctor] .
+  *** edits kept in the tab, not yet in the shared document
+  op pending : Person -> Fact [ctor] .
+  *** edits merged into the shared document
+  op landed : Person -> Fact [ctor] .
+  *** bookkeeping: this person has typed, so their text must be somewhere
+  op typed : Person -> Fact [ctor] .
+  op liveService : Health -> Fact [ctor] .
+  op planTab : Person Tab -> Fact [ctor] .
+  op wants : Operation -> Fact [ctor] .
+  op served : Operation Health -> Fact [ctor] .
+  op unserved : Operation -> Fact [ctor] .
+
+  vars PERSON : Person .
+  vars HEALTH : Health .
+  vars OPERATION : Operation .
+  vars SOUP : Soup .
+
+  *** @stmt K1 @4bd5defc a collaborator's network drops while they keep typing
+  rl [network-drops] : { connection(PERSON, live) SOUP } => { connection(PERSON, offline) SOUP } .
+  crl [offline-collaborator-types] : { connection(PERSON, offline) SOUP } =>
+    { pending(PERSON) typed(PERSON) connection(PERSON, offline) SOUP }
+    if not has(typed(PERSON), SOUP) .
+  crl [live-collaborator-types] : { connection(PERSON, live) SOUP } =>
+    { landed(PERSON) typed(PERSON) connection(PERSON, live) SOUP }
+    if not has(typed(PERSON), SOUP) .
+
+  *** @stmt K3 @9598ae49 the connection returns and pending edits merge with what others typed
+  *** @stmt K4 @ee130a2d offline edits are kept locally and merged on reconnect without overwriting others
+  op merge : Person Soup -> Soup .
+  eq merge(PERSON, pending(PERSON) SOUP) = landed(PERSON) SOUP .
+  eq merge(PERSON, SOUP) = SOUP [owise] .
+  rl [tab-reconnects] : { connection(PERSON, offline) SOUP } => { connection(PERSON, reconnecting) SOUP } .
+  rl [reconnect-fails] : { connection(PERSON, reconnecting) SOUP } => { connection(PERSON, offline) SOUP } .
+  rl [connection-returns] : { connection(PERSON, reconnecting) SOUP } =>
+    { connection(PERSON, live) merge(PERSON, SOUP) } .
+  eq holds("collaborative-feature-planning:K3", connection(PERSON, live) pending(PERSON) SOUP) = false .
+  eq holds("collaborative-feature-planning:K3", SOUP) = true [owise] .
+  eq holds("collaborative-feature-planning:K4", typed(PERSON) SOUP) =
+    (has(pending(PERSON), SOUP) or has(landed(PERSON), SOUP)) and holds("collaborative-feature-planning:K4", SOUP) .
+  eq holds("collaborative-feature-planning:K4", SOUP) = true [owise] .
+
+  *** @skip @f3a0be21 superseded by ADR-047: no round is sealed, so this criterion has nothing left to describe
+
+  *** @stmt K7 @e6884103 the real-time service is down or unreachable
+  rl [service-goes-down] : { liveService(serviceUp) SOUP } => { liveService(serviceDown) SOUP } .
+
+  *** @stmt K8 @3c2c0203 the author opens a draft
+  crl [author-opens-plan-page] : { author(PERSON) signedIn(PERSON) SOUP } =>
+    { planTab(PERSON, connecting) author(PERSON) signedIn(PERSON) SOUP }
+    if not has(planTab(PERSON, connecting), SOUP) /\ not has(planTab(PERSON, opened), SOUP)
+      /\ not has(planTab(PERSON, cannotOpen), SOUP) .
+
+  *** @stmt K9 @18d65024 Connecting until the socket opened the plan, the reason when it cannot, no local form
+  rl [socket-opens-plan] : { planTab(PERSON, connecting) liveService(serviceUp) SOUP } =>
+    { planTab(PERSON, opened) liveService(serviceUp) SOUP } .
+  rl [socket-cannot-open] : { planTab(PERSON, connecting) liveService(serviceDown) SOUP } =>
+    { planTab(PERSON, cannotOpen) liveService(serviceDown) SOUP } .
+
+  *** @stmt K10 @1852f6dc reading, writing, refining and approving all depend on lore-api
+  op usePlan : Operation Health Soup -> Soup .
+  eq usePlan(OPERATION, HEALTH, SOUP) =
+    if HEALTH == serviceUp then served(OPERATION, HEALTH) SOUP else unserved(OPERATION) SOUP fi [owise] .
+  rl [plan-is-used] : { wants(OPERATION) liveService(HEALTH) SOUP } =>
+    { usePlan(OPERATION, HEALTH, liveService(HEALTH) SOUP) } .
+  eq holds("collaborative-feature-planning:K10", served(OPERATION, serviceDown) SOUP) = false .
+  eq holds("collaborative-feature-planning:K10", SOUP) = true [owise] .
+
+  *** @stmt K2 @0634dc12 the page shows that they are offline and their edits are pending
+  *** @stmt K6 @64db31f5 an indicator distinguishes live, reconnecting and offline
+  op connectionSaid : Soup -> Sayings .
+  eq connectionSaid(connection(PERSON, live) SOUP) =
+    shows("collaborative-feature-planning:K6", "connection indicator of " + called(PERSON), "label", "Live")
+    ;; connectionSaid(SOUP) .
+  eq connectionSaid(connection(PERSON, reconnecting) SOUP) =
+    shows("collaborative-feature-planning:K6", "connection indicator of " + called(PERSON), "label", "Reconnecting")
+    ;; connectionSaid(SOUP) .
+  eq connectionSaid(connection(PERSON, offline) SOUP) =
+    shows("collaborative-feature-planning:K6", "connection indicator of " + called(PERSON), "label", "Offline")
+    ;; connectionSaid(SOUP) .
+  eq connectionSaid(pending(PERSON) SOUP) =
+    shows("collaborative-feature-planning:K2", "pending edits of " + called(PERSON), "label", "Pending")
+    ;; connectionSaid(SOUP) .
+  eq connectionSaid(planTab(PERSON, connecting) SOUP) =
+    shows("collaborative-feature-planning:K9", "plan status of " + called(PERSON), "label", "Connecting…")
+    ;; connectionSaid(SOUP) .
+  eq connectionSaid(planTab(PERSON, cannotOpen) SOUP) =
+    shows("collaborative-feature-planning:K9", "plan status of " + called(PERSON), "label", "why it cannot open")
+    ;; hides("collaborative-feature-planning:K9", "local form of " + called(PERSON))
+    ;; connectionSaid(SOUP) .
+  eq connectionSaid(planTab(PERSON, opened) SOUP) =
+    hides("collaborative-feature-planning:K9", "plan status of " + called(PERSON)) ;; connectionSaid(SOUP) .
+  eq connectionSaid(liveService(HEALTH) SOUP) =
+    answers("collaborative-feature-planning:K10", "plan routes", "hosted by", "lore-api") ;;
+    answers("collaborative-feature-planning:K10", "collaboration socket", "hosted by", "lore-api") ;;
+    connectionSaid(SOUP) .
+  eq connectionSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(connection(PERSON, live)) = called(PERSON) + "'s connection is live." .
+  eq say(connection(PERSON, reconnecting)) = called(PERSON) + "'s tab is reconnecting." .
+  eq say(connection(PERSON, offline)) = called(PERSON) + " is offline." .
+  eq say(pending(PERSON)) = called(PERSON) + " has edits pending." .
+  eq say(landed(PERSON)) = called(PERSON) + "'s edits are in the shared document." .
+  eq say(typed(PERSON)) = "" .
+  eq say(liveService(serviceUp)) = "The live service is up." .
+  eq say(liveService(serviceDown)) = "The live service is down." .
+  eq say(planTab(PERSON, connecting)) = called(PERSON) + "'s plan page is connecting." .
+  eq say(planTab(PERSON, opened)) = called(PERSON) + "'s plan page has opened the plan." .
+  eq say(planTab(PERSON, cannotOpen)) = called(PERSON) + "'s plan page cannot open the plan." .
+  eq say(wants(OPERATION)) = "" .
+  eq say(served(OPERATION, HEALTH)) = "A request on the plan is served." .
+  eq say(unserved(OPERATION)) = "A request on the plan is not served." .
+  eq act('network-drops) = "A collaborator's network drops." .
+  eq act('offline-collaborator-types) = "The collaborator types while offline." .
+  eq act('live-collaborator-types) = "A connected collaborator types." .
+  eq act('tab-reconnects) = "The tab tries to reconnect." .
+  eq act('reconnect-fails) = "The attempt to reconnect fails." .
+  eq act('connection-returns) = "The connection returns." .
+  eq act('service-goes-down) = "The live service goes down." .
+  eq act('author-opens-plan-page) = "The author opens the draft." .
+  eq act('socket-opens-plan) = "The live socket opens the plan." .
+  eq act('socket-cannot-open) = "The live socket cannot open the plan." .
+  eq act('plan-is-used) = "Someone reads, writes, refines or approves the plan." .
+  eq claim("collaborative-feature-planning:K3") = "a tab that is live again has no edits still pending." .
+  eq claim("collaborative-feature-planning:K4") = "what a person typed is pending or merged, never lost." .
+  eq claim("collaborative-feature-planning:K10") = "nothing is done on the plan while lore-api is down." .
+endm

@@ -1,0 +1,12 @@
+*** Platform infrastructure: the plumbing beneath Lore's features, one part per group of sections.
+*** @spec platform-infrastructure spec.md
+mod PLATFORM-INFRASTRUCTURE is
+  including PLATFORM-INFRASTRUCTURE-HEALTH .
+  including PLATFORM-INFRASTRUCTURE-STATIONS-BOOT .
+  including PLATFORM-INFRASTRUCTURE-GITHUB-CLIENT .
+  including PLATFORM-INFRASTRUCTURE-GITHUB-HOST .
+  including PLATFORM-INFRASTRUCTURE-GITHUB-PORT .
+  including PLATFORM-INFRASTRUCTURE-CREDENTIALS .
+  including PLATFORM-INFRASTRUCTURE-REPO .
+  including PLATFORM-INFRASTRUCTURE-PLUMBING .
+endm

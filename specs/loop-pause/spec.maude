@@ -1,0 +1,6 @@
+*** The loop pause spec as a whole: its parts, one per section.
+*** @spec loop-pause spec.md
+mod LOOP-PAUSE is
+  including LOOP-PAUSE-TAB .
+  including LOOP-PAUSE-HELD .
+endm

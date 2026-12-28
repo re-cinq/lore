@@ -30,6 +30,13 @@ load loop-driver-words.maude
 load spec-upkeep.maude
 load spec-upkeep-words.maude
 load spec-tasks.maude
+load leaving.maude
+load leaving-words.maude
+load seeding.maude
+load seeding-words.maude
+load starting.maude
+load starting-recheck.maude
+load starting-words.maude
 load spec.maude
 
 mod EXTERNAL-FLOOR-CHECK is
@@ -82,9 +89,39 @@ mod EXTERNAL-FLOOR-CHECK is
   eq start("spec upkeep without the graph") = clientBuilt urlSet tokenSet specTickDue specFixes(0) graphDown .
   eq start("spec upkeep off") = clientBuilt urlSet tokenSet specTickDue specOff .
   eq start("spec upkeep with a pull request open") = clientBuilt urlSet tokenSet specTickDue earlierSpecPr .
+  eq start("moved duties") = cronDue(oldProcess) cronDue(newProcess) asksDue(oldProcess) asksDue(newProcess)
+    slotPassed repoEventDue stuckDelivery .
+  eq start("more moved duties") = fileIngested teamChanged nightDue stationEvent routerLeftSet .
+  eq start("seeding") = clientBuilt urlSet tokenSet bootAsked fileChanged(walkFile) floorEdited(otherFile) .
+  eq start("seeding an unset value") = clientBuilt urlSet tokenSet bootAsked valueUnset(walkFile) .
+  eq start("seeding without a floor") = clientRefused bootAsked .
+  eq start("push, no review yet") = autoOn unreviewed prPushed prPushed .
+  eq start("push, reviewed") = autoOn reviewedOnce prPushed .
+  eq start("push, auto off") = autoOff unreviewed prPushed clicked .
+  eq start("draft") = autoOn prIsDraft prPushed reviewComment(member) changesReview(member) .
+  eq start("closing") = autoOff prCloses openRun(pullRequestKey) recheckRunning finishedRun .
+  eq start("closed") = autoOn prIsClosed prPushed reviewComment(member) .
+  eq start("forced over a re-check") = autoOn reviewedOnce recheckRunning reviewComment(privateWriter)
+    plainComment .
+  eq start("askers") = autoOn reviewComment(reader) reviewComment(lookupBroken) reviewComment(botMember)
+    reviewComment(firstTimer) .
+  eq start("reviewers") = autoOn changesReview(member) changesReview(reader) approvingReview .
+  eq start("brief after success") = briefDue earlierVerdict lastRun(lastSucceeded) .
+  eq start("brief after cancel") = briefDue earlierVerdict lastRun(lastCancelled) .
+  eq start("brief with no verdict") = briefDue lastRun(lastOpen) .
+  eq start("brief after rebase") = briefDue earlierVerdict lastRun(rebasedAway) .
+  eq start("newer sha") = newShaPushed olderRecheck .
+  eq start("same sha again") = newShaPushed recheckRunning .
+  eq start("weighed push") = newCommits(skipCiCommits) earlierVerdict .
+  eq start("weighed first push") = newCommits(mixedCommits) .
+  eq start("weighed in flight") = newCommits(realCommits) openRun(headShaKey) .
+  eq start("claims") = clientBuilt urlSet tokenSet stationsBoot .
+  eq start("claims without a floor") = clientRefused stationsBoot .
+  eq start("refused starts") = refused(missingLine) refused(otherCause) .
   eq said(SOUP) = reachingSaid(SOUP) ;; reviewRunSaid(SOUP) ;; replySaid(SOUP) ;; recheckSaid(SOUP) ;;
     evidenceSaid(SOUP) ;; agentsSaid(SOUP) ;; storyReviewSaid(SOUP) ;; planApproveSaid(SOUP) ;;
     planPassesSaid(SOUP) ;; planVerbsSaid(SOUP) ;; ticketsSaid(SOUP) ;; groundingSaid(SOUP) ;; mergeSaid(SOUP) ;;
     onboardSaid(SOUP) ;; loopSaid(SOUP) ;; loopWaitSaid(SOUP) ;;
-    driverSaid(SOUP) ;; specUpkeepSaid(SOUP) ;; specTasksSaid(SOUP) .
+    driverSaid(SOUP) ;; specUpkeepSaid(SOUP) ;; specTasksSaid(SOUP) ;;
+    leavingSaid(SOUP) ;; startingSaid(SOUP) .
 endm

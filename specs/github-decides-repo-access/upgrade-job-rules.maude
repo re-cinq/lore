@@ -1,0 +1,99 @@
+*** The upgrade and the rollback: what must hold of every run of the cleanup job.
+*** @spec github-decides-repo-access spec.md#The+upgrade
+mod GITHUB-DECIDES-REPO-ACCESS-UPGRADE-JOB-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-UPGRADE-JOB .
+
+  vars SOUP : Soup .
+
+  *** @stmt FR-060 @53fd7abe the upgrade ends every session that existed before it
+  eq holds("github-decides-repo-access:FR-060", cleanupRun oldSessionLive SOUP) = false .
+  eq holds("github-decides-repo-access:FR-060", upgradeWorld newRunning oldSessionLive SOUP) = false .
+  eq holds("github-decides-repo-access:FR-060", SOUP) = true [owise] .
+  *** @stmt FR-061 @98c04932 the upgrade revokes every token minted before it
+  eq holds("github-decides-repo-access:FR-061", cleanupRun oldTokenLive SOUP) = false .
+  eq holds("github-decides-repo-access:FR-061", upgradeWorld newRunning oldTokenLive SOUP) = false .
+  eq holds("github-decides-repo-access:FR-061", SOUP) = true [owise] .
+  *** @stmt FR-332 @ba743cb0 the cleanup runs in a job that first scales lore-api to zero
+  eq holds("github-decides-repo-access:FR-332", upgradeWorld cleanupRun SOUP) = has(scaledToZero, SOUP) .
+  eq holds("github-decides-repo-access:FR-332", SOUP) = true [owise] .
+  *** @stmt FR-333 @46c116e0 the cleanup starts only when no lore-api pod is running
+  eq holds("github-decides-repo-access:FR-333", meets(podStays) cleanupRun SOUP) = false .
+  eq holds("github-decides-repo-access:FR-333", meets(podCheckFails) cleanupRun SOUP) = false .
+  eq holds("github-decides-repo-access:FR-333", SOUP) = true [owise] .
+  *** @stmt FR-334 @d7adca1b a pod still running fails the job, which ends and revokes nothing
+  eq holds("github-decides-repo-access:FR-334", meets(podStays) jobSucceeded SOUP) = false .
+  eq holds("github-decides-repo-access:FR-334", meets(podStays) hasDeployment jobFailed SOUP) =
+    has(oldSessionLive, SOUP) and has(oldTokenLive, SOUP) .
+  eq holds("github-decides-repo-access:FR-334", SOUP) = true [owise] .
+  *** @stmt FR-335 @c549af40 no pod of the incoming release starts before the job has finished
+  eq holds("github-decides-repo-access:FR-335", newRunning jobDue SOUP) = false .
+  eq holds("github-decides-repo-access:FR-335", newRunning jobFailed SOUP) = false .
+  eq holds("github-decides-repo-access:FR-335", SOUP) = true [owise] .
+  *** @stmt FR-495 @7510a310 once finished, a later run scales nothing and writes nothing
+  eq holds("github-decides-repo-access:FR-495", jobSkipped SOUP) =
+    not has(scaledToZero, SOUP) and not has(cleanupRun, SOUP) and not has(kubeCalled, SOUP) .
+  eq holds("github-decides-repo-access:FR-495", SOUP) = true [owise] .
+  *** @stmt FR-496 @403cf086 a failed cleanup is not recorded, and the next upgrade runs it again
+  eq holds("github-decides-repo-access:FR-496", upgradeWorld jobFailed SOUP) = not has(cleanupRecorded, SOUP) .
+  eq holds("github-decides-repo-access:FR-496", upgradeWorld cleanupRun SOUP) = has(cleanupRecorded, SOUP) .
+  eq holds("github-decides-repo-access:FR-496", SOUP) = true [owise] .
+  eq promise("github-decides-repo-access:FR-496") = [] (there(jobFailed) -> <> there(cleanupRecorded)) .
+  *** @stmt FR-619 @e294aa96 on a first install the job stops nothing, succeeds and says so
+  eq holds("github-decides-repo-access:FR-619", noDeployment jobSucceeded SOUP) =
+    has(saidFirstInstall, SOUP) and not has(scaledToZero, SOUP) .
+  eq holds("github-decides-repo-access:FR-619", SOUP) = true [owise] .
+  *** @stmt FR-620 @422830f7 a first install records the cleanup, so the next run stops nothing
+  eq holds("github-decides-repo-access:FR-620", noDeployment jobSucceeded SOUP) =
+    has(cleanupRecorded, SOUP) or has(saidRunsLater, SOUP) .
+  eq holds("github-decides-repo-access:FR-620", firstInstallDone scaledToZero SOUP) = false .
+  eq holds("github-decides-repo-access:FR-620", SOUP) = true [owise] .
+  *** @stmt FR-621 @2c7e4328 on a first install the job waits for the migrations
+  eq holds("github-decides-repo-access:FR-621", meets(noTable) noDeployment jobSucceeded SOUP) =
+    has(waitedForTables, SOUP) and has(cleanupRecorded, SOUP) .
+  eq holds("github-decides-repo-access:FR-621", SOUP) = true [owise] .
+  *** @stmt FR-622 @2b84398d tables that never appear: success without the record, run at the next
+  eq holds("github-decides-repo-access:FR-622", meets(tablesNever) noDeployment jobSucceeded SOUP) =
+    has(saidRunsLater, SOUP) and not has(cleanupRecorded, SOUP) .
+  eq holds("github-decides-repo-access:FR-622", meets(tablesNever) noDeployment jobFailed SOUP) = false .
+  eq holds("github-decides-repo-access:FR-622", SOUP) = true [owise] .
+  *** @stmt FR-623 @c89916fb a pod running with no Deployment fails the job, which writes nothing
+  eq holds("github-decides-repo-access:FR-623", meets(podStays) noDeployment jobSucceeded SOUP) = false .
+  eq holds("github-decides-repo-access:FR-623", meets(podStays) noDeployment jobFailed SOUP) =
+    not has(cleanupRecorded, SOUP) .
+  eq holds("github-decides-repo-access:FR-623", SOUP) = true [owise] .
+  *** @stmt FR-624 @6b4eb580 a first install fails when the database refuses the record
+  eq holds("github-decides-repo-access:FR-624", meets(recordRefused) noDeployment jobSucceeded SOUP) = false .
+  eq holds("github-decides-repo-access:FR-624", SOUP) = true [owise] .
+  *** @stmt FR-625 @b9a6b678 any other refusal of the scale fails the job, which writes nothing
+  eq holds("github-decides-repo-access:FR-625", meets(scaleRefused) jobSucceeded SOUP) = false .
+  eq holds("github-decides-repo-access:FR-625", meets(scaleRefused) jobFailed SOUP) =
+    not has(cleanupRecorded, SOUP) and not has(cleanupRun, SOUP) .
+  eq holds("github-decides-repo-access:FR-625", SOUP) = true [owise] .
+  *** @stmt FR-626 @2ac43b48 missing tables with a Deployment fail the job before it stops anything
+  eq holds("github-decides-repo-access:FR-626", meets(noTable) hasDeployment jobSucceeded SOUP) = false .
+  eq holds("github-decides-repo-access:FR-626", meets(noTable) hasDeployment jobFailed SOUP) =
+    has(deploymentRead, SOUP) and not has(scaledToZero, SOUP) .
+  eq holds("github-decides-repo-access:FR-626", SOUP) = true [owise] .
+  *** @stmt FR-630 @8ac07957 missing tables and an unreadable Deployment fail the job, stopping nothing
+  eq holds("github-decides-repo-access:FR-630", meets(deploymentHidden) jobSucceeded SOUP) = false .
+  eq holds("github-decides-repo-access:FR-630", meets(deploymentHidden) jobFailed SOUP) =
+    not has(scaledToZero, SOUP) .
+  eq holds("github-decides-repo-access:FR-630", SOUP) = true [owise] .
+  *** @stmt FR-631 @c42dc665 a missing schema or column is waited for like a missing table
+  eq holds("github-decides-repo-access:FR-631", meets(noSchema) noDeployment jobSucceeded SOUP) =
+    has(waitedForTables, SOUP) .
+  eq holds("github-decides-repo-access:FR-631", meets(noColumn) noDeployment jobSucceeded SOUP) =
+    has(waitedForTables, SOUP) .
+  eq holds("github-decides-repo-access:FR-631", meets(noSchema) noDeployment jobFailed SOUP) = false .
+  eq holds("github-decides-repo-access:FR-631", meets(noColumn) noDeployment jobFailed SOUP) = false .
+  eq holds("github-decides-repo-access:FR-631", SOUP) = true [owise] .
+  *** @stmt FR-632 @527c3771 a refused first read of the record fails the job with no Kubernetes call
+  eq holds("github-decides-repo-access:FR-632", meets(recordReadRefused) jobSucceeded SOUP) = false .
+  eq holds("github-decides-repo-access:FR-632", meets(recordReadRefused) jobFailed SOUP) =
+    not has(kubeCalled, SOUP) .
+  eq holds("github-decides-repo-access:FR-632", SOUP) = true [owise] .
+  *** @stmt FR-627 @fa343ae2 with a Deployment the job scales, records, and speaks of no first install
+  eq holds("github-decides-repo-access:FR-627", upgradeWorld hasDeployment cleanupRun SOUP) =
+    has(scaledToZero, SOUP) and has(cleanupRecorded, SOUP) and not has(saidFirstInstall, SOUP) .
+  eq holds("github-decides-repo-access:FR-627", SOUP) = true [owise] .
+endm

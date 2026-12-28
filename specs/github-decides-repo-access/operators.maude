@@ -1,0 +1,18 @@
+*** What operators can see: the counts lore-api exports.
+*** @spec github-decides-repo-access spec.md#What+operators
+mod GITHUB-DECIDES-REPO-ACCESS-OPERATORS is
+  including SERVICE .
+
+  op operatorsDeclared : -> Sayings .
+
+  *** @stmt FR-130 @b91ac77e a count of refused requests by reason
+  *** @stmt FR-131 @e2fe7a06 a count of failed token refreshes
+  *** @stmt FR-133 @105ef2c2 a count of failed revocation events
+  eq operatorsDeclared =
+    answers("github-decides-repo-access:FR-130", "metrics export", "count of refused requests",
+      "by reason") ;;
+    answers("github-decides-repo-access:FR-131", "metrics export", "count of failed token refreshes",
+      "exported") ;;
+    answers("github-decides-repo-access:FR-133", "metrics export", "count of failed revocation events",
+      "exported") .
+endm

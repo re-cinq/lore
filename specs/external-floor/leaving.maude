@@ -1,0 +1,72 @@
+*** Leaving the old Floor: the duties that moved to the stations service, and what was deleted with it.
+*** @spec external-floor spec.md#Leaving+the+old+Floor
+mod EXTERNAL-FLOOR-LEAVING is
+  including EXTERNAL-FLOOR-SPEC-TASKS .
+  including EXTERNAL-FLOOR-MERGE .
+  including PROMISE .
+
+  sorts Process .
+  ops oldProcess newProcess : -> Process [ctor] .
+  op cronDue : Process -> Fact [ctor] .
+  op asksDue : Process -> Fact [ctor] .
+  ops tickEvent slotPassed jobRecorded : -> Fact [ctor] .
+  ops repoEventDue repoEventAnswered stuckDelivery deliveryReaped : -> Fact [ctor] .
+  ops fileIngested ingestAccepted detectionStarted : -> Fact [ctor] .
+  ops teamChanged contextMoved nightDue patternsStored postFailed : -> Fact [ctor] .
+  ops stationEvent routerLeftSet eventWritten sentToRouter mergeCheckFailed : -> Fact [ctor] .
+
+  vars PROC : Process .
+  vars SOUP : Soup .
+
+  eq tickEvent tickEvent = tickEvent .
+
+  *** @stmt FR16.1 @307a41ed the stations service emits the ticks, keyed on the minute, so two processes make one event
+  rl [tick-is-emitted] : { cronDue(PROC) SOUP } => { tickEvent SOUP } .
+  eq holds("external-floor:FR16.1", tickEvent tickEvent SOUP) = false .
+  eq holds("external-floor:FR16.1", SOUP) = true [owise] .
+
+  *** @stmt FR16.2 @d55e7110 a job is due when its slot passed since its recorded run, so two schedulers take turns
+  crl [scheduler-runs-due-job] : { asksDue(PROC) slotPassed SOUP } => { slotPassed jobRecorded SOUP }
+    if not has(jobRecorded, SOUP) .
+  crl [scheduler-leaves-job] : { asksDue(PROC) SOUP } => { SOUP } if has(jobRecorded, SOUP) .
+  eq holds("external-floor:FR16.2", jobRecorded jobRecorded SOUP) = false .
+  eq holds("external-floor:FR16.2", SOUP) = true [owise] .
+
+  *** @stmt FR16.3 @e45daac5 the stations service answers the repository events, with or without a floor
+  rl [repository-event-is-answered] : { repoEventDue SOUP } => { repoEventAnswered SOUP } .
+  eq promise("external-floor:FR16.3") = <> ~ there(repoEventDue) .
+
+  *** @stmt FR16.5 @093c5f39 the stations service reaps stuck deliveries and prunes
+  rl [stuck-delivery-is-reaped] : { stuckDelivery SOUP } => { deliveryReaped SOUP } .
+  eq promise("external-floor:FR16.5") = <> ~ there(stuckDelivery) .
+
+  *** @stmt FR16.6 @41086543 nothing starts a detection line; an ingest asks for no validation pass
+  rl [file-is-ingested] : { fileIngested SOUP } => { ingestAccepted SOUP } .
+  eq holds("external-floor:FR16.6", detectionStarted SOUP) = false .
+  eq holds("external-floor:FR16.6", SOUP) = true [owise] .
+
+  *** @stmt FR16.7 @d06082c1 nothing creates a task for the old worker; a removed type is refused
+  eq holds("external-floor:FR16.7", removedTypeTask SOUP) = false .
+  eq holds("external-floor:FR16.7", SOUP) = true [owise] .
+
+  *** @stmt FR16.8 @53a043c8 a team change moves context; consolidation is posted once a night, never retried
+  rl [team-change-moves-context] : { teamChanged SOUP } => { contextMoved SOUP } .
+  rl [courier-posts-consolidation] : { nightDue SOUP } => { patternsStored SOUP } .
+  rl [courier-post-fails] : { nightDue SOUP } => { postFailed SOUP } .
+  eq holds("external-floor:FR16.8", patternsStored patternsStored SOUP) = false .
+  eq holds("external-floor:FR16.8", postFailed nightDue SOUP) = false .
+  eq holds("external-floor:FR16.8", SOUP) = true [owise] .
+
+  *** FR16.16 says the merge check starts the floor's line only, "where it used to queue a run in Postgres"
+  eq amendedBy("external-floor:FR10.1") = "external-floor:FR16.16" .
+  ceq mergeWithoutFloor(SOUP) = mergeCheckFailed if not withdrawn("external-floor:FR10.1", SOUP) .
+
+  *** @stmt FR16.16 @5bfda4c2 nothing falls back: with no floor, onboarding refuses and the merge check fails
+  eq holds("external-floor:FR16.16", postgresMerge SOUP) = false .
+  eq holds("external-floor:FR16.16", SOUP) = true [owise] .
+
+  *** @stmt FR16.17 @f843c925 the stations service writes its events itself; a router address left set is ignored
+  rl [stations-write-an-event] : { stationEvent SOUP } => { eventWritten SOUP } .
+  eq holds("external-floor:FR16.17", sentToRouter SOUP) = false .
+  eq holds("external-floor:FR16.17", SOUP) = true [owise] .
+endm

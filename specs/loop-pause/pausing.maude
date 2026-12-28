@@ -1,0 +1,86 @@
+*** FR1: a pause holds a loop without touching its switch.
+*** @spec loop-pause spec.md#FR1
+mod LOOP-PAUSE-PAUSING is
+  including ISSUE-TRIAGE-REQUIREMENTS .
+  including CLOCK .
+
+  sorts Loop Item Progress End Cause .
+  ops implementation triage tickets upkeep review digest merge : -> Loop [ctor] .
+  ops jobOne jobTwo : -> Item [ctor] .
+  ops queuedItem runningItem doneItem failedItem starvedItem approvedItem : -> Progress [ctor] .
+  op noEnd : -> End [ctor] .
+  op endsAt : Nat -> End [ctor] .
+  op noCause : -> Cause [ctor] .
+  op causedBy : Item -> Cause [ctor] .
+  *** loop_pauses.<loop key>: its end and the run that caused it; the reason is model credit
+  op loopPause : Loop End Cause -> Fact [ctor] .
+  op garbledPause : Loop -> Fact [ctor] .
+  op item : Loop Item Progress -> Fact [ctor] .
+  *** the switch of a loop other than triage, which keeps the switchOff of issue triage
+  op loopOff : Loop -> Fact [ctor] .
+  *** bookkeeping for S4: a loop started work while a pause held it
+  op startedPaused : -> Fact [ctor] .
+  *** bookkeeping for S3: paused with no end, and no person has resumed it since
+  op unresumed : Loop -> Fact [ctor] .
+
+  vars LOOP : Loop .
+  vars ITEM : Item .
+  vars END : End .
+  vars CAUSE : Cause .
+  vars ISSUE : Issue .
+  vars TIME STEP : Nat .
+  vars SOUP : Soup .
+
+  eq startedPaused startedPaused = startedPaused .
+
+  op called : Loop -> String .
+  eq called(implementation) = "implementation" .
+  eq called(triage) = "triage" .
+  eq called(tickets) = "tickets" .
+  eq called(upkeep) = "upkeep" .
+  eq called(review) = "review" .
+  eq called(digest) = "digest" .
+  eq called(merge) = "merge" .
+
+  *** @stmt S1 @b05fe0f9 a pause is stored per loop with why, the run, when, and an optional end
+  *** @stmt S2 @520df2b7 a missing or malformed pause reads as no pause
+  *** @stmt S3 @a9f48ca5 no end holds until a person resumes; an end resumes by itself once it passes
+  op holding : Loop Soup -> Bool .
+  eq holding(LOOP, loopPause(LOOP, noEnd, CAUSE) SOUP) = true .
+  eq holding(LOOP, loopPause(LOOP, endsAt(TIME), CAUSE) now(STEP) SOUP) = STEP < TIME .
+  eq holding(LOOP, SOUP) = false [owise] .
+  eq holds("loop-pause:S3", unresumed(LOOP) SOUP) = holding(LOOP, SOUP) .
+  eq holds("loop-pause:S3", SOUP) = true [owise] .
+  eq scenario("loop-pause:S1") = holding(tickets, loopPause(tickets, noEnd, causedBy(jobOne))) .
+  eq scenario("loop-pause:S2") = not holding(review, none) and not holding(review, garbledPause(review)) .
+  eq scenario("loop-pause:S3") =
+    holding(merge, loopPause(merge, endsAt(2), noCause) now(1))
+    and not holding(merge, loopPause(merge, endsAt(2), noCause) now(2)) .
+
+  *** @stmt S4 @cdb78035 while a pause holds the loop starts no work, and its switch keeps the owner's value
+  op isOff : Loop Soup -> Bool .
+  eq isOff(triage, SOUP) = has(switchOff, SOUP) .
+  eq isOff(LOOP, SOUP) = has(loopOff(LOOP), SOUP) [owise] .
+  op begin : Loop Item Soup -> Soup .
+  eq begin(LOOP, ITEM, item(LOOP, ITEM, queuedItem) SOUP) =
+    item(LOOP, ITEM, runningItem) (if holding(LOOP, SOUP) then startedPaused else none fi) SOUP .
+  *** a triage run is not started while the triage pause holds; the switch-off case stays as issue triage has it
+  ceq start(ISSUE, loopPause(triage, END, CAUSE) SOUP) = loopPause(triage, END, CAUSE) SOUP
+    if holding(triage, loopPause(triage, END, CAUSE) SOUP) /\ not has(switchOff, SOUP) .
+  eq holds("loop-pause:S4", startedPaused SOUP) = false .
+  eq holds("loop-pause:S4", SOUP) = true [owise] .
+
+  *** @stmt S5 @4d563c58 a pause holds only its own loop
+  eq scenario("loop-pause:S5") =
+    holding(triage, loopPause(triage, noEnd, noCause)) and not holding(upkeep, loopPause(triage, noEnd, noCause)) .
+
+  eq say(loopPause(LOOP, END, CAUSE)) = "The " + called(LOOP) + " loop is paused." .
+  eq unsay(loopPause(LOOP, END, CAUSE), SOUP) = "The " + called(LOOP) + " pause is forgotten." .
+  eq say(garbledPause(LOOP)) = "" .
+  eq say(loopOff(LOOP)) = "The " + called(LOOP) + " loop is switched off." .
+  eq unsay(loopOff(LOOP), SOUP) = "The " + called(LOOP) + " loop is switched on." .
+  eq say(startedPaused) = "A paused loop starts work." .
+  eq say(unresumed(LOOP)) = "" .
+  eq claim("loop-pause:S3") = "a pause with no end holds until a person resumes the loop." .
+  eq claim("loop-pause:S4") = "a paused loop starts no work." .
+endm

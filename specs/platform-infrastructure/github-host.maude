@@ -1,0 +1,103 @@
+*** The one GitHub host an install talks to, and the addresses built from it.
+*** @spec platform-infrastructure spec.md#GitHub+host
+mod PLATFORM-INFRASTRUCTURE-GITHUB-HOST is
+  including SERVICE .
+  including PROMISE .
+
+  sort HostSetting .
+  ops unsetHost emptyHost dotCom server residency lookalike badHost : -> HostSetting [ctor] .
+  ops offered setting inUse : HostSetting -> Fact [ctor] .
+  ops unconfigured refusedHost : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars SETTING : HostSetting .
+
+  op hostName : HostSetting -> String .
+  eq hostName(server) = "ghe.example.com" .
+  eq hostName(residency) = "acme.ghe.com" .
+  eq hostName(lookalike) = "ghe.com.example.org" .
+  eq hostName(SETTING) = "github.com" [owise] .
+  op isSet : HostSetting -> Bool .
+  eq isSet(SETTING) = SETTING =/= unsetHost and SETTING =/= emptyHost .
+  op apiOf : HostSetting -> String .
+  eq apiOf(residency) = "https://api.acme.ghe.com" .
+  eq apiOf(server) = "https://ghe.example.com/api/v3" .
+  eq apiOf(lookalike) = "https://ghe.com.example.org/api/v3" .
+  eq apiOf(SETTING) = "https://api.github.com" [owise] .
+  op webOf : HostSetting -> String .
+  eq webOf(SETTING) = "https://" + hostName(SETTING) .
+
+  rl [operator-sets-host] : { unconfigured offered(SETTING) SOUP } => { setting(SETTING) SOUP } .
+
+  *** @stmt H1 @929e8013 unset or empty means github.com with the addresses it always had
+  *** @stmt H5 @f6f5bbd2 a .ghe.com host has its API at api.<host>, its web on the host
+  op useHost : HostSetting -> Fact .
+  eq useHost(badHost) = refusedHost .
+  eq useHost(SETTING) = inUse(SETTING) [owise] .
+  rl [lore-starts] : { setting(SETTING) SOUP } => { useHost(SETTING) SOUP } .
+  ceq holds("platform-infrastructure:H1", inUse(SETTING) SOUP) = false
+    if not isSet(SETTING) /\ apiOf(SETTING) =/= "https://api.github.com" .
+  eq holds("platform-infrastructure:H1", SOUP) = true [owise] .
+  ceq holds("platform-infrastructure:H5", inUse(residency) SOUP) = false
+    if apiOf(residency) =/= "https://api." + hostName(residency) .
+  eq holds("platform-infrastructure:H5", SOUP) = true [owise] .
+
+  *** @stmt H2 @a4614b9a a set bare host gets https://<host>/api/v3, data residency excepted; other values are refused
+  ceq holds("platform-infrastructure:H2", inUse(SETTING) SOUP) = false
+    if isSet(SETTING) /\ SETTING =/= residency /\ apiOf(SETTING) =/= webOf(SETTING) + "/api/v3" .
+  eq holds("platform-infrastructure:H2", inUse(badHost) SOUP) = false .
+  eq holds("platform-infrastructure:H2", SOUP) = true [owise] .
+
+  *** @stmt H3 @cc4943ed the lore-reviewer client follows the configured host
+  *** @stmt H4 @ebb31f09 onboarding commits with a person's credential go to https://<host>/api/v3
+  *** @stmt H6 @cf4644a6 sign-in authorizes and exchanges on the host and reads from https://<host>/api/v3
+  *** @stmt H7 @feeba4c6 repositories, pull requests and clone addresses carry the host
+  *** @stmt H8 @33f16af9 a repository url on another host is answered 400
+  *** @stmt H9 @23b8c429 web UI links open on the configured host
+  *** @stmt H10 @cc61133a every link written or parsed uses the configured host
+  *** @stmt H11 @91fd6b9e a spend read is bound with exactly the values its query names
+  op hostSaid : Soup -> Sayings .
+  eq hostSaid(refusedHost SOUP) = answers("platform-infrastructure:H2", "start", "outcome", "refused") .
+  eq hostSaid(inUse(SETTING) SOUP) =
+    answers("platform-infrastructure:H3", "lore-reviewer installation token", "host", hostName(SETTING)) ;;
+    answers("platform-infrastructure:H9", "web UI link", "opens on", webOf(SETTING)) ;;
+    answers("platform-infrastructure:H10", "written GitHub link", "opens on", webOf(SETTING)) ;;
+    answers("platform-infrastructure:H11", "spend read", "bound values", "exactly those its query names") ;;
+    answers("platform-infrastructure:H8", "git-credential for another host", "status", "400") ;;
+    answers("platform-infrastructure:H8", "git-credential for another host", "error", "not-a-github-repo-url") ;;
+    (if SETTING == residency then residencySaid else nothingSaid fi) ;;
+    (if isSet(SETTING) then setSaid(SETTING) else nothingSaid fi) .
+  eq hostSaid(SOUP) = nothingSaid [owise] .
+
+  op residencySaid : -> Sayings .
+  eq residencySaid =
+    answers("platform-infrastructure:H5", "sign-in read of the person", "sent to", apiOf(residency)) ;;
+    answers("platform-infrastructure:H5", "onboarding commit", "sent to", apiOf(residency)) ;;
+    answers("platform-infrastructure:H5", "GraphQL call", "sent to", apiOf(residency) + "/graphql") ;;
+    answers("platform-infrastructure:H5", "sign-in authorize", "sent to", webOf(residency) + "/login/oauth/authorize") .
+
+  op setSaid : HostSetting -> Sayings .
+  eq setSaid(SETTING) =
+    answers("platform-infrastructure:H4", "onboarding commit", "sent to", webOf(SETTING) + "/api/v3") ;;
+    answers("platform-infrastructure:H6", "sign-in read of the person", "sent to", webOf(SETTING) + "/api/v3") ;;
+    answers("platform-infrastructure:H6", "sign-in authorize", "sent to", webOf(SETTING) + "/login/oauth/authorize") ;;
+    answers("platform-infrastructure:H6", "sign-in code exchange", "sent to",
+      webOf(SETTING) + "/login/oauth/access_token") ;;
+    answers("platform-infrastructure:H7", "floor repository name", "form", hostName(SETTING) + "/owner/name") ;;
+    answers("platform-infrastructure:H7", "git clone", "from", webOf(SETTING) + "/owner/name.git") .
+
+  eq say(unconfigured) = "" .
+  eq say(offered(SETTING)) = "" .
+  eq say(setting(SETTING)) = if SETTING == unsetHost then "GITHUB_HOST is unset."
+    else if SETTING == emptyHost then "GITHUB_HOST is empty."
+    else if SETTING == badHost then "GITHUB_HOST holds a scheme, a path or a space."
+    else "GITHUB_HOST is " + hostName(SETTING) + "." fi fi fi .
+  eq say(inUse(SETTING)) = "Lore talks to " + hostName(SETTING) + "." .
+  eq say(refusedHost) = "The value is refused." .
+  eq act('operator-sets-host) = "The operator configures the install." .
+  eq act('lore-starts) = "Lore starts." .
+  eq claim("platform-infrastructure:H1") = "without GITHUB_HOST the API is api.github.com." .
+  eq claim("platform-infrastructure:H5") = "a data residency host's API is api.<host>." .
+  eq claim("platform-infrastructure:H2") =
+    "a set bare host, data residency apart, is called at https://<host>/api/v3." .
+endm

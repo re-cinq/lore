@@ -1,0 +1,106 @@
+*** A pull request's rollup status, and how it is fetched.
+*** @spec platform-infrastructure spec.md#GitHub+client
+mod PLATFORM-INFRASTRUCTURE-GITHUB-CLIENT is
+  including SERVICE .
+  including PROMISE .
+
+  sorts PrState Checks Review Status Threads .
+  ops openPr draftPr mergedPr closedPr : -> PrState [ctor] .
+  ops noChecks stillRunning allPassed oneFailed : -> Checks [ctor] .
+  ops noReview approval changesAsked approvalAndChanges : -> Review [ctor] .
+  ops merged closed draft checksFailing changesRequested approved open : -> Status [ctor] .
+  ops noneUnresolved someUnresolved unknownThreads : -> Threads [ctor] .
+  op pull : PrState Checks Review -> Fact [ctor] .
+  op report : Status Threads -> Fact [ctor] .
+  ops token noToken nullResult fetchError networkCalled threadsReadFailed : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  vars STATE : PrState .
+  vars CHECKS : Checks .
+  vars REVIEW : Review .
+  vars STATUS : Status .
+  vars THREADS : Threads .
+
+  *** @stmt C1 @c4544379 merged, closed, draft, then failures over approval; approved needs every check concluded well
+  op derive : PrState Checks Review -> Status .
+  eq derive(mergedPr, CHECKS, REVIEW) = merged .
+  eq derive(closedPr, CHECKS, REVIEW) = closed .
+  eq derive(draftPr, CHECKS, REVIEW) = draft .
+  eq derive(openPr, oneFailed, REVIEW) = checksFailing .
+  ceq derive(openPr, CHECKS, changesAsked) = changesRequested if CHECKS =/= oneFailed .
+  ceq derive(openPr, CHECKS, approvalAndChanges) = changesRequested if CHECKS =/= oneFailed .
+  eq derive(openPr, noChecks, approval) = approved .
+  eq derive(openPr, allPassed, approval) = approved .
+  eq derive(STATE, CHECKS, REVIEW) = open [owise] .
+  eq scenario("platform-infrastructure:C1") =
+    derive(mergedPr, oneFailed, changesAsked) == merged and derive(closedPr, oneFailed, approval) == closed and
+    derive(draftPr, oneFailed, approval) == draft and derive(openPr, oneFailed, approval) == checksFailing and
+    derive(openPr, allPassed, approvalAndChanges) == changesRequested and
+    derive(openPr, stillRunning, approval) == open and derive(openPr, noChecks, approval) == approved .
+  crl [check-starts] : { pull(openPr, noChecks, REVIEW) SOUP } => { pull(openPr, stillRunning, REVIEW) SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [check-passes] : { pull(openPr, stillRunning, REVIEW) SOUP } => { pull(openPr, allPassed, REVIEW) SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [check-fails] : { pull(openPr, stillRunning, REVIEW) SOUP } => { pull(openPr, oneFailed, REVIEW) SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [reviewer-approves] : { pull(STATE, CHECKS, noReview) SOUP } => { pull(STATE, CHECKS, approval) SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [reviewer-asks-for-changes] : { pull(STATE, CHECKS, approval) SOUP } =>
+    { pull(STATE, CHECKS, approvalAndChanges) SOUP } if not has(networkCalled, SOUP) .
+  crl [author-closes] : { pull(openPr, CHECKS, REVIEW) SOUP } => { pull(closedPr, CHECKS, REVIEW) SOUP }
+    if not has(networkCalled, SOUP) .
+  ceq holds("platform-infrastructure:C1", pull(openPr, CHECKS, REVIEW) report(approved, THREADS) SOUP) = false
+    if CHECKS == stillRunning or CHECKS == oneFailed .
+  eq holds("platform-infrastructure:C1", SOUP) = true [owise] .
+
+  *** @stmt C2 @28dfc292 no token means null and no call; failed reviews or checks read empty, a failed PR read throws
+  crl [status-is-fetched] : { token pull(STATE, CHECKS, REVIEW) SOUP } =>
+    { token pull(STATE, CHECKS, REVIEW) networkCalled report(derive(STATE, CHECKS, REVIEW), someUnresolved) SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [check-runs-request-fails] : { token pull(STATE, CHECKS, REVIEW) SOUP } =>
+    { token pull(STATE, CHECKS, REVIEW) networkCalled report(derive(STATE, noChecks, REVIEW), noneUnresolved) SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [reviews-request-fails] : { token pull(STATE, CHECKS, REVIEW) SOUP } =>
+    { token pull(STATE, CHECKS, REVIEW) networkCalled report(derive(STATE, CHECKS, noReview), noneUnresolved) SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [threads-read-fails] : { token pull(STATE, CHECKS, REVIEW) SOUP } =>
+    { token pull(STATE, CHECKS, REVIEW) networkCalled threadsReadFailed
+      report(derive(STATE, CHECKS, REVIEW), unknownThreads) SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [pr-request-fails] : { token SOUP } => { token networkCalled fetchError SOUP }
+    if not has(networkCalled, SOUP) .
+  crl [status-is-asked-without-token] : { noToken SOUP } => { noToken nullResult SOUP }
+    if not has(nullResult, SOUP) .
+  ceq holds("platform-infrastructure:C2", threadsReadFailed report(STATUS, THREADS) SOUP) = false
+    if THREADS =/= unknownThreads .
+  eq holds("platform-infrastructure:C2", noToken networkCalled SOUP) = false .
+  eq holds("platform-infrastructure:C2", SOUP) = true [owise] .
+
+  eq say(pull(openPr, noChecks, noReview)) = "A pull request is open with no checks and no review." .
+  eq say(pull(openPr, stillRunning, noReview)) = "A check is still running." .
+  eq say(pull(openPr, stillRunning, approval)) = "The pull request is approved and a check is still running." .
+  eq say(pull(openPr, noChecks, approval)) = "The pull request is approved." .
+  eq say(pull(STATE, CHECKS, REVIEW)) = "The pull request's state changes." [owise] .
+  eq say(report(approved, THREADS)) = "Lore reports the pull request as approved." .
+  eq say(report(STATUS, THREADS)) = "Lore reports a status." [owise] .
+  eq say(token) = "A GitHub token is configured." .
+  eq say(noToken) = "No GitHub token is configured." .
+  eq say(nullResult) = "The answer is null." .
+  eq say(fetchError) = "The failure is passed on." .
+  eq say(networkCalled) = "" .
+  eq say(threadsReadFailed) = "The review threads cannot be read." .
+  eq act('check-starts) = "A check starts." .
+  eq act('check-passes) = "The check passes." .
+  eq act('check-fails) = "The check fails." .
+  eq act('reviewer-approves) = "A reviewer approves." .
+  eq act('reviewer-asks-for-changes) = "A reviewer requests changes." .
+  eq act('author-closes) = "The pull request is closed." .
+  eq act('status-is-fetched) = "Lore fetches the status." .
+  eq act('check-runs-request-fails) = "Lore fetches the status and the check-runs request fails." .
+  eq act('reviews-request-fails) = "Lore fetches the status and the reviews request fails." .
+  eq act('threads-read-fails) = "Lore fetches the status and the thread read fails." .
+  eq act('pr-request-fails) = "Lore fetches the status and the pull request read fails." .
+  eq act('status-is-asked-without-token) = "Lore is asked for the status." .
+  eq claim("platform-infrastructure:C1") = "approved needs every check concluded success or skipped." .
+  eq claim("platform-infrastructure:C2") = "a failed thread read is never zero, and no token means no call." .
+endm

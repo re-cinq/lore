@@ -1,0 +1,47 @@
+*** The words of seeding.
+*** @spec external-floor spec.md#Seeding
+mod EXTERNAL-FLOOR-SEEDING-WORDS is
+  including EXTERNAL-FLOOR-SEEDING .
+
+  vars FILE : PipelineFile .
+  vars COUNT : Nat .
+
+  op fileName : PipelineFile -> String .
+  eq fileName(walkFile) = "walk.yaml" .
+  eq fileName(otherFile) = "a second pipeline file" .
+
+  eq say(toPut(FILE)) = fileName(FILE) + " is to be put." .
+  eq say(taken(FILE)) = "The floor takes " + fileName(FILE) + "." .
+  eq say(refusedFile(FILE)) = "The floor refuses " + fileName(FILE) + "." .
+  eq say(unreached(FILE)) = "The floor does not answer the put of " + fileName(FILE) + "." .
+  eq say(leftToNextStart(FILE)) = fileName(FILE) + " is left to the next start." .
+  eq say(fileChanged(FILE)) = fileName(FILE) + " changed in this release." .
+  eq say(floorEdited(FILE)) = fileName(FILE) + " was edited on the floor." .
+  eq say(valueUnset(FILE)) = fileName(FILE) + " has a placeholder with no value." .
+  eq say(refusedByName(FILE)) = fileName(FILE) + " is refused by name." .
+  eq say(newVersion(FILE)) = fileName(FILE) + " becomes a new version." .
+  eq say(retries(FILE, COUNT)) = "" .
+  eq say(bootAsked) = "lore-api starts." .
+  eq say(booting) = "lore-api is booting." .
+  eq say(listening) = "lore-api listens." .
+  eq say(filesRead) = "The pipeline files are read." .
+  eq say(readFailed) = "Reading the files fails, and it is logged." .
+  eq act('boot-reads-the-files) = "The boot reads the pipeline files." .
+  eq act('boot-cannot-read-the-files) = "Reading the files throws at boot." .
+  eq act('boot-without-a-floor) = "A deployment with no floor boots." .
+  eq act('floor-refuses-the-file) = "The floor refuses a put." .
+  eq act('floor-does-not-answer) = "A put gets no answer." .
+  eq act('floor-takes-the-file) = "The floor takes a put." .
+  eq act('lore-listens) = "The boot finishes." .
+  eq act('value-is-unset) = "A placeholder cannot be filled." .
+  eq act('retry-is-taken) = "A retry is taken." .
+  eq act('retry-is-refused) = "A retry is refused." .
+  eq act('retry-is-unanswered) = "A retry gets no answer." .
+  eq act('retry-cannot-read) = "A retry's own read fails." .
+  eq act('retries-are-spent) = "The last retry is spent." .
+
+  eq claim("external-floor:FR3.1") = "lore-api listens only after the puts, and an unchanged file adds no version." .
+  eq claim("external-floor:FR3.2") = "a file with an unfilled placeholder is not seeded." .
+  eq claim("external-floor:FR3.3") = "the boot is not stopped, and no floor means no file is read." .
+  eq claim("external-floor:FR3.3a") = "a refused file is not retried, and retries end." .
+endm

@@ -1,0 +1,33 @@
+*** What the check of the collaborative-feature-planning spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load integration.maude
+load joining.maude
+load rounds.maude
+load connection.maude
+load access.maude
+load retired.maude
+load operations.maude
+load closing.maude
+load spec.maude
+
+mod COLLABORATIVE-FEATURE-PLANNING-CHECK is
+  including COLLABORATIVE-FEATURE-PLANNING .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "collaborative-feature-planning" .
+  *** Anna wrote the draft, Ben can see its repo, Carl is signed in but cannot
+  eq start("draft") = author(anna) signedIn(anna) signedIn(ben) signedIn(carl)
+    repoAccess(anna) repoAccess(ben) inSession(anna) planning(atAuthor) .
+  *** kept apart from "draft": I1 reads a resumed line against who is in the session now, not when it resumed
+  eq start("access") = accessMayChange signedIn(anna) signedIn(ben) repoAccess(anna) repoAccess(ben)
+    inSession(anna) inSession(ben) linkSent(ben) .
+  eq start("two plans") = planContent(planOne) planContent(planTwo)
+    connectedTo(anna, planOne) connectedTo(ben, planTwo) .
+  eq start("network") = connection(anna, live) connection(ben, live) .
+  eq start("outage") = author(anna) signedIn(anna) liveService(serviceUp)
+    wants(reading) wants(writing) wants(refining) wants(approving) .
+  eq start("flood") = inSession(ben) floods(ben) .
+  eq said(SOUP) = integrationSaid ;; connectionSaid(SOUP) ;; accessSaid ;; operationsSaid(SOUP) ;; closingSaid .
+endm

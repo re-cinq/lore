@@ -1,0 +1,101 @@
+*** FR2: pausing, resuming and switching are merge writes.
+*** @spec loop-pause spec.md#FR2
+mod LOOP-PAUSE-WRITES is
+  including LOOP-PAUSE-PAUSING .
+  protecting SCREEN .
+  protecting SERVICE .
+
+  *** a repository Lore holds no row for
+  op noRow : -> Fact [ctor] .
+  op minAge : Nat -> Fact [ctor] .
+  *** bookkeeping: the floor refused to run the pausing station again
+  op refusedResume : Loop -> Fact [ctor] .
+  *** bookkeeping: the triage loop was seen switched off while paused, so switching it on resumes it
+  op offWhilePaused : -> Fact [ctor] .
+
+  vars LOOP : Loop .
+  vars ITEM : Item .
+  vars PROGRESS : Progress .
+  vars END : End .
+  vars CAUSE OLD : Cause .
+  vars SOUP : Soup .
+
+  eq refusedResume(LOOP) refusedResume(LOOP) = refusedResume(LOOP) .
+
+  op runsAgain : Loop -> Bool .
+  eq runsAgain(tickets) = true .
+  eq runsAgain(upkeep) = true .
+  eq runsAgain(LOOP) = false [owise] .
+
+  *** @stmt M1 @af71ac69 pausing merges the loop's pause; other settings and pauses survive
+  *** @stmt M4 @b3494974 a repository with no row gets no settings written
+  op pauseLoop : Loop Cause Soup -> Soup .
+  eq pauseLoop(LOOP, CAUSE, noRow SOUP) = noRow SOUP .
+  eq pauseLoop(LOOP, CAUSE, loopPause(LOOP, END, OLD) unresumed(LOOP) SOUP) =
+    loopPause(LOOP, noEnd, CAUSE) unresumed(LOOP) SOUP .
+  eq pauseLoop(LOOP, CAUSE, SOUP) = loopPause(LOOP, noEnd, CAUSE) unresumed(LOOP) SOUP [owise] .
+  eq holds("loop-pause:M4", noRow loopPause(LOOP, END, CAUSE) SOUP) = false .
+  eq holds("loop-pause:M4", SOUP) = true [owise] .
+  eq scenario("loop-pause:M1") =
+    pauseLoop(triage, noCause, loopOff(merge) loopPause(review, noEnd, noCause)) ==
+    loopOff(merge) loopPause(review, noEnd, noCause) loopPause(triage, noEnd, noCause) unresumed(triage) .
+  eq scenario("loop-pause:M4") = pauseLoop(review, noCause, noRow) == noRow .
+
+  *** @stmt M2 @385a9ae2 switching merges only that loop's switch; a repository with no settings is empty
+  op switchLoopOff : Loop Soup -> Soup .
+  eq switchLoopOff(LOOP, noRow SOUP) = noRow SOUP .
+  eq switchLoopOff(LOOP, SOUP) = loopOff(LOOP) SOUP [owise] .
+  eq scenario("loop-pause:M2") =
+    switchLoopOff(merge, minAge(48) loopOff(review)) == minAge(48) loopOff(review) loopOff(merge)
+    and switchLoopOff(tickets, none) == loopOff(tickets) .
+
+  *** @stmt M3 @4d9ebbfe resuming forgets only that loop's pause
+  *** @stmt M5 @c27b9e3d the DELETE route resumes a loop and leaves its switch; no row answers 404
+  *** A once-per-item loop runs the pausing run's starved station again (stated by I3).
+  op resume : Loop Soup -> Soup .
+  ceq resume(LOOP, loopPause(LOOP, END, causedBy(ITEM)) item(LOOP, ITEM, starvedItem) SOUP) =
+    resume(LOOP, item(LOOP, ITEM, runningItem) SOUP) if runsAgain(LOOP) .
+  eq resume(LOOP, loopPause(LOOP, END, CAUSE) SOUP) = resume(LOOP, SOUP) [owise] .
+  eq resume(LOOP, unresumed(LOOP) SOUP) = resume(LOOP, SOUP) .
+  eq resume(LOOP, refusedResume(LOOP) SOUP) = resume(LOOP, SOUP) .
+  eq resume(LOOP, SOUP) = SOUP [owise] .
+  rl [person-resumes] : { loopPause(LOOP, END, CAUSE) SOUP } => { resume(LOOP, loopPause(LOOP, END, CAUSE) SOUP) } .
+  eq scenario("loop-pause:M3") =
+    resume(review, loopPause(review, noEnd, noCause) loopPause(triage, noEnd, noCause) loopOff(review)) ==
+    loopPause(triage, noEnd, noCause) loopOff(review) .
+
+  *** @stmt M6 @55d03c9f switching a loop on also resumes it; switching it off leaves its pause alone
+  crl [person-switches-loop-off] : { item(LOOP, ITEM, PROGRESS) SOUP } =>
+    { switchLoopOff(LOOP, item(LOOP, ITEM, PROGRESS) SOUP) }
+    if LOOP =/= triage /\ not has(loopOff(LOOP), SOUP) .
+  rl [person-switches-loop-on] : { loopOff(LOOP) SOUP } => { resume(LOOP, SOUP) } .
+  *** triage is switched by issue triage's own rule; these drop its pause once it is switched back on
+  ceq { loopPause(triage, END, CAUSE) switchOff SOUP } =
+    { loopPause(triage, END, CAUSE) switchOff offWhilePaused SOUP } if not has(offWhilePaused, SOUP) .
+  ceq { offWhilePaused SOUP } = { resume(triage, SOUP) } if not has(switchOff, SOUP) .
+
+  *** @stmt M7 @d93823a7 the Loops tab's switch shows the switch, not the pause
+  op switchPart : Loop -> String .
+  eq switchPart(triage) = "triage switch" .
+  eq switchPart(LOOP) = called(LOOP) + " switch" [owise] .
+  op switchSaid : Loop Soup -> Sayings .
+  eq switchSaid(LOOP, SOUP) =
+    shows("loop-pause:M7", switchPart(LOOP), "state", if isOff(LOOP, SOUP) then "off" else "on" fi) .
+  op writesSaid : Soup -> Sayings .
+  eq writesSaid(SOUP) =
+    switchSaid(implementation, SOUP) ;; switchSaid(triage, SOUP) ;; switchSaid(tickets, SOUP) ;;
+    switchSaid(review, SOUP) ;;
+    answersTo("loop-pause:M5", "an admin", "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause",
+      "status on a repository with no row", "404") ;;
+    answersTo("loop-pause:M5", "an admin", "DELETE /api/repos/{owner}/{repo}/loops/{key}/pause",
+      "does", "resumes the loop and leaves its switch") .
+
+  eq say(noRow) = "Lore holds no row for the repository." .
+  eq say(minAge(48)) = "" .
+  eq say(refusedResume(LOOP)) = "The floor refuses to run the " + called(LOOP) + " station again." .
+  eq say(offWhilePaused) = "" .
+  eq act('person-resumes) = "A person resumes the loop." .
+  eq act('person-switches-loop-off) = "A person switches the loop off." .
+  eq act('person-switches-loop-on) = "A person switches the loop on." .
+  eq claim("loop-pause:M4") = "nothing is written for a repository with no row." .
+endm
