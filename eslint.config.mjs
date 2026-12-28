@@ -660,6 +660,27 @@ export default tseslint.config(
     ignores: ["apps/lore-api/src/integration-tests/**"],
     rules: { "re-lint/no-test-timeout-override": ["error", { max: 5_000 }] },
   },
+  // The stations entry checks the environment before it loads the program: a
+  // static import here is loaded before the check and makes a refused start,
+  // and the test of one, pay for the whole service.
+  {
+    files: ["apps/stations/src/index.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex:
+                "^(?!\\./outbound/boot-env\\.js$|@re-cinq/lore-shared/lib/process-entry\\.js$)",
+              message:
+                "The stations entry imports only the boot check and the entry helper; the program is loaded by import() after the check, in start-stations.ts.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Writing 100,000 paragraphs into a live plan is 9 s of real work.
   {
     files: ["apps/lore-api/src/integration-tests/plan-routes.test.ts"],

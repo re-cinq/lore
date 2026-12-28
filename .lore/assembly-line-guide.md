@@ -54,7 +54,7 @@ refuses a file that leaves an outcome with nowhere to go. A back-edge needs
 - **Service station** (`kind: service`): code, not YAML. It is one folder under
   `apps/stations/src/<line>/<station>/`, written with `@re-cinq/floor-station`,
   started from that line's `index.ts` and registered in the service's
-  composition root (`apps/stations/src/index.ts`). "A station that closes the
+  composition root (`apps/stations/src/start-stations.ts`). "A station that closes the
   issue" is a task with a test, and `layers.yaml` needs an entry for a new
   line folder.
 - **Human station** (`kind: human`): the run parks until something reports an

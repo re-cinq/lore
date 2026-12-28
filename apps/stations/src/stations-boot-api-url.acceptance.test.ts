@@ -92,7 +92,7 @@ async function bootStations(extraEnv: Record<string, string>): Promise<{
           reachedDbBeforeCheck: output.includes("ECONNREFUSED"),
         });
       }
-    }, 20_000);
+    }, 4_000);
 
     const onChunk = (chunk: Buffer) => {
       output += chunk.toString("utf8");

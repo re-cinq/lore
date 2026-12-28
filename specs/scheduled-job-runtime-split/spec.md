@@ -66,7 +66,7 @@ job.
 ## Solution
 
 One scheduler is left, and it lives in the stations service
-(`apps/stations/src/index.ts`, `startCronTicks`). It does no work itself. It
+(`apps/stations/src/start-stations.ts`, `startCronTicks`). It does no work itself. It
 inserts tick events into `pipeline.events`, and the stations service's own
 drain answers them.
 
@@ -145,7 +145,7 @@ Courier jobs. Kubernetes fires the post and the named sweep does the work.
 
 ## Functional Requirements
 
-- **FR1: The stations service emits every tick.** At boot `startCronTicks` (`apps/stations/src/index.ts`) registers each `CRON_EMITTERS` entry with the scheduler from `createCronScheduler`, and the registered job inserts one `cron.<name>.tick` event with source `cron`. ([validated by inserts cron.merge_check.tick keyed on its minute, so a tick two processes emit is one event @bbcded20](libs/shared/src/work/scheduler/cron-scheduler.test.ts#L149))
+- **FR1: The stations service emits every tick.** At boot `startCronTicks` (`apps/stations/src/start-stations.ts`) registers each `CRON_EMITTERS` entry with the scheduler from `createCronScheduler`, and the registered job inserts one `cron.<name>.tick` event with source `cron`. ([validated by inserts cron.merge_check.tick keyed on its minute, so a tick two processes emit is one event @bbcded20](libs/shared/src/work/scheduler/cron-scheduler.test.ts#L149))
 - **FR1.1: A tick is one event per minute slot.** The event's `dedupe_key` is `cron:<name>:<minute>`, so a tick that two processes emit in the same minute is stored once. ([validated by inserts cron.merge_check.tick keyed on its minute, so a tick two processes emit is one event @bbcded20](libs/shared/src/work/scheduler/cron-scheduler.test.ts#L149))
 - **FR1.2: The scheduler decides what is due from `pipeline.job_runs`.** A job is due when it has no recorded run, or when its last run started before its latest cron slot. A job whose last run is after that slot is left alone, which is how two processes take turns during a rollout. ([validated by leaves a job alone whose last recorded run is after its latest cron slot, which is how two processes take turns @932d8d7f](libs/shared/src/work/scheduler/cron-scheduler.test.ts#L132))
 - **FR1.2a: The last run is read through an index.** The lookup of a job's last run uses `idx_job_runs_name` on `pipeline.job_runs (job_name, started_at DESC)`, so its cost does not grow with the number of recorded runs. Migration 0157 adds the index to a database that holds the table with only its primary key. It reads the catalog before it builds, so over a valid index it takes no lock on the table, and over an invalid index, left by a cancelled concurrent build, it stops and names the statement that removes it. When it has to build and cannot get its lock within 10 seconds, it fails instead of queueing writes to the table behind it. ([validated by gives up after its 10 second lock timeout instead of queueing writers when idx_job_runs_name is missing and another transaction is writing a run @bb32f2db](apps/lore-api/src/integration-tests/job-runs-last-run-index.acceptance.test.ts#L153), [validated by reads merge_check's last run from idx_job_runs_name once the migration ran, where a table of 50,000 runs with only its primary key is scanned whole @4fb8709a](apps/lore-api/src/integration-tests/job-runs-last-run-index.acceptance.test.ts#L85), [validated by applies over a valid idx_job_runs_name at once while another transaction is writing a run, since it takes no lock on the table @b3723a85](apps/lore-api/src/integration-tests/job-runs-last-run-index.acceptance.test.ts#L126), [validated by stops over an invalid idx_job_runs_name left by a cancelled concurrent build and names the DROP INDEX CONCURRENTLY that removes it @7e3f41fe](apps/lore-api/src/integration-tests/job-runs-last-run-index.acceptance.test.ts#L182))
@@ -210,7 +210,7 @@ Where the scheduling code lives today.
 | `libs/shared/src/work/scheduler/cron-emitters.ts` | `CRON_EMITTERS`: every tick with its schedule |
 | `libs/shared/src/work/scheduler/cron-scheduler.ts` | `createCronScheduler` (due check, run tracking) and `registerCronEmitters` (tick insert) |
 | `libs/shared/src/outbound/project/job-runs/` | `JobRunsPort` with its Postgres adapter and in-memory double |
-| `apps/stations/src/index.ts` | `startCronTicks`: wires the scheduler to the event reporter at boot |
+| `apps/stations/src/start-stations.ts` | `startCronTicks`: wires the scheduler to the event reporter at boot |
 | `apps/stations/src/work/<sweep>/manifest.ts` | a sweep's name and triggers (`event`, `cron`, `http`) |
 | `apps/stations/src/work/registry.ts` | every sweep, by name |
 | `apps/stations/src/events/subscriptions.ts` | the event names the service claims, derived from the manifests |
