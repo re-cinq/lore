@@ -1,0 +1,76 @@
+*** Repository identity: rows recorded against GitHub's numeric id, who is served on them, the default branch.
+*** @spec github-decides-repo-access spec.md#Repository+identity
+mod GITHUB-DECIDES-REPO-ACCESS-REPO-IDENTITY is
+  including PROMISE .
+  including SERVICE .
+
+  sorts RowName Branch Asks .
+  ops rowOne rowTwo : -> RowName [ctor] .
+  ops noBranch oldBranch newBranch mainBranch : -> Branch [ctor] .
+  ops personAsks serviceAsks : -> Asks [ctor] .
+  *** a row: its recorded id (0 for none) and branch; GitHub's answer for its name (0 for no answer)
+  op repoRow : RowName Nat Branch -> Fact [ctor] .
+  op ghAnswers : RowName Nat Branch -> Fact [ctor] .
+  op asker : Asks -> Fact [ctor] .
+  *** the recorded id, GitHub's id for the name, and whether another row holds the recorded one
+  op servedOn : Asks Nat Nat Bool -> Fact [ctor] .
+  op refusedOn : Asks -> Fact [ctor] .
+  op wroteBranch : RowName Bool -> Fact [ctor] .
+  *** GitHub's branch, the recorded one before, the one after
+  op onboardedAgain : Branch Branch Branch -> Fact [ctor] .
+  ops identityWorld nameMayBeTaken toMigrate migrated serverStarted onboardAgain : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var ROW : RowName .
+  var WHO : Asks .
+  vars NUM OTHER : Nat .
+  vars BRANCH GHB : Branch .
+
+  op shared : Nat Soup -> Bool .
+  eq shared(NUM, repoRow(ROW, NUM, BRANCH) SOUP) = NUM > 0 .
+  eq shared(NUM, SOUP) = false [owise] .
+
+  *** @stmt FR-050 @995d4cb6 access is recorded against the numeric id, so a taken name takes no access
+  *** @stmt FR-052 @28db13cb a row whose id cannot be found is refused to every caller
+  *** @stmt FR-053 @97a0af17 a row whose id equals another row's is refused to every caller
+  op answered : Asks Nat Nat Bool -> Fact .
+  eq answered(WHO, NUM, OTHER, true) = refusedOn(WHO) .
+  eq answered(WHO, NUM, OTHER, false) =
+    if NUM == 0 or NUM =/= OTHER then refusedOn(WHO) else servedOn(WHO, NUM, OTHER, false) fi .
+  rl [caller-asks-for-the-repository] :
+    { identityWorld asker(WHO) repoRow(rowOne, NUM, BRANCH) ghAnswers(rowOne, OTHER, GHB) SOUP } =>
+    { identityWorld repoRow(rowOne, NUM, BRANCH) ghAnswers(rowOne, OTHER, GHB)
+      answered(WHO, NUM, OTHER, shared(NUM, SOUP)) SOUP } .
+  *** 1001 is a number here: a name is not reduced in the pattern of a rule
+  rl [another-repository-takes-the-name] : { nameMayBeTaken ghAnswers(rowOne, 1001, BRANCH) SOUP } =>
+    { ghAnswers(rowOne, 4004, BRANCH) SOUP } .
+  crl [operator-gives-the-row-its-id] : { identityWorld repoRow(rowOne, 0, BRANCH) SOUP } =>
+    { identityWorld repoRow(rowOne, 1001, BRANCH) SOUP } if has(migrated, SOUP) .
+  rl [operator-removes-the-other-row] : { identityWorld repoRow(rowOne, NUM, BRANCH) repoRow(rowTwo, NUM, GHB) SOUP }
+    => { identityWorld repoRow(rowOne, NUM, BRANCH) SOUP } .
+
+  *** @stmt FR-051 @c7062e82 the migration fills each row's id and branch; later passes keep the branch current
+  op filled : Soup -> Soup .
+  eq filled(repoRow(ROW, 0, BRANCH) ghAnswers(ROW, NUM, GHB) SOUP) =
+    if NUM == 0 then repoRow(ROW, 0, BRANCH) ghAnswers(ROW, NUM, GHB) filled(SOUP)
+    else repoRow(ROW, NUM, GHB) wroteBranch(ROW, true) ghAnswers(ROW, NUM, GHB) filled(SOUP) fi .
+  eq filled(SOUP) = SOUP [owise] .
+  rl [migration-fills-the-ids] : { toMigrate SOUP } => { migrated filled(SOUP) } .
+  op refreshed : Soup -> Soup .
+  ceq refreshed(repoRow(ROW, NUM, BRANCH) ghAnswers(ROW, NUM, GHB) SOUP) =
+    repoRow(ROW, NUM, GHB) wroteBranch(ROW, true) ghAnswers(ROW, NUM, GHB) refreshed(SOUP)
+    if NUM > 0 /\ BRANCH =/= GHB /\ GHB =/= noBranch .
+  eq refreshed(SOUP) = SOUP [owise] .
+  rl [background-pass-after-start] : { serverStarted SOUP } => { refreshed(SOUP) } .
+  op taken : Branch Branch -> Branch .
+  eq taken(GHB, BRANCH) = if GHB == noBranch then BRANCH else GHB fi .
+  rl [repository-is-onboarded-again] :
+    { onboardAgain repoRow(rowOne, NUM, BRANCH) ghAnswers(rowOne, OTHER, GHB) SOUP } =>
+    { repoRow(rowOne, NUM, taken(GHB, BRANCH)) ghAnswers(rowOne, OTHER, GHB)
+      onboardedAgain(GHB, BRANCH, taken(GHB, BRANCH)) SOUP } .
+  *** readers take the recorded branch, or main for a row that records none
+  op readBranch : Branch -> Branch .
+  eq readBranch(BRANCH) = if BRANCH == noBranch then mainBranch else BRANCH fi .
+  eq scenario("github-decides-repo-access:FR-051") =
+    readBranch(noBranch) == mainBranch and readBranch(oldBranch) == oldBranch .
+endm

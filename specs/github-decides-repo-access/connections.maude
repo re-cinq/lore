@@ -1,0 +1,115 @@
+*** Open live connections: sockets and plan collaboration connections of a session, on two replicas.
+*** @spec github-decides-repo-access spec.md#Open+live
+mod GITHUB-DECIDES-REPO-ACCESS-CONNECTIONS is
+  including GITHUB-DECIDES-REPO-ACCESS-MEMBERSHIP .
+
+  sorts Link Replica Closing .
+  ops liveSocket planCollab : -> Link [ctor] .
+  ops sameReplica otherReplica : -> Replica [ctor] .
+  ops sessionGone notMember reconnect : -> Closing [ctor] .
+  op wantsLink : Link Replica -> Fact [ctor] .
+  *** an open connection and the id of the session row that opened it
+  op link : Link Replica String -> Fact [ctor] .
+  op closedLink : Link Replica Closing -> Fact [ctor] .
+  op notice : Replica String -> Fact [ctor] .
+  ops heard missed : Replica String -> Fact [ctor] .
+  op frameDue : Link Replica -> Fact [ctor] .
+  op checkedAge : Age -> Fact [ctor] .
+  op servedFrame : Basis Org Standing Bool -> Fact [ctor] .
+  op silentCheck : Link Replica Standing -> Fact [ctor] .
+  op foundOnSocket : Link Replica -> Fact [ctor] .
+  op collabToken : String -> Fact [ctor] .
+  op collabAnswered : Bool Standing -> Fact [ctor] .
+  ops socketWorld mayEnd maySignIn channelOpen channelClosed canRead cannotRead : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var KIND : Link .
+  var REP : Replica .
+  var LOGIN : String .
+  var GEN : Nat .
+  var STAND : Standing .
+  var SAID : Talk .
+  var ORG : Org .
+
+  *** @stmt FR-300 @bdd25ed1 a live socket records the id of the session row that opened it
+  rl [live-connection-opens] : { socketWorld wantsLink(KIND, REP) session(LOGIN, GEN, live) SOUP } =>
+    { socketWorld link(KIND, REP, LOGIN) session(LOGIN, GEN, live) SOUP } .
+
+  *** @stmt FR-302 @618048bb ending a session notifies, naming the session's id
+  op announce : String Soup -> Soup .
+  eq announce(LOGIN, SOUP) = notice(sameReplica, LOGIN) notice(otherReplica, LOGIN) SOUP .
+
+  rl [socket-session-signs-out] : { socketWorld mayEnd session(LOGIN, GEN, live) SOUP } =>
+    { socketWorld announce(LOGIN, session(LOGIN, GEN, ended) SOUP) } .
+  rl [socket-session-is-revoked] : { socketWorld mayEnd session(LOGIN, GEN, live) SOUP } =>
+    { socketWorld announce(LOGIN, session(LOGIN, GEN, ended) SOUP) } .
+  rl [request-finds-socket-owner-removed] :
+    { socketWorld mayEnd onRoster(outOfOrg) session(LOGIN, GEN, live) SOUP } =>
+    { socketWorld onRoster(outOfOrg)
+      announce(LOGIN, removed(bySession(LOGIN), answering, session(LOGIN, GEN, live) SOUP)) } .
+
+  *** @stmt FR-279 @7e011d15 an ended session has every live socket opened with it closed
+  *** @stmt FR-303 @d99ebdcb every replica that hears the notification closes its sockets of that session
+  *** @stmt FR-304 @bf6e04d7 and closes its open plan collaboration connections of it
+  op closeAll : Replica String Soup -> Soup .
+  eq closeAll(REP, LOGIN, link(KIND, REP, LOGIN) SOUP) = closedLink(KIND, REP, sessionGone) closeAll(REP, LOGIN, SOUP) .
+  eq closeAll(REP, LOGIN, SOUP) = SOUP [owise] .
+  rl [replica-hears-session-ended] : { notice(REP, LOGIN) SOUP } => { heard(REP, LOGIN) closeAll(REP, LOGIN, SOUP) } .
+  rl [replica-misses-session-ended] : { notice(REP, LOGIN) SOUP } => { missed(REP, LOGIN) SOUP } .
+
+  rl [socket-check-ages] : { socketWorld checkedAge(fresh) SOUP } => { socketWorld checkedAge(stale) SOUP } .
+  rl [socket-owner-is-removed] : { socketWorld maySignIn onRoster(inOrg) SOUP } =>
+    { socketWorld onRoster(outOfOrg) SOUP } .
+  *** GitHub stops answering by the membership part's own rule
+  rl [socket-owner-loses-read] : { socketWorld maySignIn canRead SOUP } => { socketWorld cannotRead SOUP } .
+
+  op standingOf : String Soup -> Standing .
+  eq standingOf(LOGIN, session(LOGIN, GEN, STAND) SOUP) = STAND .
+  eq standingOf(LOGIN, SOUP) = ended [owise] .
+  op readable : Soup -> Bool .
+  eq readable(SOUP) = not has(cannotRead, SOUP) .
+
+  *** a frame inside five minutes of the last check is served on it
+  crl [frame-arrives-early] : { frameDue(KIND, REP) checkedAge(fresh) link(KIND, REP, LOGIN) onRoster(ORG) SOUP } =>
+    { frameDue(KIND, REP) checkedAge(fresh) link(KIND, REP, LOGIN) onRoster(ORG)
+      servedFrame(cachedAnswer(fresh), ORG, standingOf(LOGIN, SOUP), readable(SOUP)) SOUP }
+    if not has(servedFrame(cachedAnswer(fresh), ORG, standingOf(LOGIN, SOUP), readable(SOUP)), SOUP) .
+  rl [no-further-frame-arrives] : { frameDue(KIND, REP) SOUP } => { SOUP } .
+
+  *** @stmt FR-280 @45a38a16 a frame after five minutes is served only after the session is checked again
+  *** @stmt FR-283 @9f44cd58 a socket whose person is found removed is closed
+  *** @stmt FR-284 @6f6e02a0 a channel on a repository the person can no longer read is closed
+  *** @stmt FR-285 @dd9682bb with no answer from GitHub the socket closes to reconnect, the session kept
+  *** @stmt FR-305 @44987ab6 a replica that missed the notification closes at that check
+  *** a world that never says how GitHub answers has it answering
+  op githubSays : Soup -> Talk .
+  eq githubSays(talk(SAID) SOUP) = SAID .
+  eq githubSays(SOUP) = answering [owise] .
+  op checkFrame : Link Replica String Soup -> Soup .
+  eq checkFrame(KIND, REP, LOGIN, onRoster(ORG) SOUP) =
+    if standingOf(LOGIN, SOUP) =/= live
+    then closedLink(KIND, REP, sessionGone) onRoster(ORG) checkedAge(stale) SOUP
+    else if githubSays(SOUP) =/= answering
+    then silentCheck(KIND, REP, standingOf(LOGIN, SOUP)) closedLink(KIND, REP, reconnect) onRoster(ORG)
+      checkedAge(stale) SOUP
+    else if ORG =/= inOrg
+    then foundOnSocket(KIND, REP) closedLink(KIND, REP, notMember) onRoster(ORG) checkedAge(stale)
+      announce(LOGIN, removed(bySession(LOGIN), githubSays(SOUP), SOUP))
+    else link(KIND, REP, LOGIN) checkedAge(fresh) onRoster(ORG) dropChannel(SOUP)
+      servedFrame(askedNow(githubSays(SOUP)), ORG, standingOf(LOGIN, SOUP), readable(SOUP)) fi fi fi .
+  op dropChannel : Soup -> Soup .
+  eq dropChannel(channelOpen cannotRead SOUP) = channelClosed cannotRead SOUP .
+  eq dropChannel(SOUP) = SOUP [owise] .
+  rl [frame-arrives-after-five-minutes] : { frameDue(KIND, REP) checkedAge(stale) link(KIND, REP, LOGIN) SOUP } =>
+    { checkFrame(KIND, REP, LOGIN, SOUP) } .
+
+  *** @stmt FR-301 @7ff3dd47 a plan collaboration token records the session it was minted for
+  rl [collab-token-is-minted] : { socketWorld wantsLink(planCollab, sameReplica) session(LOGIN, GEN, live) SOUP } =>
+    { socketWorld collabToken(LOGIN) session(LOGIN, GEN, live) SOUP } .
+  *** @stmt FR-286 @a676cb7f that token is refused once the session has ended
+  op handshake : Standing -> Fact .
+  eq handshake(STAND) = collabAnswered(STAND == live, STAND) .
+  crl [collab-token-is-presented] : { collabToken(LOGIN) session(LOGIN, GEN, STAND) SOUP } =>
+    { collabToken(LOGIN) session(LOGIN, GEN, STAND) handshake(STAND) SOUP }
+    if not has(handshake(STAND), SOUP) .
+endm

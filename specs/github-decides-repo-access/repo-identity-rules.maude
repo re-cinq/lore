@@ -1,0 +1,66 @@
+*** Repository identity: what must hold of every row and request, and the words of the walk.
+*** @spec github-decides-repo-access spec.md#Repository+identity
+mod GITHUB-DECIDES-REPO-ACCESS-REPO-IDENTITY-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-REPO-IDENTITY .
+
+  vars SOUP : Soup .
+  var ROW : RowName .
+  var WHO : Asks .
+  vars NUM OTHER : Nat .
+  vars BRANCH GHB AFTER : Branch .
+  var FLAG : Bool .
+
+  eq holds("github-decides-repo-access:FR-050", servedOn(WHO, NUM, OTHER, FLAG) SOUP) = NUM == OTHER .
+  eq holds("github-decides-repo-access:FR-050", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-052", servedOn(WHO, 0, OTHER, FLAG) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-052", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-053", servedOn(WHO, NUM, OTHER, true) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-053", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-051", migrated repoRow(ROW, 0, BRANCH) ghAnswers(ROW, NUM, GHB) SOUP) =
+    NUM == 0 .
+  eq holds("github-decides-repo-access:FR-051", wroteBranch(ROW, FLAG) SOUP) = FLAG .
+  eq holds("github-decides-repo-access:FR-051", onboardedAgain(GHB, BRANCH, AFTER) SOUP) =
+    AFTER == (if GHB == noBranch then BRANCH else GHB fi) .
+  eq holds("github-decides-repo-access:FR-051", SOUP) = true [owise] .
+
+  op rowName : RowName -> String .
+  eq rowName(rowOne) = "the first row" .
+  eq rowName(rowTwo) = "the second row" .
+  op askName : Asks -> String .
+  eq askName(personAsks) = "a person" .
+  eq askName(serviceAsks) = "a service token" .
+  op branchName : Branch -> String .
+  eq branchName(noBranch) = "none" .
+  eq branchName(oldBranch) = "the old branch" .
+  eq branchName(newBranch) = "the new branch" .
+  eq branchName(mainBranch) = "main" .
+
+  eq say(repoRow(ROW, NUM, BRANCH)) =
+    "On " + rowName(ROW) + " id " + string(NUM, 10) + " and branch " + branchName(BRANCH) + " are recorded." .
+  eq say(ghAnswers(ROW, NUM, BRANCH)) =
+    "GitHub answers id " + string(NUM, 10) + " for the name of " + rowName(ROW) + "." .
+  eq say(asker(WHO)) = "" .
+  eq say(servedOn(WHO, NUM, OTHER, FLAG)) = "The request of " + askName(WHO) + " is served." .
+  eq say(refusedOn(WHO)) = "The request of " + askName(WHO) + " is refused." .
+  eq say(wroteBranch(ROW, FLAG)) = "The branch of " + rowName(ROW) + " is written." .
+  eq say(onboardedAgain(GHB, BRANCH, AFTER)) = "Onboarding again records " + branchName(AFTER) + "." .
+  eq say(identityWorld) = "" .
+  eq say(nameMayBeTaken) = "" .
+  eq say(toMigrate) = "" .
+  eq say(migrated) = "The migration has run." .
+  eq say(serverStarted) = "" .
+  eq say(onboardAgain) = "" .
+
+  eq act('caller-asks-for-the-repository) = "A caller asks for the repository." .
+  eq act('another-repository-takes-the-name) = "Another repository takes the name." .
+  eq act('operator-gives-the-row-its-id) = "An operator gives the row its id." .
+  eq act('operator-removes-the-other-row) = "An operator removes the other row with that id." .
+  eq act('migration-fills-the-ids) = "The migration runs." .
+  eq act('background-pass-after-start) = "The background pass after a start runs." .
+  eq act('repository-is-onboarded-again) = "The repository is onboarded again." .
+
+  eq claim("github-decides-repo-access:FR-050") = "a taken name takes no access." .
+  eq claim("github-decides-repo-access:FR-052") = "a row with no id serves no caller." .
+  eq claim("github-decides-repo-access:FR-053") = "a row sharing its id serves no caller." .
+  eq claim("github-decides-repo-access:FR-051") = "ids are filled, and a branch is written only under the id." .
+endm

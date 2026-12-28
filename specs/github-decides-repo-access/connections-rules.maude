@@ -1,0 +1,128 @@
+*** Open live connections: what must hold of every connection, and the words of the walk.
+*** @spec github-decides-repo-access spec.md#Open+live
+mod GITHUB-DECIDES-REPO-ACCESS-CONNECTIONS-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-CONNECTIONS .
+
+  vars SOUP : Soup .
+  var KIND : Link .
+  var REP : Replica .
+  var LOGIN : String .
+  var GEN : Nat .
+  var STAND : Standing .
+  var SAID : Talk .
+  var ORG : Org .
+  var WHY : Closing .
+  vars FLAG : Bool .
+
+  op openFor : Link Replica String Soup -> Bool .
+  eq openFor(KIND, REP, LOGIN, link(KIND, REP, LOGIN) SOUP) = true .
+  eq openFor(KIND, REP, LOGIN, SOUP) = false [owise] .
+  op told : Replica String Soup -> Bool .
+  eq told(REP, LOGIN, SOUP) =
+    has(notice(REP, LOGIN), SOUP) or has(heard(REP, LOGIN), SOUP) or has(missed(REP, LOGIN), SOUP) .
+  op hasSession : String Soup -> Bool .
+  eq hasSession(LOGIN, session(LOGIN, GEN, STAND) SOUP) = true .
+  eq hasSession(LOGIN, SOUP) = false [owise] .
+
+  eq holds("github-decides-repo-access:FR-279", heard(REP, LOGIN) SOUP) = not openFor(liveSocket, REP, LOGIN, SOUP) .
+  eq holds("github-decides-repo-access:FR-279", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-303", heard(REP, LOGIN) SOUP) = not openFor(liveSocket, REP, LOGIN, SOUP) .
+  eq holds("github-decides-repo-access:FR-303", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-304", heard(REP, LOGIN) SOUP) = not openFor(planCollab, REP, LOGIN, SOUP) .
+  eq holds("github-decides-repo-access:FR-304", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-302", socketWorld session(LOGIN, GEN, ended) SOUP) =
+    told(sameReplica, LOGIN, SOUP) and told(otherReplica, LOGIN, SOUP) .
+  eq holds("github-decides-repo-access:FR-302", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-300", link(KIND, REP, LOGIN) SOUP) = hasSession(LOGIN, SOUP) .
+  eq holds("github-decides-repo-access:FR-300", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-301", collabToken(LOGIN) SOUP) = hasSession(LOGIN, SOUP) .
+  eq holds("github-decides-repo-access:FR-301", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-286", collabAnswered(FLAG, STAND) SOUP) = FLAG implies STAND == live .
+  eq holds("github-decides-repo-access:FR-286", SOUP) = true [owise] .
+
+  eq holds("github-decides-repo-access:FR-280", servedFrame(cachedAnswer(stale), ORG, STAND, FLAG) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-280", servedFrame(askedNow(SAID), ORG, STAND, FLAG) SOUP) =
+    SAID == answering and ORG == inOrg and STAND == live .
+  eq holds("github-decides-repo-access:FR-280", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-283", foundOnSocket(KIND, REP) SOUP) =
+    has(closedLink(KIND, REP, notMember), SOUP) .
+  eq holds("github-decides-repo-access:FR-283", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-284", servedFrame(askedNow(SAID), ORG, STAND, false) channelOpen SOUP) =
+    false .
+  eq holds("github-decides-repo-access:FR-284", SOUP) = true [owise] .
+  eq holds("github-decides-repo-access:FR-285", silentCheck(KIND, REP, STAND) SOUP) =
+    STAND == live and has(closedLink(KIND, REP, reconnect), SOUP) .
+  eq holds("github-decides-repo-access:FR-285", SOUP) = true [owise] .
+
+  *** a connection still open although its session is no longer live
+  op orphaned : -> Prop [ctor] .
+  op anyOrphan : Soup -> Bool .
+  eq anyOrphan(link(KIND, REP, LOGIN) session(LOGIN, GEN, ended) SOUP) = true .
+  eq anyOrphan(SOUP) = false [owise] .
+  eq { SOUP } |= orphaned = anyOrphan(SOUP) .
+  eq promise("github-decides-repo-access:FR-305") = [] (orphaned -> <> ~ orphaned) .
+
+  op linkName : Link -> String .
+  eq linkName(liveSocket) = "live socket" .
+  eq linkName(planCollab) = "plan collaboration connection" .
+  op replicaName : Replica -> String .
+  eq replicaName(sameReplica) = "the first replica" .
+  eq replicaName(otherReplica) = "the second replica" .
+  op whyName : Closing -> String .
+  eq whyName(sessionGone) = "its session ended" .
+  eq whyName(notMember) = "its person is no longer a member" .
+  eq whyName(reconnect) = "the client is to connect again" .
+
+  eq say(wantsLink(KIND, REP)) = "" .
+  eq say(link(KIND, REP, LOGIN)) = "A " + linkName(KIND) + " of " + LOGIN + " is open on " + replicaName(REP) + "." .
+  eq say(closedLink(KIND, REP, WHY)) =
+    "The " + linkName(KIND) + " on " + replicaName(REP) + " is closed: " + whyName(WHY) + "." .
+  eq say(notice(REP, LOGIN)) = "" .
+  eq say(heard(REP, LOGIN)) = "" .
+  eq say(missed(REP, LOGIN)) = "" .
+  eq say(frameDue(KIND, REP)) = "" .
+  eq say(checkedAge(fresh)) = "The session was checked under five minutes ago." .
+  eq say(checkedAge(stale)) = "The last check of the session is over five minutes old." .
+  eq say(servedFrame(cachedAnswer(fresh), ORG, STAND, FLAG)) = "A frame is served on the last check." .
+  eq say(servedFrame(askedNow(SAID), ORG, STAND, FLAG)) = "A frame is served after a new check." .
+  eq say(silentCheck(KIND, REP, STAND)) = "The check gets no answer." .
+  eq say(foundOnSocket(KIND, REP)) = "The check finds the person removed." .
+  eq say(collabToken(LOGIN)) = "A collaboration token is minted for " + LOGIN + "." .
+  eq say(collabAnswered(true, STAND)) = "The collaboration token is accepted." .
+  eq say(collabAnswered(false, STAND)) = "The collaboration token is refused." .
+  eq say(socketWorld) = "" .
+  eq say(mayEnd) = "" .
+  eq say(maySignIn) = "" .
+  eq say(channelOpen) = "A channel on a repository is open." .
+  eq say(channelClosed) = "The channel is closed." .
+  eq say(canRead) = "" .
+  eq say(cannotRead) = "The person can no longer read the channel's repository." .
+
+  eq act('live-connection-opens) = "A connection is opened." .
+  eq act('socket-session-signs-out) = "The person signs out of the session with open connections." .
+  eq act('socket-session-is-revoked) = "The session is revoked." .
+  eq act('request-finds-socket-owner-removed) = "A request finds the person removed." .
+  eq act('replica-hears-session-ended) = "A replica hears that the session ended." .
+  eq act('replica-misses-session-ended) = "A replica misses the notification." .
+  eq act('socket-check-ages) = "More than five minutes pass since the connection's last check." .
+  eq act('socket-owner-is-removed) = "The person is removed from the organisation." .
+  eq act('socket-owner-loses-read) = "The person loses read on the repository." .
+  eq act('frame-arrives-early) = "A frame arrives." .
+  eq act('no-further-frame-arrives) = "No further frame arrives on the connection." .
+  eq act('frame-arrives-after-five-minutes) = "A frame arrives after those five minutes." .
+  eq act('collab-token-is-minted) = "A collaboration token is minted." .
+  eq act('collab-token-is-presented) = "The collaboration token is presented." .
+
+  eq claim("github-decides-repo-access:FR-279") = "an ended session keeps no live socket open." .
+  eq claim("github-decides-repo-access:FR-303") = "a replica that hears closes its sockets." .
+  eq claim("github-decides-repo-access:FR-304") = "a replica that hears closes its collaboration connections." .
+  eq claim("github-decides-repo-access:FR-302") = "every replica is notified of an ended session." .
+  eq claim("github-decides-repo-access:FR-300") = "a socket names the session row that opened it." .
+  eq claim("github-decides-repo-access:FR-301") = "a collaboration token names its session." .
+  eq claim("github-decides-repo-access:FR-286") = "a token of an ended session is refused." .
+  eq claim("github-decides-repo-access:FR-280") = "a frame after five minutes is served only after a check." .
+  eq claim("github-decides-repo-access:FR-283") = "a socket of a removed person is closed." .
+  eq claim("github-decides-repo-access:FR-284") = "an unreadable channel is closed at the check." .
+  eq claim("github-decides-repo-access:FR-285") = "no answer closes the socket and keeps the session." .
+  eq claim("github-decides-repo-access:FR-305") = "no connection outlives its session." .
+endm
