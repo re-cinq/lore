@@ -1,0 +1,79 @@
+*** Membership and minted tokens: what must hold of every request, and what the routes are said to do.
+*** @spec github-decides-repo-access spec.md#Membership
+mod GITHUB-DECIDES-REPO-ACCESS-MEMBERSHIP-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-MEMBERSHIP .
+  including SERVICE .
+
+  vars SOUP : Soup .
+  var WHO : Who .
+  var SAID : Talk .
+  var ORG : Org .
+  var BASIS : Basis .
+
+  op gone : Soup -> Bool .
+  eq gone(SOUP) = not anyLive(SOUP) and not has(mintedToken, SOUP) .
+
+  *** @stmt FR-040 @fc20c907 a repository list refresh asks whether the person is still a member
+  eq holds("github-decides-repo-access:FR-040", memberWorld SOUP) = has(listDue, SOUP) or has(listAsked, SOUP) .
+  eq holds("github-decides-repo-access:FR-040", SOUP) = true [owise] .
+  *** @stmt FR-236 @958a40ad no request is served on an answer older than five minutes
+  eq holds("github-decides-repo-access:FR-236", admittedOn(WHO, cachedAnswer(stale), ORG) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-236", SOUP) = true [owise] .
+  *** @stmt FR-041 @d9fe0462 a person GitHub no longer reports as an active member is refused
+  eq holds("github-decides-repo-access:FR-041", admittedOn(WHO, askedNow(SAID), ORG) SOUP) = ORG == inOrg .
+  eq holds("github-decides-repo-access:FR-041", SOUP) = true [owise] .
+  *** @stmt FR-237 @ea0ccbc4 the finding ends every session, the idle ones included
+  eq holds("github-decides-repo-access:FR-237", foundRemoved(WHO, SAID) SOUP) = not anyLive(SOUP) .
+  eq holds("github-decides-repo-access:FR-237", SOUP) = true [owise] .
+  *** @stmt FR-238 @6d8cebf4 the finding revokes every token the person minted
+  eq holds("github-decides-repo-access:FR-238", foundRemoved(WHO, SAID) SOUP) = not has(mintedToken, SOUP) .
+  eq holds("github-decides-repo-access:FR-238", SOUP) = true [owise] .
+  *** @stmt FR-239 @f3014063 a session unused since before the removal is refused at its first request
+  eq holds("github-decides-repo-access:FR-239", admittedOn(bySession("idle-login"), BASIS, ORG) SOUP) =
+    ORG == inOrg .
+  eq holds("github-decides-repo-access:FR-239", SOUP) = true [owise] .
+  *** @stmt FR-042 @8e8533f9 a stale answer and no fresh one refuses the request
+  eq holds("github-decides-repo-access:FR-042", admittedOn(WHO, askedNow(SAID), ORG) SOUP) = SAID == answering .
+  eq holds("github-decides-repo-access:FR-042", SOUP) = true [owise] .
+  *** @stmt FR-240 @6d7b9c34 an unanswered question ends no session and revokes no token
+  eq holds("github-decides-repo-access:FR-240", memberWorld turnedAway(WHO, silent) SOUP) =
+    not gone(SOUP) or has(foundRemoved(bySession("old-login"), answering), SOUP)
+      or has(foundRemoved(bySession("idle-login"), answering), SOUP)
+      or has(foundRemoved(byToken, answering), SOUP) .
+  eq holds("github-decides-repo-access:FR-240", foundRemoved(WHO, silent) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-240", SOUP) = true [owise] .
+  *** @stmt FR-043 @e1d4cccb a question refused for want of permission admits nobody
+  eq holds("github-decides-repo-access:FR-043", admittedOn(WHO, askedNow(forbidding), ORG) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-043", SOUP) = true [owise] .
+  *** @stmt FR-045 @bece5124 a token on a stale answer makes lore-api ask, as the App, before serving
+  eq holds("github-decides-repo-access:FR-045", admittedOn(byToken, cachedAnswer(stale), ORG) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-045", SOUP) = true [owise] .
+  *** @stmt FR-046 @2512972e a token whose maker is no longer an active member is refused
+  eq holds("github-decides-repo-access:FR-046", admittedOn(byToken, askedNow(SAID), ORG) SOUP) = ORG == inOrg .
+  eq holds("github-decides-repo-access:FR-046", SOUP) = true [owise] .
+  *** @stmt FR-048 @779a89d7 found through a token, every token of the maker is revoked
+  eq holds("github-decides-repo-access:FR-048", foundRemoved(byToken, SAID) SOUP) = not has(mintedToken, SOUP) .
+  eq holds("github-decides-repo-access:FR-048", SOUP) = true [owise] .
+  *** @stmt FR-049 @9b935373 found through a token, every session of the maker ends
+  eq holds("github-decides-repo-access:FR-049", foundRemoved(byToken, SAID) SOUP) = not anyLive(SOUP) .
+  eq holds("github-decides-repo-access:FR-049", SOUP) = true [owise] .
+
+  *** @stmt FR-142 @465bd743 the person is told of an install fault, not that they are no member
+  *** @stmt FR-044 @0562a693 POST /api/tokens records the maker's GitHub numeric id
+  *** @stmt FR-047 @73844077 the stations token cannot be minted
+  *** @stmt FR-178 @129297c3 an emergency token cannot be minted
+  op memberDeclared : -> Sayings .
+  eq memberDeclared =
+    answersTo("github-decides-repo-access:FR-142", "a person whose membership question GitHub refuses",
+      "GET /api/auth/callback", "error", "install_fault") ;;
+    answersTo("github-decides-repo-access:FR-142", "a non-member", "GET /api/auth/callback", "error",
+      "not a member") ;;
+    answers("github-decides-repo-access:FR-044", "POST /api/tokens", "token row records",
+      "the maker's GitHub numeric id") ;;
+    answers("github-decides-repo-access:FR-045", "a request with a minted token", "membership asked as",
+      "the App") ;;
+    answersTo("github-decides-repo-access:FR-047", "a mint of a stations token", "POST /api/tokens",
+      "result", "refused") ;;
+    answersTo("github-decides-repo-access:FR-178", "a mint of an emergency token", "POST /api/tokens",
+      "result", "refused") .
+endm

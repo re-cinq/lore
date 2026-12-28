@@ -1,0 +1,158 @@
+*** A person approves a client in the browser, signs in with GitHub, and the client gets a code.
+*** @spec mcp-gateway-sign-in spec.md#A+person+approves
+mod MCP-GATEWAY-SIGN-IN-APPROVAL is
+  including MCP-GATEWAY-SIGN-IN-REGISTRATION .
+
+  sorts Ask Page .
+  ops goodAsk otherPortAsk unknownClient missingRedirect otherRedirect : -> Ask [ctor] .
+  ops noChallenge plainChallenge otherResource otherResponseType : -> Ask [ctor] .
+  ops consentPage errorPage sentBack atGitHub codeSent : -> Page [ctor] .
+
+  op browserIdle : -> Fact [ctor] .
+  op browser : Ask Page -> Fact [ctor] .
+  op returned : String String -> Fact [ctor] .
+  *** bookkeeping: the person allowed, the browser went to GitHub, a request without the cookie was turned away
+  ops allowed wentToGitHub postRefused returnRefused codeIssued : -> Fact [ctor] .
+
+  op wants : Ask -> Fact [ctor] .
+
+  vars ASK : Ask .
+  vars PAGE : Page .
+  vars ERROR NOTE : String .
+  vars SOUP : Soup .
+  vars OTHER PORT : Port .
+  vars HOST : Host .
+  vars BACK ELSE : Redirect .
+
+  op matches : Redirect Redirect -> Bool .
+  eq matches(localCallback(HOST, PORT), localCallback(HOST, OTHER)) = isLocal(HOST) .
+  eq matches(BACK, BACK) = true .
+  eq matches(BACK, ELSE) = false [owise] .
+
+  *** the client registered the localhost callback on one port
+  op askedRedirect : Ask -> Redirect .
+  eq askedRedirect(otherPortAsk) = localCallback(localhost, portTwo) .
+  eq askedRedirect(otherRedirect) = claudeCallback .
+  eq askedRedirect(missingRedirect) = noRedirect .
+  eq askedRedirect(ASK) = localCallback(localhost, portOne) [owise] .
+
+  op badParty : Ask -> Bool .
+  eq badParty(ASK) = ASK == unknownClient or not matches(localCallback(localhost, portOne), askedRedirect(ASK)) .
+
+  *** what a request that names its client and redirect rightly is still sent back for
+  op fault : Ask -> String .
+  eq fault(noChallenge) = "invalid_request" .
+  eq fault(plainChallenge) = "invalid_request" .
+  eq fault(otherResource) = "invalid_target" .
+  eq fault(otherResponseType) = "unsupported_response_type" .
+  eq fault(ASK) = "" [owise] .
+
+  op authorize : Ask -> Soup .
+  ceq authorize(ASK) = browser(ASK, errorPage) if badParty(ASK) .
+  ceq authorize(ASK) = browser(ASK, sentBack) returned(fault(ASK), "") if fault(ASK) =/= "" .
+  eq authorize(ASK) = browser(ASK, consentPage) [owise] .
+
+  *** @stmt F17 @6aa63887 a good request is answered with a consent page
+  *** @stmt F18 @e8430149 an unknown client or unregistered redirect gets a 400 page and goes nowhere
+  *** @stmt F20 @047060a3 a request with a fault is sent back to the client with its error and state
+  crl [client-sends-browser] : { browserIdle wants(ASK) SOUP } => { authorize(ASK) SOUP }
+    if apiOffers(SOUP) .
+  eq holds("mcp-gateway-sign-in:F17", browser(ASK, consentPage) SOUP) = not badParty(ASK) and fault(ASK) == "" .
+  eq holds("mcp-gateway-sign-in:F17", SOUP) = true [owise] .
+  ceq holds("mcp-gateway-sign-in:F18", browser(ASK, PAGE) SOUP) = PAGE == errorPage if badParty(ASK) .
+  eq holds("mcp-gateway-sign-in:F18", SOUP) = true [owise] .
+  ceq holds("mcp-gateway-sign-in:F20", browser(ASK, PAGE) returned(ERROR, NOTE) SOUP) =
+    PAGE == sentBack and ERROR == fault(ASK) if fault(ASK) =/= "" .
+  eq holds("mcp-gateway-sign-in:F20", SOUP) = true [owise] .
+
+  *** @stmt F21 @c4185a0c allowed, the person goes to GitHub and the client gets a one-time code
+  rl [person-allows] : { browser(ASK, consentPage) SOUP } =>
+    { browser(ASK, atGitHub) allowed wentToGitHub SOUP } .
+  rl [github-returns-signed-in] : { browser(ASK, atGitHub) SOUP } => { browser(ASK, codeSent) codeIssued SOUP } .
+  eq holds("mcp-gateway-sign-in:F21", codeIssued SOUP) = has(allowed, SOUP) and has(wentToGitHub, SOUP) .
+  eq holds("mcp-gateway-sign-in:F21", wentToGitHub SOUP) = has(allowed, SOUP) .
+  eq holds("mcp-gateway-sign-in:F21", SOUP) = true [owise] .
+
+  *** @stmt F22 @91b3b6f7 denied, or outside the organisation, the client gets access_denied and no code
+  rl [person-denies] : { browser(ASK, consentPage) SOUP } =>
+    { browser(ASK, sentBack) returned("access_denied", "") SOUP } .
+  rl [github-returns-outsider] : { browser(ASK, atGitHub) SOUP } =>
+    { browser(ASK, sentBack) returned("access_denied", "not_in_org") SOUP } .
+  eq holds("mcp-gateway-sign-in:F22", returned("access_denied", "") SOUP) = not has(wentToGitHub, SOUP) .
+  eq holds("mcp-gateway-sign-in:F22", returned("access_denied", "not_in_org") SOUP) = not has(codeIssued, SOUP) .
+  eq holds("mcp-gateway-sign-in:F22", SOUP) = true [owise] .
+
+  *** @stmt F23 @b130cc47 without the request's cookie a consent answer or GitHub's return is refused
+  rl [other-site-posts-approval] : { browser(ASK, consentPage) SOUP } =>
+    { browser(ASK, errorPage) postRefused SOUP } .
+  rl [github-returns-to-another-browser] : { browser(ASK, atGitHub) SOUP } =>
+    { browser(ASK, errorPage) returnRefused SOUP } .
+  eq holds("mcp-gateway-sign-in:F23", postRefused SOUP) = not has(wentToGitHub, SOUP) and not has(codeIssued, SOUP) .
+  eq holds("mcp-gateway-sign-in:F23", returnRefused SOUP) = not has(codeIssued, SOUP) .
+  eq holds("mcp-gateway-sign-in:F23", SOUP) = true [owise] .
+
+  *** @stmt F19 @750fd443 a redirect matches the registered one, or the same local callback on another port
+  eq scenario("mcp-gateway-sign-in:F19") =
+    matches(claudeCallback, claudeCallback)
+    and matches(localCallback(localhost, portOne), localCallback(localhost, portTwo))
+    and matches(localCallback(loopback, noPort), localCallback(loopback, portTwo))
+    and not matches(localCallback(localhost, portOne), localCallback(loopback, portOne))
+    and not matches(claudeCallback, claudeOtherPath) .
+
+  *** @stmt F24 @6954782a without both addresses the authorize request answers 404
+  op approvalSaid : Soup -> Sayings .
+  ceq approvalSaid(apiUp SOUP) =
+    answers("mcp-gateway-sign-in:F24", "GET /api/oauth/authorize", "status", "404")
+    if not apiOffers(apiUp SOUP) .
+  eq approvalSaid(browser(ASK, PAGE) SOUP) = pageSaid(ASK, PAGE) ;; codeSaid(PAGE) .
+  eq approvalSaid(SOUP) = nothingSaid [owise] .
+
+  op pageSaid : Ask Page -> Sayings .
+  eq pageSaid(ASK, consentPage) =
+    consent("status", "200") ;; consent("names", "the client, the redirect, the Lore install") ;;
+    consent("X-Frame-Options", "DENY") ;; consent("Content-Security-Policy", "frame-ancestors 'none'") ;;
+    consent("cookie", "HttpOnly, SameSite=Lax, ten minutes, holds the request") .
+  ceq pageSaid(ASK, errorPage) =
+    answersTo("mcp-gateway-sign-in:F18", "a request with a wrong client or redirect",
+      "GET /api/oauth/authorize", "status", "400") if badParty(ASK) .
+  eq pageSaid(ASK, errorPage) =
+    answersTo("mcp-gateway-sign-in:F23", "a browser without the cookie", "the consent answer and GitHub's return",
+      "status", "400") [owise] .
+  eq pageSaid(ASK, PAGE) = nothingSaid [owise] .
+
+  op consent : String String -> Saying .
+  eq consent(ERROR, NOTE) =
+    answersTo("mcp-gateway-sign-in:F17", "a good request", "GET /api/oauth/authorize", ERROR, NOTE) .
+
+  op codeSaid : Page -> Sayings .
+  eq codeSaid(codeSent) =
+    answersTo("mcp-gateway-sign-in:F21", "the client's one-time code", "POST /api/auth/redeem", "accepted", "no") .
+  eq codeSaid(PAGE) = nothingSaid [owise] .
+
+  eq say(browserIdle) = "" .
+  eq say(wants(ASK)) = "" .
+  eq say(browser(ASK, consentPage)) = "The consent page is shown." .
+  eq say(browser(ASK, errorPage)) = "A 400 page is shown." .
+  eq say(browser(ASK, sentBack)) = "The browser is sent back to the client." .
+  eq say(browser(ASK, atGitHub)) = "The browser is at GitHub's sign-in." .
+  eq say(browser(ASK, codeSent)) = "The client is sent a one-time code and its state." .
+  eq say(returned(ERROR, NOTE)) = "The client is told " + ERROR + " " + NOTE + "." .
+  eq say(allowed) = "The person allowed the client." .
+  eq say(wentToGitHub) = "" .
+  eq say(codeIssued) = "" .
+  eq say(postRefused) = "An answer without the cookie is refused." .
+  eq say(returnRefused) = "A return without the cookie is refused." .
+  eq act('client-sends-browser) = "A client sends the person's browser to authorize." .
+  eq act('person-allows) = "The person allows the client." .
+  eq act('person-denies) = "The person denies the client." .
+  eq act('github-returns-signed-in) = "GitHub brings the person back signed in." .
+  eq act('github-returns-outsider) = "GitHub brings back a person outside the organisation." .
+  eq act('other-site-posts-approval) = "Another site's form posts an approval." .
+  eq act('github-returns-to-another-browser) = "GitHub returns to another browser." .
+  eq claim("mcp-gateway-sign-in:F17") = "only a good request reaches the consent page." .
+  eq claim("mcp-gateway-sign-in:F18") = "a wrong client or redirect gets a page and no redirect." .
+  eq claim("mcp-gateway-sign-in:F20") = "a faulty request is sent back to the client with its own error." .
+  eq claim("mcp-gateway-sign-in:F21") = "a code is issued only after the person allowed and signed in." .
+  eq claim("mcp-gateway-sign-in:F22") = "a denied or outside person reaches no code." .
+  eq claim("mcp-gateway-sign-in:F23") = "without the cookie nobody is sent to GitHub or the client." .
+endm

@@ -1,0 +1,77 @@
+*** A first onboarding at write: what must hold of every run.
+*** @spec github-decides-repo-access spec.md#A+first+onboarding
+mod GITHUB-DECIDES-REPO-ACCESS-ONBOARD-RULES is
+  including GITHUB-DECIDES-REPO-ACCESS-ONBOARD-STATIONS .
+
+  vars SOUP : Soup .
+  var STARTER : Starter .
+  var STATION : Station .
+  var ITEM : Item .
+  var CAUSE : Cause .
+  var BAD : Bool .
+
+  ops passedEnrol enrolFailed anySetting : Soup -> Bool .
+  eq passedEnrol(SOUP) = has(written(files), SOUP) and not enrolFailed(SOUP) .
+  eq enrolFailed(failed(enrolAt, CAUSE) SOUP) = true .
+  eq enrolFailed(SOUP) = false [owise] .
+  eq anySetting(SOUP) = has(written(urlVar), SOUP) or has(written(authVar), SOUP)
+    or has(written(secret), SOUP) .
+
+  *** @stmt FR-704 @0e9474ef every writing station checks name, installation and the starter's write first
+  eq holds("github-decides-repo-access:FR-704", stationWrote(STATION, BAD) SOUP) = not BAD .
+  eq holds("github-decides-repo-access:FR-704", SOUP) = true [owise] .
+  *** @stmt FR-705 @be75b4aa a run no person started makes the first two checks only
+  eq holds("github-decides-repo-access:FR-705", onboardRun(bySchedule) failed(STATION, lostWrite) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-705", SOUP) = true [owise] .
+
+  *** @stmt FR-706 @84695730 enrol writes a started row before GitHub and a finished row after
+  eq holds("github-decides-repo-access:FR-706", onboardWorld SOUP) =
+    ((has(written(files), SOUP) or has(written(webhook), SOUP)) implies has(auditStarted, SOUP))
+      and ((has(auditStarted, SOUP) and not has(trouble(finishRowDown), SOUP)) implies has(auditFinished, SOUP))
+      and ((has(auditStarted, SOUP) and has(trouble(finishRowDown), SOUP)) implies enrolFailed(SOUP)) .
+  eq holds("github-decides-repo-access:FR-706", SOUP) = true [owise] .
+
+  *** @stmt FR-707 @df3c5d40 a webhook that could not be set is reported and the run goes on
+  eq holds("github-decides-repo-access:FR-707", hookWill(hookNotSet) askedHook SOUP) =
+    has(needsAttention, SOUP) and ((has(trouble(noTrouble), SOUP) and has(ciWill(ciSet), SOUP))
+      implies not enrolFailed(SOUP)) .
+  eq holds("github-decides-repo-access:FR-707", SOUP) = true [owise] .
+
+  *** @stmt FR-708 @a4a3bb1a no pull request of a first onboarding unless CI can reach Lore
+  eq holds("github-decides-repo-access:FR-708", item(ITEM) written(pullRequest) SOUP) =
+    not first(ITEM) or not unreachableCi(SOUP) .
+  eq holds("github-decides-repo-access:FR-708", SOUP) = true [owise] .
+  *** @stmt FR-709 @e2169dd8 identity mode writes no token secret and is not held for one
+  eq holds("github-decides-repo-access:FR-709", identityInstall SOUP) =
+    not has(written(secret), SOUP)
+      and (has(ciWill(ciSet), SOUP) implies not has(failed(enrolAt, ciCannotReach), SOUP)) .
+  eq holds("github-decides-repo-access:FR-709", SOUP) = true [owise] .
+
+  *** @stmt FR-710 @57771a4c a starter who lost write gets no git credential and the run is cancelled
+  eq holds("github-decides-repo-access:FR-710", askedCredential(true) SOUP) =
+    not has(gaveCredential(false), SOUP) and has(runCancelled, SOUP) .
+  eq holds("github-decides-repo-access:FR-710", SOUP) = true [owise] .
+
+  *** @stmt FR-703 @d86fa765 a first onboarding's enrol asks lore-api for the webhook, an Update setup none
+  eq holds("github-decides-repo-access:FR-703", item(itemFalse) SOUP) = not has(askedHook, SOUP) .
+  eq holds("github-decides-repo-access:FR-703", SOUP) = true [owise] .
+  *** @stmt FR-714 @28e776d1 enrol acts on the run's item, not the row; no item is a first onboarding
+  eq holds("github-decides-repo-access:FR-714", item(ITEM) auditStarted SOUP) =
+    has(askedHook, SOUP) == (first(ITEM) and not has(trouble(badCredential), SOUP)) .
+  eq holds("github-decides-repo-access:FR-714", SOUP) = true [owise] .
+
+  *** @stmt FR-717 @96f56e6d a first onboarding waits for stations that check the starter, else 503
+  eq holds("github-decides-repo-access:FR-717", refusedUpgrade onboardRun(STARTER) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-717", stationsOld item(itemTrue) SOUP) = false .
+  eq holds("github-decides-repo-access:FR-717", refusedUpgrade merged SOUP) = false .
+  eq holds("github-decides-repo-access:FR-717", SOUP) = true [owise] .
+
+  *** @stmt FR-718 @8165c5cb a 404 to the webhook request fails enrol before any variable or secret
+  eq holds("github-decides-repo-access:FR-718", hookWill(noRoute) askedHook SOUP) =
+    not anySetting(SOUP) and enrolFailed(SOUP) .
+  eq holds("github-decides-repo-access:FR-718", SOUP) = true [owise] .
+  *** @stmt FR-719 @6b945a1c open-pr fails naming the rename when the row no longer holds the name
+  eq holds("github-decides-repo-access:FR-719", rowGone failed(openPr, renameFound) SOUP) =
+    not has(written(pullRequest), SOUP) .
+  eq holds("github-decides-repo-access:FR-719", SOUP) = true [owise] .
+endm

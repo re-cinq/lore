@@ -1,0 +1,171 @@
+*** The gateway token itself: the visits it is for, its header and its claims.
+*** @spec visit-gateway-token spec.md#The+token
+mod VISIT-GATEWAY-TOKEN-THE-TOKEN is
+  including SOUP .
+  including PHRASES .
+  protecting CONVERSION .
+
+  sorts Visit Run Repo Key Claim Claims Scope Scopes Entry Phase .
+  subsort Claim < Claims .
+  subsort Scope < Scopes .
+
+  ops oneVisit twoVisit threeVisit : -> Visit [ctor] .
+  op again : Visit -> Visit [ctor] .
+  ops runOne runTwo : -> Run [ctor] .
+  ops app lib : -> Repo [ctor] .
+  ops keyOne keyTwo strayKey : -> Key [ctor] .
+  ops contextRead contextWrite : -> Scope [ctor] .
+  op _+_ : Scopes Scopes -> Scopes [ctor assoc] .
+
+  *** an MCP server's entry in the agent definition: audience and scopes, a secret header, or both
+  op asksFor : String Scopes -> Entry [ctor] .
+  op secretHeader : -> Entry [ctor] .
+  op bothSet : String Scopes -> Entry [ctor] .
+
+  ops waiting running finished cancelled lost : -> Phase [ctor] .
+  op failedFor : String -> Phase [ctor] .
+
+  op noClaims : -> Claims [ctor] .
+  op _,_ : Claims Claims -> Claims [ctor assoc comm id: noClaims] .
+  ops algorithm issuer audience repoName scopeText person : String -> Claim [ctor] .
+  op keyId : Key -> Claim [ctor] .
+  op subject : Visit -> Claim [ctor] .
+  op runId : Run -> Claim [ctor] .
+  ops expires issuedAt : Nat -> Claim [ctor] .
+  *** not a claim: the mark of a signature that does not verify
+  op forged : -> Claim [ctor] .
+
+  op visit : Visit Phase -> Fact [ctor] .
+  op definition : Visit Entry -> Fact [ctor] .
+  op deadline : Visit Nat -> Fact [ctor] .
+  op held : Visit Claims -> Fact [ctor] .
+  *** bookkeeping: when the floor signed, in ticks
+  op signedAt : Visit Nat -> Fact [ctor] .
+  *** time in ticks of 15 seconds
+  op tick : Nat -> Fact [ctor] .
+
+  vars VISIT : Visit .
+  vars CLAIM : Claim .
+  vars CLAIMS : Claims .
+  vars SCOPE : Scope .
+  vars SCOPES : Scopes .
+  vars KEY : Key .
+  vars NOW END TIME : Nat .
+  vars SOUP : Soup .
+  vars TEXT : String .
+
+  op floorApiUrl : -> String .
+  eq floorApiUrl = "https://floor" .
+  op runOf : Visit -> Run .
+  eq runOf(oneVisit) = runOne .
+  eq runOf(twoVisit) = runTwo .
+  eq runOf(threeVisit) = runTwo .
+  eq runOf(again(VISIT)) = runOf(VISIT) .
+  op repoOf : Run -> Repo .
+  eq repoOf(runOne) = app .
+  eq repoOf(runTwo) = lib .
+  op lowered : Repo -> String .
+  eq lowered(app) = "github.com/re/app" .
+  eq lowered(lib) = "github.com/re/lib" .
+  op word : Scope -> String .
+  eq word(contextRead) = "context:read" .
+  eq word(contextWrite) = "context:write" .
+  op joined : Scopes -> String .
+  eq joined(SCOPE) = word(SCOPE) .
+  eq joined(SCOPE + SCOPES) = word(SCOPE) + " " + joined(SCOPES) .
+
+  op seconds : Nat -> Nat .
+  eq seconds(TIME) = 15 * TIME .
+  op nowOf : Soup -> Nat .
+  eq nowOf(tick(TIME) SOUP) = TIME .
+  eq nowOf(SOUP) = 0 [owise] .
+
+  *** what a change of the world makes stale; a later part says what
+  op forget : Soup -> Soup .
+  eq forget(SOUP) = SOUP [owise] .
+
+  *** the token the floor signs for a visit whose definition asks for one
+  op signToken : Visit Key Soup -> Soup .
+  eq signToken(VISIT, KEY, definition(VISIT, asksFor(TEXT, SCOPES)) deadline(VISIT, END) SOUP) =
+    held(VISIT, (algorithm("EdDSA"), keyId(KEY), issuer(floorApiUrl), audience(TEXT), subject(VISIT),
+      runId(runOf(VISIT)), repoName(lowered(repoOf(runOf(VISIT)))), scopeText(joined(SCOPES)),
+      expires(seconds(END)), issuedAt(seconds(nowOf(SOUP)))))
+    signedAt(VISIT, nowOf(SOUP)) definition(VISIT, asksFor(TEXT, SCOPES)) deadline(VISIT, END) SOUP .
+  eq signToken(VISIT, KEY, SOUP) = SOUP [owise] .
+
+  op carries : Claim Claims -> Bool .
+  eq carries(CLAIM, (CLAIM, CLAIMS)) = true .
+  eq carries(CLAIM, CLAIMS) = false [owise] .
+
+  op allowed : Claim -> Bool .
+  eq allowed(person(TEXT)) = false .
+  eq allowed(forged) = false .
+  eq allowed(CLAIM) = true [owise] .
+  op onlyAllowed : Claims -> Bool .
+  eq onlyAllowed(noClaims) = true .
+  eq onlyAllowed((CLAIM, CLAIMS)) = allowed(CLAIM) and onlyAllowed(CLAIMS) .
+
+  *** @stmt F1 @72182997 the token is signed with EdDSA
+  ceq holds("visit-gateway-token:F1", held(VISIT, CLAIMS) SOUP) = false if not carries(algorithm("EdDSA"), CLAIMS) .
+  eq holds("visit-gateway-token:F1", SOUP) = true [owise] .
+  *** @stmt F2 @8878deab the header carries the id of the key that signed it
+  ceq holds("visit-gateway-token:F2", held(VISIT, CLAIMS) SOUP) = false
+    if not (carries(keyId(keyOne), CLAIMS) or carries(keyId(keyTwo), CLAIMS)) .
+  eq holds("visit-gateway-token:F2", SOUP) = true [owise] .
+  *** @stmt F3 @1689e29f iss is the floor's base URL
+  ceq holds("visit-gateway-token:F3", held(VISIT, CLAIMS) SOUP) = false if not carries(issuer(floorApiUrl), CLAIMS) .
+  eq holds("visit-gateway-token:F3", SOUP) = true [owise] .
+  *** @stmt F4 @141a0249 aud is the audience the definition names, lore for Lore
+  ceq holds("visit-gateway-token:F4", held(VISIT, CLAIMS) SOUP) = false if not carries(audience("lore"), CLAIMS) .
+  eq holds("visit-gateway-token:F4", SOUP) = true [owise] .
+  *** @stmt F5 @1af59743 sub is the visit's id
+  ceq holds("visit-gateway-token:F5", held(VISIT, CLAIMS) SOUP) = false if not carries(subject(VISIT), CLAIMS) .
+  eq holds("visit-gateway-token:F5", SOUP) = true [owise] .
+  *** @stmt F6 @f161d6a9 run is the id of the visit's run
+  ceq holds("visit-gateway-token:F6", held(VISIT, CLAIMS) SOUP) = false if not carries(runId(runOf(VISIT)), CLAIMS) .
+  eq holds("visit-gateway-token:F6", SOUP) = true [owise] .
+  *** @stmt F7 @244f8205 repo is the run's repository in lower case
+  ceq holds("visit-gateway-token:F7", held(VISIT, CLAIMS) SOUP) = false
+    if not carries(repoName(lowered(repoOf(runOf(VISIT)))), CLAIMS) .
+  eq holds("visit-gateway-token:F7", SOUP) = true [owise] .
+  *** @stmt F8 @3d245a41 scope is the definition's scopes, one space between them
+  ceq holds("visit-gateway-token:F8", held(VISIT, CLAIMS) definition(VISIT, asksFor(TEXT, SCOPES)) SOUP) = false
+    if not carries(scopeText(joined(SCOPES)), CLAIMS) .
+  eq holds("visit-gateway-token:F8", SOUP) = true [owise] .
+  *** @stmt F9 @2947914d exp is the visit's deadline in seconds
+  ceq holds("visit-gateway-token:F9", held(VISIT, CLAIMS) deadline(VISIT, END) SOUP) = false
+    if not carries(expires(seconds(END)), CLAIMS) .
+  eq holds("visit-gateway-token:F9", SOUP) = true [owise] .
+  *** @stmt F10 @a030e766 iat is when the floor signed it, in seconds
+  ceq holds("visit-gateway-token:F10", held(VISIT, CLAIMS) signedAt(VISIT, NOW) SOUP) = false
+    if not carries(issuedAt(seconds(NOW)), CLAIMS) .
+  eq holds("visit-gateway-token:F10", SOUP) = true [owise] .
+  *** @stmt F11 @9fce3446 no other claim, none that names a person
+  ceq holds("visit-gateway-token:F11", held(VISIT, CLAIMS) SOUP) = false if not onlyAllowed(CLAIMS) .
+  eq holds("visit-gateway-token:F11", SOUP) = true [owise] .
+
+  eq say(visit(VISIT, waiting)) = "A visit waits to start." .
+  eq say(visit(VISIT, running)) = "The visit runs." .
+  eq say(visit(VISIT, finished)) = "The floor reports the visit done." .
+  eq say(visit(VISIT, cancelled)) = "The floor reports the visit cancelled." .
+  eq say(visit(VISIT, lost)) = "The floor no longer knows the visit." .
+  eq say(visit(VISIT, failedFor(TEXT))) = "The visit fails before its pod starts, naming " + TEXT + "." .
+  eq say(definition(VISIT, secretHeader)) = "A definition with a secret header is stored." .
+  eq say(definition(VISIT, asksFor(TEXT, SCOPES))) = "A definition that asks for a gateway token is stored." .
+  eq say(definition(VISIT, bothSet(TEXT, SCOPES))) = "A definition with both fields is stored." .
+  eq say(deadline(VISIT, END)) = "" .
+  eq say(held(VISIT, CLAIMS)) = "The floor signs a gateway token for the visit." .
+  eq say(signedAt(VISIT, NOW)) = "" .
+  eq say(tick(TIME)) = "It is " + string(seconds(TIME), 10) + " seconds in." .
+  eq claim("visit-gateway-token:F1") = "the token is signed with EdDSA." .
+  eq claim("visit-gateway-token:F2") = "the header carries the id of the signing key." .
+  eq claim("visit-gateway-token:F3") = "iss is the floor's base URL." .
+  eq claim("visit-gateway-token:F4") = "aud is lore." .
+  eq claim("visit-gateway-token:F5") = "sub is the visit's id." .
+  eq claim("visit-gateway-token:F6") = "run is the visit's run." .
+  eq claim("visit-gateway-token:F7") = "repo is the run's repository in lower case." .
+  eq claim("visit-gateway-token:F8") = "scope is the definition's scopes, spaced once." .
+  eq claim("visit-gateway-token:F9") = "exp is the visit's deadline." .
+  eq claim("visit-gateway-token:F10") = "iat is when the floor signed it." .
+  eq claim("visit-gateway-token:F11") = "the token carries no other claim." .
+endm

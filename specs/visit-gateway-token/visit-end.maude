@@ -1,0 +1,81 @@
+*** What a visit's end does to its token.
+*** @spec visit-gateway-token spec.md#When+the+visit+ends
+mod VISIT-GATEWAY-TOKEN-VISIT-END is
+  including VISIT-GATEWAY-TOKEN-VERIFICATION .
+
+  op endedAt : Visit Nat -> Fact [ctor] .
+  *** lore-api's kept answer of "open", with when it asked
+  op openAnswer : Visit Nat -> Fact [ctor] .
+  *** bookkeeping: which service asked the floor about a visit
+  op askedVisit : Service -> Fact [ctor] .
+
+  vars SERVICE : Service .
+  vars PROBE : Probe .
+  vars VISIT : Visit .
+  vars PHASE : Phase .
+  vars CLAIMS : Claims .
+  vars TIME : Nat .
+  vars SOUP : Soup .
+
+  eq askedVisit(SERVICE) askedVisit(SERVICE) = askedVisit(SERVICE) .
+
+  *** an open answer is used for less than 30 seconds
+  op freshOpen : Visit Soup -> Bool .
+  eq freshOpen(VISIT, openAnswer(VISIT, TIME) SOUP) = seconds(sd(nowOf(SOUP), TIME)) < 30 .
+  eq freshOpen(VISIT, SOUP) = false [owise] .
+
+  eq visitVerdict((subject(VISIT), CLAIMS), SOUP) =
+    if freshOpen(VISIT, SOUP) then "ok"
+    else if not has(unreachable, SOUP) and has(visit(VISIT, running), SOUP) then "ok" else "visit_ended" fi fi .
+
+  op dropAnswer : Visit Soup -> Soup .
+  eq dropAnswer(VISIT, openAnswer(VISIT, TIME) SOUP) = SOUP .
+  eq dropAnswer(VISIT, SOUP) = SOUP [owise] .
+  eq visitRead((subject(VISIT), CLAIMS), SOUP) =
+    if freshOpen(VISIT, SOUP) then SOUP
+    else askedVisit(loreApi)
+      (if not has(unreachable, SOUP) and has(visit(VISIT, running), SOUP)
+       then openAnswer(VISIT, nowOf(SOUP)) dropAnswer(VISIT, SOUP) else dropAnswer(VISIT, SOUP) fi)
+    fi .
+
+  op endVisit : Visit Phase Soup -> Soup .
+  eq endVisit(VISIT, PHASE, SOUP) = visit(VISIT, PHASE) endedAt(VISIT, nowOf(SOUP)) forget(SOUP) .
+
+  rl [floor-reports-visit-done] : { tick(TIME) visit(VISIT, running) SOUP } =>
+    { endVisit(VISIT, finished, tick(TIME) SOUP) } .
+  rl [floor-cancels-visit] : { tick(TIME) visit(VISIT, running) SOUP } =>
+    { endVisit(VISIT, cancelled, tick(TIME) SOUP) } .
+  rl [floor-loses-visit] : { tick(TIME) visit(VISIT, running) SOUP } =>
+    { endVisit(VISIT, lost, tick(TIME) SOUP) } .
+
+  *** an answer of "ok" that lore-api had a part in
+  op byApi : Service Soup -> Bool .
+  eq byApi(SERVICE, SOUP) = SERVICE == loreApi or hasApi(SOUP) .
+
+  *** @stmt F34 @d26d8639 lore-api refuses once the floor reports the visit done, cancelled or unknown
+  ceq holds("visit-gateway-token:F34", heard(SERVICE, PROBE, VISIT, "ok") SOUP) = false
+    if byApi(SERVICE, SOUP) /\ not has(visit(VISIT, running), SOUP) /\ not freshOpen(VISIT, SOUP) .
+  eq holds("visit-gateway-token:F34", SOUP) = true [owise] .
+  *** @stmt F35 @8da2ba64 a token is refused within 30 seconds of its visit ending
+  ceq holds("visit-gateway-token:F35", heard(SERVICE, PROBE, VISIT, "ok") endedAt(VISIT, TIME) SOUP) = false
+    if byApi(SERVICE, SOUP) /\ seconds(sd(nowOf(SOUP), TIME)) >= 30 .
+  eq holds("visit-gateway-token:F35", SOUP) = true [owise] .
+  *** @stmt F36 @8fd1eb9d lore-api refuses when the floor cannot be reached for that read
+  ceq holds("visit-gateway-token:F36", unreachable heard(SERVICE, PROBE, VISIT, "ok") SOUP) = false
+    if byApi(SERVICE, SOUP) /\ not freshOpen(VISIT, SOUP) .
+  eq holds("visit-gateway-token:F36", SOUP) = true [owise] .
+  *** @stmt F37 @4426c04d the gateway asks the floor nothing about the visit and passes lore-api's refusal on
+  eq holds("visit-gateway-token:F37", askedVisit(mcpGateway) SOUP) = false .
+  eq holds("visit-gateway-token:F37", SOUP) = true [owise] .
+
+  eq say(endedAt(VISIT, TIME)) = "" .
+  eq say(openAnswer(VISIT, TIME)) = "lore-api keeps the answer that the visit is open." .
+  eq say(askedVisit(SERVICE)) = calledService(SERVICE) + " asks the floor about the visit." .
+  eq act('floor-reports-visit-done) = "The visit finishes." .
+  eq act('floor-cancels-visit) = "The visit is cancelled." .
+  eq act('floor-loses-visit) = "The floor loses the visit." .
+  eq claim("visit-gateway-token:F34") = "an ended visit's token is refused." .
+  eq claim("visit-gateway-token:F35") = "a token is refused within 30 seconds of its visit ending." .
+  eq claim("visit-gateway-token:F36") = "lore-api refuses when it cannot ask the floor." .
+  eq claim("visit-gateway-token:F37") = "the gateway does not ask the floor about the visit." .
+endm

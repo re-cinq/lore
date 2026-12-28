@@ -1,0 +1,133 @@
+*** How the floor comes to sign a token, and where it puts it.
+*** @spec visit-gateway-token spec.md#The+floor+signs+it
+mod VISIT-GATEWAY-TOKEN-FLOOR-SIGNS is
+  including VISIT-GATEWAY-TOKEN-THE-TOKEN .
+
+  sort Place .
+  op visitSecretBearer : -> Place [ctor] .
+
+  ops floorBooting floorUp startedKeyless floorCaller : -> Fact [ctor] .
+  op signingKey : Key -> Fact [ctor] .
+  op proposed : Visit Entry -> Fact [ctor] .
+  op agentFile : Entry -> Fact [ctor] .
+  op refusedBy : String -> Fact [ctor] .
+  op askedFloor : Entry -> Fact [ctor] .
+  op pod : Visit -> Fact [ctor] .
+  op placed : Visit Place -> Fact [ctor] .
+  op floorTook : Bool -> Fact [ctor] .
+
+  vars VISIT : Visit .
+  vars ENTRY : Entry .
+  vars CLAIMS : Claims .
+  vars SCOPES : Scopes .
+  vars KEY : Key .
+  vars PLACE : Place .
+  vars NOW END : Nat .
+  vars SOUP : Soup .
+  vars TEXT : String .
+
+  eq refusedBy(TEXT) refusedBy(TEXT) = refusedBy(TEXT) .
+
+  op anyKey : Soup -> Bool .
+  eq anyKey(signingKey(KEY) SOUP) = true .
+  eq anyKey(SOUP) = false [owise] .
+  op anyAsks : Soup -> Bool .
+  eq anyAsks(definition(VISIT, asksFor(TEXT, SCOPES)) SOUP) = true .
+  eq anyAsks(SOUP) = false [owise] .
+  op asks : Visit Soup -> Bool .
+  eq asks(VISIT, definition(VISIT, asksFor(TEXT, SCOPES)) SOUP) = true .
+  eq asks(VISIT, SOUP) = false [owise] .
+
+  op store : Visit Entry Soup -> Soup .
+  eq store(VISIT, bothSet(TEXT, SCOPES), SOUP) = refusedBy("floor") SOUP .
+  eq store(VISIT, ENTRY, SOUP) = definition(VISIT, ENTRY) SOUP [owise] .
+  op readFile : Entry Soup -> Soup .
+  eq readFile(bothSet(TEXT, SCOPES), SOUP) = refusedBy("lore") SOUP .
+  eq readFile(ENTRY, SOUP) = askedFloor(ENTRY) SOUP [owise] .
+
+  *** a later part bounds how far off a deadline may be
+  op beyondCeiling : Nat Nat -> Bool .
+  eq beyondCeiling(NOW, END) = false [owise] .
+
+  op handOver : Visit Soup -> Soup .
+  eq handOver(VISIT, held(VISIT, CLAIMS) SOUP) = placed(VISIT, visitSecretBearer) held(VISIT, CLAIMS) SOUP .
+  eq handOver(VISIT, SOUP) = SOUP [owise] .
+
+  op startVisit : Visit Soup -> Soup .
+  ceq startVisit(VISIT, SOUP) = visit(VISIT, failedFor("FLOOR_GATEWAY_SIGNING_KEY")) SOUP
+    if asks(VISIT, SOUP) /\ not anyKey(SOUP) .
+  ceq startVisit(VISIT, signingKey(KEY) deadline(VISIT, END) SOUP) =
+    visit(VISIT, running) pod(VISIT)
+    (if beyondCeiling(nowOf(SOUP), END) then signingKey(KEY) deadline(VISIT, END) SOUP
+     else handOver(VISIT, signToken(VISIT, KEY, signingKey(KEY) deadline(VISIT, END) SOUP)) fi)
+    if asks(VISIT, SOUP) .
+  eq startVisit(VISIT, SOUP) = visit(VISIT, running) pod(VISIT) SOUP [owise] .
+
+  op floorStarted : Soup -> Soup .
+  ceq floorStarted(SOUP) = floorUp startedKeyless SOUP if anyAsks(SOUP) /\ not anyKey(SOUP) .
+  eq floorStarted(SOUP) = floorUp SOUP [owise] .
+
+  op floorAccepts : Claims -> Bool .
+  eq floorAccepts(CLAIMS) = false [owise] .
+
+  rl [definition-is-stored] : { proposed(VISIT, ENTRY) SOUP } => { store(VISIT, ENTRY, SOUP) } .
+  rl [lore-reads-agent-file] : { agentFile(ENTRY) SOUP } => { readFile(ENTRY, SOUP) } .
+  crl [floor-starts] : { floorBooting SOUP } => { floorStarted(SOUP) }
+    if anyKey(SOUP) or not anyAsks(SOUP) .
+  *** no visit starts once its deadline has come
+  op tooLate : Visit Soup -> Bool .
+  eq tooLate(VISIT, deadline(VISIT, END) SOUP) = nowOf(SOUP) >= END .
+  eq tooLate(VISIT, SOUP) = false [owise] .
+
+  crl [visit-is-started] : { floorUp visit(VISIT, waiting) definition(VISIT, ENTRY) SOUP } =>
+    { startVisit(VISIT, forget(floorUp definition(VISIT, ENTRY) SOUP)) } if not tooLate(VISIT, SOUP) .
+  crl [floor-route-is-called] : { floorCaller held(VISIT, CLAIMS) SOUP } =>
+    { floorTook(floorAccepts(CLAIMS)) held(VISIT, CLAIMS) SOUP } if floorAccepts(CLAIMS) == false .
+
+  *** @stmt F12 @87bbaba0 a token is signed only for an entry that asks for one
+  ceq holds("visit-gateway-token:F12", held(VISIT, CLAIMS) SOUP) = false if not asks(VISIT, SOUP) .
+  eq holds("visit-gateway-token:F12", SOUP) = true [owise] .
+  *** @stmt F13 @a2aa3077 an entry with both fields is refused, by Lore before the floor is asked
+  eq holds("visit-gateway-token:F13", definition(VISIT, bothSet(TEXT, SCOPES)) SOUP) = false .
+  eq holds("visit-gateway-token:F13", askedFloor(bothSet(TEXT, SCOPES)) SOUP) = false .
+  eq holds("visit-gateway-token:F13", SOUP) = true [owise] .
+  *** @stmt F14 @ad73721c the pod gets it as a bearer header in the visit's Secret and nowhere else
+  ceq holds("visit-gateway-token:F14", placed(VISIT, PLACE) SOUP) = false if PLACE =/= visitSecretBearer .
+  ceq holds("visit-gateway-token:F14", held(VISIT, CLAIMS) SOUP) = false
+    if not has(placed(VISIT, visitSecretBearer), SOUP) .
+  eq holds("visit-gateway-token:F14", SOUP) = true [owise] .
+  *** @stmt F15 @f1da38e8 the floor starts without a key only when no definition asks
+  eq holds("visit-gateway-token:F15", startedKeyless SOUP) = false .
+  eq holds("visit-gateway-token:F15", SOUP) = true [owise] .
+  *** @stmt F16 @0a6d6f64 on a floor with no key, a visit that asks fails before its pod starts
+  ceq holds("visit-gateway-token:F16", pod(VISIT) SOUP) = false if asks(VISIT, SOUP) /\ not anyKey(SOUP) .
+  eq holds("visit-gateway-token:F16", SOUP) = true [owise] .
+  *** @stmt F17 @da8f5fdb the floor's own routes do not accept a gateway token
+  eq holds("visit-gateway-token:F17", floorTook(true) SOUP) = false .
+  eq holds("visit-gateway-token:F17", SOUP) = true [owise] .
+
+  eq say(floorUp) = "The floor is up." .
+  eq say(floorBooting) = "" .
+  eq say(floorCaller) = "" .
+  eq say(startedKeyless) = "The floor started without a key that a definition needs." .
+  eq say(signingKey(KEY)) = "The floor signs with a new key." .
+  eq say(proposed(VISIT, ENTRY)) = "" .
+  eq say(agentFile(ENTRY)) = "" .
+  eq say(refusedBy(TEXT)) = "A definition with both fields is refused by " + TEXT + "." .
+  eq say(askedFloor(ENTRY)) = "Lore asks the floor with the file's entry." .
+  eq say(pod(VISIT)) = "The pod starts." .
+  eq say(placed(VISIT, PLACE)) = "The token is put in the visit's Secret." .
+  eq say(floorTook(false)) = "A floor route refuses a gateway token." .
+  eq say(floorTook(true)) = "A floor route accepts a gateway token." .
+  eq act('definition-is-stored) = "A definition is stored." .
+  eq act('lore-reads-agent-file) = "Lore reads a repository's agent file." .
+  eq act('floor-starts) = "The floor starts." .
+  eq act('visit-is-started) = "The floor starts a visit." .
+  eq act('floor-route-is-called) = "A floor route is called with a gateway token." .
+  eq claim("visit-gateway-token:F12") = "only an entry that asks gets a token." .
+  eq claim("visit-gateway-token:F13") = "an entry with both fields is refused." .
+  eq claim("visit-gateway-token:F14") = "the token is in the visit's Secret and nowhere else." .
+  eq claim("visit-gateway-token:F15") = "the floor starts without a key only when nothing asks." .
+  eq claim("visit-gateway-token:F16") = "no pod starts for a visit that asks a keyless floor." .
+  eq claim("visit-gateway-token:F17") = "no floor route accepts a gateway token." .
+endm

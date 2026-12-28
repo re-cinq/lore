@@ -1,0 +1,70 @@
+*** Upkeep of a loop pull request whose run has settled: what starts a run again and what stops it.
+*** @spec external-floor spec.md#The+implementation-loop+pipeline
+mod EXTERNAL-FLOOR-LOOP-UPKEEP is
+  including EXTERNAL-FLOOR-LOOP-WAIT .
+
+  ops settledPull upkeepOpen upkeepRed ticketParked parkedSpent upkeepTurnedAway : -> Fact [ctor] .
+  op gaveUps : Nat -> Fact [ctor] .
+
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** the world moving after the run has settled
+  crl [settled-pull-falls-behind] : { settledPull SOUP } => { settledPull prBehind SOUP }
+    if not has(prBehind, SOUP) .
+  crl [settled-pull-conflicts] : { settledPull SOUP } => { settledPull prConflicting SOUP }
+    if not has(prConflicting, SOUP) .
+  crl [settled-pull-build-fails] : { settledPull SOUP } => { settledPull upkeepRed SOUP }
+    if not has(upkeepRed, SOUP) .
+  crl [settled-pull-gets-a-thread] : { settledPull SOUP } => { settledPull personComment SOUP }
+    if not has(personComment, SOUP) .
+
+  op needsUpkeep : Soup -> Bool .
+  eq needsUpkeep(SOUP) = has(prConflicting, SOUP) or has(personComment, SOUP)
+    or ((has(upkeepRed, SOUP) or has(prBehind, SOUP)) and not has(loopDraft, SOUP)) .
+  op onlyBehind : Soup -> Bool .
+  eq onlyBehind(SOUP) = has(prBehind, SOUP) and not has(prConflicting, SOUP) and not has(upkeepRed, SOUP)
+    and not has(personComment, SOUP) and not has(loopDraft, SOUP) .
+  op mayUpkeep : Soup -> Bool .
+  ceq mayUpkeep(SOUP) = true
+    if has(parkedSpent, SOUP) /\ onlyBehind(SOUP) /\ not has(gaveUps(2), SOUP)
+    /\ not withdrawn("external-floor:FR12.19p", SOUP) .
+  eq mayUpkeep(SOUP) = not has(ticketParked, SOUP) and not has(parkedSpent, SOUP)
+    and not has(gaveUps(2), SOUP) [owise] .
+
+  *** @stmt FR12.19 @8c440f50 with no run open, a behind, conflicted, red or commented pull request starts upkeep
+  crl [upkeep-starts] : { settledPull SOUP } => { settledPull upkeepOpen SOUP }
+    if needsUpkeep(SOUP) /\ mayUpkeep(SOUP) /\ not has(upkeepOpen, SOUP) .
+  eq holds("external-floor:FR12.19", loopDraft upkeepOpen upkeepRed SOUP) =
+    has(prConflicting, SOUP) or has(personComment, SOUP) .
+  eq holds("external-floor:FR12.19", SOUP) = true [owise] .
+
+  *** @stmt FR12.19p @8c440f50 a pull request whose ticket is parked with lore:blocked is left alone
+  eq holds("external-floor:FR12.19p", upkeepOpen ticketParked SOUP) = false .
+  eq holds("external-floor:FR12.19p", upkeepOpen parkedSpent SOUP) = false .
+  eq holds("external-floor:FR12.19p", SOUP) = true [owise] .
+
+  *** @stmt FR12.19b @08f030df two give-ups park the ticket; upkeep looks past a park for a spent budget
+  eq amendedBy("external-floor:FR12.19p") = "external-floor:FR12.19b" .
+  crl [upkeep-is-left-alone] : { settledPull SOUP } => { settledPull upkeepTurnedAway SOUP }
+    if has(parkedSpent, SOUP) /\ onlyBehind(SOUP) /\ not has(gaveUps(2), SOUP) /\ not mayUpkeep(SOUP)
+    /\ not has(upkeepOpen, SOUP) /\ not has(upkeepTurnedAway, SOUP) .
+  rl [upkeep-gets-through] : { upkeepOpen gaveUps(COUNT) SOUP } => { gaveUps(0) caughtUp(SOUP) } .
+  rl [upkeep-gives-up] : { upkeepOpen gaveUps(COUNT) SOUP } => { gaveUps(upTo(2, COUNT)) SOUP } .
+  crl [upkeep-give-up-parks] : { upkeepOpen gaveUps(COUNT) SOUP } =>
+    { gaveUps(upTo(2, COUNT)) ticketParked SOUP } if not has(parkedSpent, SOUP) .
+  crl [upkeep-spends-its-budget] : { upkeepOpen SOUP } => { parkedSpent SOUP } if not has(parkedSpent, SOUP) .
+  crl [two-give-ups-park] : { settledPull gaveUps(2) SOUP } => { settledPull gaveUps(2) ticketParked SOUP }
+    if not has(ticketParked, SOUP) .
+  rl [person-takes-the-label-off] : { ticketParked gaveUps(COUNT) SOUP } => { gaveUps(0) SOUP } .
+  rl [spent-park-is-lifted] : { parkedSpent gaveUps(COUNT) SOUP } => { gaveUps(0) SOUP } .
+  op caughtUp : Soup -> Soup .
+  eq caughtUp(prBehind SOUP) = caughtUp(SOUP) .
+  eq caughtUp(prConflicting SOUP) = caughtUp(SOUP) .
+  eq caughtUp(upkeepRed SOUP) = caughtUp(SOUP) .
+  eq caughtUp(personComment SOUP) = caughtUp(SOUP) .
+  eq caughtUp(SOUP) = SOUP [owise] .
+  eq holds("external-floor:FR12.19b", upkeepTurnedAway SOUP) = false .
+  eq holds("external-floor:FR12.19b", upkeepOpen gaveUps(2) SOUP) = false .
+  eq holds("external-floor:FR12.19b", SOUP) = true [owise] .
+endm

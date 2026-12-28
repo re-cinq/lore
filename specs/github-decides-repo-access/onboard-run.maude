@@ -1,0 +1,80 @@
+*** A first onboarding at write: the request, the stations of the run, and what changes while it waits.
+*** @spec github-decides-repo-access spec.md#A+first+onboarding
+mod GITHUB-DECIDES-REPO-ACCESS-ONBOARD-RUN is
+  including GITHUB-DECIDES-REPO-ACCESS-LEVELS .
+
+  sorts Starter Station Item NameNow HookAnswer Ci Trouble Thing Cause .
+  ops byPerson bySchedule : -> Starter [ctor] .
+  ops enrolAt openPr requestReview startIngest runDone : -> Station [ctor] .
+  ops itemTrue itemFalse noItem : -> Item [ctor] .
+  ops sameName renamed taken unreadable : -> NameNow [ctor] .
+  ops hookSet hookNotSet noRoute : -> HookAnswer [ctor] .
+  ops ciSet urlFails authFails secretUnconfirmed : -> Ci [ctor] .
+  ops noTrouble startRowDown badCredential commentRefused finishRowDown : -> Trouble [ctor] .
+  ops webhook urlVar authVar secret files pullRequest reviewAsk ingestRun : -> Thing [ctor] .
+  ops checkFailed lostWrite auditDown cannotEnrol noWebhookRoute ciCannotReach commentFailed renameFound :
+    -> Cause [ctor] .
+  ops asked onboardRun : Starter -> Fact [ctor] .
+  op runAt : Station -> Fact [ctor] .
+  op item : Item -> Fact [ctor] .
+  op nameNow : NameNow -> Fact [ctor] .
+  op hookWill : HookAnswer -> Fact [ctor] .
+  op ciWill : Ci -> Fact [ctor] .
+  op trouble : Trouble -> Fact [ctor] .
+  op written : Thing -> Fact [ctor] .
+  op failed : Station Cause -> Fact [ctor] .
+  *** bookkeeping: whether the check would have refused at the moment a station wrote
+  op stationWrote : Station Bool -> Fact [ctor] .
+  ops askedCredential gaveCredential : Bool -> Fact [ctor] .
+  ops onboardWorld worldMoves mayBeOldPod tokenInstall identityInstall suspended rowGone stationsOld
+    stationsNew refusedUpgrade auditStarted auditFinished needsAttention askedHook agentAsks
+    runCancelled : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var STARTER : Starter .
+  var STATION : Station .
+  var ITEM : Item .
+  var PERM : Nat .
+  var FLAG : Bool .
+
+  op canWrite : Soup -> Bool .
+  eq canWrite(granted(PERM, FLAG) SOUP) = reading(PERM, FLAG) >= writeLevel .
+  *** a run no person started is not checked for a person
+  op starterLost : Soup -> Bool .
+  eq starterLost(onboardRun(byPerson) SOUP) = not canWrite(SOUP) .
+  eq starterLost(SOUP) = false [owise] .
+  op repoWrong : Soup -> Bool .
+  eq repoWrong(SOUP) = has(nameNow(taken), SOUP) or has(nameNow(unreadable), SOUP) or has(suspended, SOUP) .
+  op problem : Soup -> Bool .
+  eq problem(SOUP) = repoWrong(SOUP) or starterLost(SOUP) .
+  op causeOf : Soup -> Cause .
+  eq causeOf(SOUP) = if repoWrong(SOUP) then checkFailed else lostWrite fi .
+
+  op queue : Starter Soup -> Soup .
+  eq queue(STARTER, SOUP) =
+    if not has(merged, SOUP) and has(stationsOld, SOUP) then refusedUpgrade SOUP
+    else onboardRun(STARTER) runAt(enrolAt) item(if has(merged, SOUP) then itemFalse else itemTrue fi) SOUP fi .
+  rl [onboarding-is-requested] : { onboardWorld asked(STARTER) SOUP } => { onboardWorld queue(STARTER, SOUP) } .
+  rl [old-pod-drops-the-item] : { mayBeOldPod runAt(enrolAt) item(ITEM) SOUP } =>
+    { runAt(enrolAt) item(noItem) SOUP } .
+
+  crl [starter-loses-write] : { worldMoves onboardRun(byPerson) granted(2, false) SOUP } =>
+    { worldMoves onboardRun(byPerson) granted(readLevel, false) SOUP } if not has(runAt(runDone), SOUP) .
+  crl [repository-is-renamed] : { worldMoves nameNow(sameName) runAt(STATION) SOUP } =>
+    { worldMoves nameNow(renamed) runAt(STATION) SOUP } if STATION =/= runDone .
+  crl [name-passes-to-another-repository] : { worldMoves nameNow(sameName) runAt(STATION) SOUP } =>
+    { worldMoves nameNow(taken) runAt(STATION) SOUP } if STATION =/= runDone .
+  crl [github-cannot-be-read] : { worldMoves nameNow(sameName) runAt(STATION) SOUP } =>
+    { worldMoves nameNow(unreadable) runAt(STATION) SOUP } if STATION =/= runDone .
+  crl [installation-is-suspended] : { worldMoves runAt(STATION) SOUP } =>
+    { worldMoves suspended runAt(STATION) SOUP } if STATION =/= runDone /\ not has(suspended, SOUP) .
+  crl [row-loses-the-name] : { worldMoves nameNow(renamed) SOUP } => { worldMoves nameNow(renamed) rowGone SOUP }
+    if not has(rowGone, SOUP) /\ not has(runAt(runDone), SOUP) .
+  crl [row-is-marked-onboarded] : { worldMoves runAt(enrolAt) SOUP } => { worldMoves merged runAt(enrolAt) SOUP }
+    if not has(merged, SOUP) .
+
+  *** the git credential of the author and fix-ci agents
+  rl [agent-asks-for-git-credential] : { agentAsks onboardRun(byPerson) SOUP } =>
+    { askedCredential(not canWrite(SOUP))
+      if canWrite(SOUP) then gaveCredential(false) else runCancelled fi onboardRun(byPerson) SOUP } .
+endm

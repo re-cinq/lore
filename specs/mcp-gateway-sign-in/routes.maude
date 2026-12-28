@@ -1,0 +1,111 @@
+*** Which lore-api routes the gateway's token for a person reaches, and whose name a plan route writes.
+*** @spec mcp-gateway-sign-in spec.md#The+gateway+serves
+mod MCP-GATEWAY-SIGN-IN-ROUTES is
+  including SOUP .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Token Route Written .
+  ops peopleToken sessionToken serviceToken : -> Token [ctor] .
+  ops visitRead episodeWrite repoList versions repoPlans planMake planStep planDelete specStep
+    memoryRead memoryWrite memoryDelete healthCounters liveSocket outside : -> Route [ctor] .
+  ops atMe otherName : -> Written [ctor] .
+  ops asks reached forbidden unserved : Token Route -> Fact [ctor] .
+  op naming : Token Written -> Fact [ctor] .
+  op recorded : Token Written String -> Fact [ctor] .
+  op noPerson : Token -> Fact [ctor] .
+
+  vars TOKEN : Token .
+  vars ROUTE : Route .
+  vars WRITTEN : Written .
+  vars NAME REQUEST PROPERTY VALUE : String .
+  vars SOUP : Soup .
+
+  op onList : Route -> Bool .
+  eq onList(ROUTE) = ROUTE == visitRead or ROUTE == repoList or ROUTE == versions or ROUTE == repoPlans
+    or ROUTE == planMake or ROUTE == planStep or ROUTE == memoryRead .
+
+  op outsideBearer : Route -> Bool .
+  eq outsideBearer(ROUTE) = ROUTE == healthCounters or ROUTE == liveSocket .
+
+  op route : Token Route -> Fact .
+  ceq route(peopleToken, ROUTE) = unserved(peopleToken, ROUTE) if outsideBearer(ROUTE) .
+  ceq route(peopleToken, ROUTE) = forbidden(peopleToken, ROUTE)
+    if not onList(ROUTE) /\ not outsideBearer(ROUTE) .
+  eq route(TOKEN, ROUTE) = reached(TOKEN, ROUTE) [owise] .
+
+  *** @stmt F56 @597efcd2 the gateway's token for a person is held to a list, outside it 403
+  *** @stmt F57 @1c41d6d7 the list: a visit's reads and plan routes, no episode, delete or memory write
+  *** @stmt F58 @9f12bff1 outside the bearer strategy that token is not served at all
+  rl [route-is-asked] : { asks(TOKEN, ROUTE) SOUP } => { route(TOKEN, ROUTE) SOUP } .
+  eq holds("mcp-gateway-sign-in:F56", reached(peopleToken, ROUTE) SOUP) = onList(ROUTE) .
+  eq holds("mcp-gateway-sign-in:F56", forbidden(sessionToken, ROUTE) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F56", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F57", reached(peopleToken, episodeWrite) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F57", reached(peopleToken, planDelete) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F57", reached(peopleToken, specStep) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F57", reached(peopleToken, memoryWrite) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F57", reached(peopleToken, memoryDelete) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F57", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F58", reached(peopleToken, ROUTE) SOUP) = not outsideBearer(ROUTE) .
+  eq holds("mcp-gateway-sign-in:F58", SOUP) = true [owise] .
+
+  op login : -> String .
+  eq login = "the signed-in person's login" .
+  op written : Written -> String .
+  eq written(atMe) = "@me" .
+  eq written(otherName) = "another name" .
+
+  op record : Token Written -> Fact .
+  eq record(peopleToken, WRITTEN) = recorded(peopleToken, WRITTEN, login) .
+  eq record(sessionToken, atMe) = recorded(sessionToken, atMe, login) .
+  eq record(serviceToken, atMe) = noPerson(serviceToken) .
+  eq record(TOKEN, WRITTEN) = recorded(TOKEN, WRITTEN, written(WRITTEN)) [owise] .
+
+  *** @stmt F61 @c5ce9d4c for a people-gateway token the actor is the signed-in person whatever is written
+  *** @stmt F62 @fba46c52 another person's token may write @me, a token of no person writing it gets 400
+  rl [plan-route-names-actor] : { naming(TOKEN, WRITTEN) SOUP } => { record(TOKEN, WRITTEN) SOUP } .
+  eq holds("mcp-gateway-sign-in:F61", recorded(peopleToken, WRITTEN, NAME) SOUP) = NAME == login .
+  eq holds("mcp-gateway-sign-in:F61", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F62", recorded(sessionToken, atMe, NAME) SOUP) = NAME == login .
+  eq holds("mcp-gateway-sign-in:F62", recorded(sessionToken, otherName, NAME) SOUP) = NAME == written(otherName) .
+  eq holds("mcp-gateway-sign-in:F62", recorded(serviceToken, atMe, NAME) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F62", SOUP) = true [owise] .
+
+  op routesSaid : Soup -> Sayings .
+  eq routesSaid(asks(TOKEN, ROUTE) SOUP) =
+    gatewayGets("F56", "a route outside the list", "status", "403") ;;
+    gatewayGets("F57", "a memory write or delete", "status", "403") ;;
+    gatewayGets("F57", "memory read, search and list", "served", "yes") ;;
+    gatewayGets("F58", "the health route's counters", "served", "no") ;;
+    gatewayGets("F58", "the live socket", "served", "no") ;;
+    answersTo("mcp-gateway-sign-in:F56", "the same session's own token", "a route outside the list",
+      "served", "as before") .
+  eq routesSaid(naming(TOKEN, WRITTEN) SOUP) =
+    answersTo("mcp-gateway-sign-in:F62", "a token of no person", "a plan route writing @me", "status", "400") .
+  eq routesSaid(SOUP) = nothingSaid [owise] .
+
+  op gatewayGets : String String String String -> Saying .
+  eq gatewayGets(NAME, REQUEST, PROPERTY, VALUE) =
+    answersTo("mcp-gateway-sign-in:" + NAME, "a people-gateway token", REQUEST, PROPERTY, VALUE) .
+
+  op tokenName : Token -> String .
+  eq tokenName(peopleToken) = "the gateway's token for a person" .
+  eq tokenName(sessionToken) = "the person's own token" .
+  eq tokenName(serviceToken) = "a service token" .
+
+  eq say(asks(TOKEN, ROUTE)) = "" .
+  eq say(reached(TOKEN, ROUTE)) = "A route serves " + tokenName(TOKEN) + "." .
+  eq say(forbidden(TOKEN, ROUTE)) = "A route answers " + tokenName(TOKEN) + " 403." .
+  eq say(unserved(TOKEN, ROUTE)) = "A route does not serve " + tokenName(TOKEN) + "." .
+  eq say(naming(TOKEN, WRITTEN)) = "" .
+  eq say(recorded(TOKEN, WRITTEN, NAME)) = "A plan route records " + NAME + "." .
+  eq say(noPerson(TOKEN)) = "A plan route answers " + tokenName(TOKEN) + " 400." .
+  eq act('route-is-asked) = "A lore-api route is asked." .
+  eq act('plan-route-names-actor) = "A plan route is told who acts." .
+  eq claim("mcp-gateway-sign-in:F56") = "the gateway's token reaches only listed routes." .
+  eq claim("mcp-gateway-sign-in:F57") = "that token reaches no episode, delete, spec step or memory write." .
+  eq claim("mcp-gateway-sign-in:F58") = "that token is not served outside the bearer strategy." .
+  eq claim("mcp-gateway-sign-in:F61") = "a people-gateway token's actor is the signed-in person." .
+  eq claim("mcp-gateway-sign-in:F62") = "@me means the person, other names stay as written." .
+endm

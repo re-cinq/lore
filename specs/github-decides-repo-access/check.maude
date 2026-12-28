@@ -18,6 +18,18 @@ load person-writes.maude
 load person-writes-rules.maude
 load person-declared.maude
 load person-words.maude
+load onboard-run.maude
+load onboard-stations.maude
+load onboard-rules.maude
+load onboard-declared.maude
+load onboard-words.maude
+load membership.maude
+load membership-rules.maude
+load membership-words.maude
+load connections.maude
+load connections-rules.maude
+load repo-identity.maude
+load repo-identity-rules.maude
 load spec.maude
 
 mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
@@ -26,6 +38,9 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
 
   vars SOUP : Soup .
   var WHO : Sender .
+  var HOOK : HookAnswer .
+  var CIRESULT : Ci .
+  var TROUBLE : Trouble .
 
   eq checked = "github-decides-repo-access" .
 
@@ -93,5 +108,58 @@ mod GITHUB-DECIDES-REPO-ACCESS-CHECK is
     canSend(personMinted, "POST branches", libRepo) canSend(boundToken, "POST branches", libRepo) .
   eq start("changes") = senders .
   eq start("changes-unreachable-url") = senders urlUnreachable .
-  eq said(SOUP) = levelsDeclared ;; signInDeclared ;; personDeclared .
+  *** a first onboarding: once with the world moving under a run, once with each step failing
+  op onboarding : -> Soup .
+  eq onboarding = onboardWorld granted(2, false) nameNow(sameName) .
+  op goodRun : -> Soup .
+  eq goodRun = ciWill(ciSet) hookWill(hookSet) trouble(noTrouble) tokenInstall .
+  eq start("onboard-changes") = onboarding goodRun asked(byPerson) worldMoves stationsNew agentAsks .
+  eq start("onboard-token") = onboarding goodRun asked(bySchedule) worldMoves .
+  eq start("onboard-upgrade") = onboarding goodRun asked(byPerson) stationsOld .
+  eq start("onboard-update-upgrade") = onboarding goodRun asked(byPerson) stationsOld merged .
+  eq start("onboard-old-pod") = onboarding goodRun asked(byPerson) worldMoves mayBeOldPod .
+
+  op failing : HookAnswer Ci Trouble -> Soup .
+  eq failing(HOOK, CIRESULT, TROUBLE) =
+    onboarding asked(byPerson) hookWill(HOOK) ciWill(CIRESULT) trouble(TROUBLE) .
+  eq start("hook-not-set") = failing(hookNotSet, ciSet, noTrouble) tokenInstall .
+  eq start("hook-no-route") = failing(noRoute, ciSet, noTrouble) tokenInstall .
+  eq start("url-fails") = failing(hookSet, urlFails, noTrouble) tokenInstall .
+  eq start("auth-fails") = failing(hookSet, authFails, noTrouble) tokenInstall .
+  eq start("secret-unconfirmed") = failing(hookSet, secretUnconfirmed, noTrouble) tokenInstall .
+  eq start("identity") = failing(hookSet, ciSet, noTrouble) identityInstall .
+  eq start("start-row-down") = failing(hookSet, ciSet, startRowDown) tokenInstall .
+  eq start("bad-credential") = failing(hookSet, ciSet, badCredential) tokenInstall .
+  eq start("comment-refused") = failing(hookSet, ciSet, commentRefused) tokenInstall .
+  eq start("finish-row-down") = failing(hookSet, ciSet, finishRowDown) tokenInstall .
+
+  eq start("membership") = memberWorld onRoster(inOrg) answerAge(fresh) talk(answering) listDue mintedToken
+    session("old-login", 0, live) idOn("old-login") session("idle-login", 0, live) idOn("idle-login")
+    arrives(bySession("old-login")) arrives(bySession("idle-login")) arrives(byToken) .
+
+  *** a session ending under open connections; a frame checked again; a collaboration token
+  eq start("socket-end") = socketWorld mayEnd session("old-login", 0, live) idOn("old-login") onRoster(outOfOrg)
+    checkedAge(fresh) link(liveSocket, sameReplica, "old-login")
+    link(liveSocket, otherReplica, "old-login") link(planCollab, otherReplica, "old-login")
+    frameDue(liveSocket, otherReplica) .
+  eq start("socket-check") = socketWorld maySignIn session("old-login", 0, live) idOn("old-login")
+    onRoster(inOrg) talk(answering) canRead channelOpen checkedAge(fresh) wantsLink(liveSocket, sameReplica)
+    frameDue(liveSocket, sameReplica) .
+  eq start("collab-token") = socketWorld mayEnd session("old-login", 0, live) idOn("old-login")
+    wantsLink(planCollab, sameReplica) onRoster(inOrg) checkedAge(fresh)
+    frameDue(planCollab, sameReplica) .
+
+  *** a name taken by another repository; rows the migration cannot settle; the default branch
+  op askers : -> Soup .
+  eq askers = identityWorld asker(personAsks) asker(serviceAsks) .
+  eq start("name-taken") = askers nameMayBeTaken repoRow(rowOne, 1001, oldBranch)
+    ghAnswers(rowOne, 1001, oldBranch) .
+  eq start("row-shared") = askers toMigrate repoRow(rowOne, 0, noBranch) ghAnswers(rowOne, 1001, newBranch)
+    repoRow(rowTwo, 1001, oldBranch) ghAnswers(rowTwo, 1001, oldBranch) .
+  eq start("row-unfound") = askers toMigrate repoRow(rowOne, 0, noBranch) ghAnswers(rowOne, 0, noBranch)
+    repoRow(rowTwo, 0, noBranch) ghAnswers(rowTwo, 4004, newBranch) .
+  eq start("default-branch") = identityWorld serverStarted onboardAgain repoRow(rowOne, 1001, oldBranch)
+    ghAnswers(rowOne, 1001, newBranch) repoRow(rowTwo, 1002, oldBranch) ghAnswers(rowTwo, 4004, newBranch) .
+
+  eq said(SOUP) = levelsDeclared ;; signInDeclared ;; personDeclared ;; onboardDeclared ;; memberDeclared .
 endm

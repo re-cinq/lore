@@ -1,0 +1,66 @@
+*** Membership and minted tokens: one request of a person's session or minted token, and what it is answered.
+*** @spec github-decides-repo-access spec.md#Membership
+mod GITHUB-DECIDES-REPO-ACCESS-MEMBERSHIP is
+  including GITHUB-DECIDES-REPO-ACCESS-SIGN-IN .
+
+  sorts Who Talk Basis .
+  op bySession : String -> Who [ctor] .
+  op byToken : -> Who [ctor] .
+  ops answering silent forbidding : -> Talk [ctor] .
+  op cachedAnswer : Age -> Basis [ctor] .
+  op askedNow : Talk -> Basis [ctor] .
+  *** what GitHub says of the person now; not the sign-in part's org, whose removal is acted on with no request
+  op onRoster : Org -> Fact [ctor] .
+  op answerAge : Age -> Fact [ctor] .
+  op talk : Talk -> Fact [ctor] .
+  op arrives : Who -> Fact [ctor] .
+  op admittedOn : Who Basis Org -> Fact [ctor] .
+  op turnedAway : Who Talk -> Fact [ctor] .
+  op endedCredential : Who -> Fact [ctor] .
+  op foundRemoved : Who Talk -> Fact [ctor] .
+  ops memberWorld listDue listAsked : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+  var WHO : Who .
+  var SAID : Talk .
+  var ORG : Org .
+  var AGE : Age .
+  var LOGIN : String .
+  var GEN : Nat .
+
+  rl [owner-removes-member] : { memberWorld onRoster(inOrg) SOUP } => { memberWorld onRoster(outOfOrg) SOUP } .
+  rl [membership-turns-pending] : { memberWorld onRoster(inOrg) SOUP } => { memberWorld onRoster(invited) SOUP } .
+  rl [membership-answer-ages] : { memberWorld answerAge(fresh) SOUP } => { memberWorld answerAge(stale) SOUP } .
+  rl [github-stops-answering] : { talk(answering) SOUP } => { talk(silent) SOUP } .
+  rl [github-answers-again] : { talk(silent) SOUP } => { talk(answering) SOUP } .
+  rl [github-refuses-the-question] : { talk(answering) SOUP } => { talk(forbidding) SOUP } .
+
+  op held : Who Soup -> Bool .
+  eq held(bySession(LOGIN), session(LOGIN, GEN, live) SOUP) = true .
+  eq held(byToken, mintedToken SOUP) = true .
+  eq held(WHO, SOUP) = false [owise] .
+
+  *** the finding: every session ends and every minted token is revoked
+  op removed : Who Talk Soup -> Soup .
+  eq removed(WHO, SAID, SOUP) = foundRemoved(WHO, SAID) revokeMinted(endAll(raised(SOUP))) .
+  op decide : Who Soup -> Soup .
+  eq decide(WHO, answerAge(AGE) onRoster(ORG) talk(SAID) SOUP) =
+    if not held(WHO, SOUP) then endedCredential(WHO) answerAge(AGE) onRoster(ORG) talk(SAID) SOUP
+    else if AGE == fresh
+    then admittedOn(WHO, cachedAnswer(AGE), ORG) answerAge(AGE) onRoster(ORG) talk(SAID) SOUP
+    else asked(WHO, SAID, ORG, onRoster(ORG) talk(SAID) SOUP) fi fi .
+  op asked : Who Talk Org Soup -> Soup .
+  eq asked(WHO, SAID, ORG, SOUP) =
+    if SAID =/= answering then turnedAway(WHO, SAID) answerAge(stale) SOUP
+    else if ORG == inOrg then admittedOn(WHO, askedNow(SAID), ORG) answerAge(fresh) SOUP
+    else turnedAway(WHO, SAID) answerAge(fresh) removed(WHO, SAID, SOUP) fi fi .
+  rl [member-request-is-decided] : { memberWorld arrives(WHO) SOUP } => { memberWorld decide(WHO, SOUP) } .
+
+  *** a repository list refresh asks as well, however fresh the answer
+  op refreshedList : Soup -> Soup .
+  eq refreshedList(onRoster(ORG) talk(answering) answerAge(AGE) SOUP) =
+    listAsked onRoster(ORG) talk(answering) answerAge(fresh)
+    if ORG == inOrg then SOUP else removed(bySession("old-login"), answering, SOUP) fi .
+  eq refreshedList(SOUP) = listAsked SOUP [owise] .
+  rl [repository-list-is-refreshed] : { memberWorld listDue SOUP } => { memberWorld refreshedList(SOUP) } .
+endm

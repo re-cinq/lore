@@ -1,0 +1,47 @@
+*** What the statements on the sync, the wait and upkeep say, and where two of them speak of one thing.
+*** @spec external-floor spec.md#The+implementation-loop+pipeline
+mod EXTERNAL-FLOOR-LOOP-WAIT-WORDS is
+  including EXTERNAL-FLOOR-LOOP-UPKEEP .
+
+  vars SOUP : Soup .
+
+  *** FR12.28 sends changes_requested only "as before"; FR12.19a corrects "oldest first"
+  eq amendedBy("external-floor:FR12.8c") = "external-floor:FR12.28" .
+  eq amendedBy("external-floor:FR12.8d") = "external-floor:FR12.28" .
+  eq amendedBy("external-floor:FR12.19") = "external-floor:FR12.19a" .
+
+  op loopWaitSaid : Soup -> Sayings .
+  *** @stmt FR12.8b @bf4bd0d2 the branch is put on main at sync-start, sync-final and sync-pr
+  *** @stmt FR12.8c @3fd7c19d await-pr reads mergeability before CI; behind is judged last
+  *** @stmt FR12.8d @95b1ab2c Lore's review on the head goes through sync-pr to fix-ci
+  eq loopWaitSaid(theFiles SOUP) =
+    says("external-floor:FR12.8b", "a pull request behind main", "brought up by", "merging main into it") ;;
+    says("external-floor:FR12.8b", "sync-start on success or rebased", "goes to", "dod") ;;
+    says("external-floor:FR12.8b", "red CI on await-pr", "goes first to", "sync-pr") ;;
+    says("external-floor:FR12.8c", "await-pr on a conflicted pull request", "reports", "changes_requested") ;;
+    says("external-floor:FR12.8d", "await-pr on a review asking for changes", "reports", "changes_requested") ;;
+    says("external-floor:FR12.8d", "await-pr on a review asking for changes", "fixed by", "fix-ci") ;;
+    says("external-floor:FR12.28", "await-pr on a conflicted pull request", "reports", "conflicting") ;;
+    says("external-floor:FR12.28", "await-pr on a review asking for changes", "reports", "review") ;;
+    says("external-floor:FR12.28", "await-pr on a review asking for changes", "fixed by", "fix-review") ;;
+    says("external-floor:FR12.29", "red CI on await-pr", "goes first to", "rerun-ci") ;;
+    says("external-floor:FR12.20", "sync-start on success or rebased", "goes to", "done-check") ;;
+    loopSweepSaid .
+  eq loopWaitSaid(SOUP) = nothingSaid [owise] .
+
+  op loopSweepSaid : -> Sayings .
+  *** @stmt FR12.8e @d373e876 the sweep resolves Lore's answered findings and never a person's thread
+  *** @stmt FR12.15 @74c63a05 the sweep answers await-pr; blocked on unresolved threads it reports failed
+  *** @stmt FR12.32 @1a76d5aa one sweep reads each pull request once, its review threads afresh
+  *** @stmt FR12.19a @6ae1d515 the pull request upkept longest ago is started first
+  *** @stmt FR12.19c @75cb2ec8 every onboarded repository's webhook is ensured weekly
+  eq loopSweepSaid =
+    says("external-floor:FR12.8e", "a thread a person opened", "resolved by the sweep", "never") ;;
+    says("external-floor:FR12.15", "await-pr on an unresolved review thread", "reports", "failed") ;;
+    says("external-floor:FR12.27", "await-pr on an unresolved review thread", "reports", "review") ;;
+    says("external-floor:FR12.32", "one pr-ready-check sweep", "reads review threads", "afresh") ;;
+    says("external-floor:FR12.19", "the upkeep starts of one event", "order", "oldest first") ;;
+    says("external-floor:FR12.19", "the upkeep starts of one event", "at most", "3 per repository") ;;
+    says("external-floor:FR12.19a", "the upkeep starts of one event", "order", "upkept longest ago first") ;;
+    says("external-floor:FR12.19c", "the webhook-ensure sweep", "runs", "Mondays 03:00 UTC") .
+endm

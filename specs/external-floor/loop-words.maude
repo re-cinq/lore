@@ -1,0 +1,62 @@
+*** What the loop's file, stations and prompts hold: the statements its walk does not show.
+*** @spec external-floor spec.md#The+implementation-loop+pipeline
+mod EXTERNAL-FLOOR-LOOP-WORDS is
+  including EXTERNAL-FLOOR-REACHING .
+
+  vars SOUP : Soup .
+
+  op loopSaid : Soup -> Sayings .
+  *** @stmt FR12.1 @dd81d1c5 the loop is a floor pipeline file, shipped and seeded with the others
+  *** @stmt FR12.7 @ce26617f every agent is told the ticket's path; what its extras report is a produced value
+  *** @stmt FR12.7a @c8ff0317 an agent station whose prompt ends with a result line requires one
+  *** @stmt FR12.8 @01d9f8e1 open-pr opens a draft, produces pr_url and records it on the task
+  *** @stmt FR12.8a @3acb013e the draft body carries the default branch's pull request template
+  *** @stmt FR12.8b.1 @b046ec34 a conflict on .lore/dod.md keeps the branch's copy and never aborts
+  *** @stmt FR12.8b.2 @1e90938c a conflicting rebase is redone as one commit of the branch's net change
+  *** @stmt FR12.8b.3 @f2ea9e43 no shipped prompt names main as the branch to work against
+  eq loopSaid(theFiles SOUP) =
+    says("external-floor:FR12.1", "line implementation-loop", "is", "a shipped and seeded pipeline file") ;;
+    says("external-floor:FR12.7", "a loop agent", "works inside", "/workspace/target") ;;
+    says("external-floor:FR12.7a", "a station whose prompt ends with a result line", "result_required", "true") ;;
+    says("external-floor:FR12.7a", "station spec-tickets-decompose", "result_required", "unset") ;;
+    says("external-floor:FR12.8", "the pull request open-pr opens", "state", "draft") ;;
+    says("external-floor:FR12.8a", "the pull request template", "read on", "the default branch") ;;
+    says("external-floor:FR12.8b.1", "a conflict on .lore/dod.md", "keeps", "the branch tip's file") ;;
+    says("external-floor:FR12.8b.2", "a rebase that stops on a conflict", "redone as", "one commit") ;;
+    says("external-floor:FR12.8b.3", "a shipped prompt", "names the base branch", "<DEFAULT>") ;;
+    loopStationsSaid .
+  eq loopSaid(SOUP) = nothingSaid [owise] .
+
+  op loopStationsSaid : -> Sayings .
+  *** @stmt FR12.9 @296a8347 a branch with no commits or any refusal reports failed with the reason
+  *** @stmt FR12.10 @3fe46b58 a station that opens a pull request first finds the one open on the branch
+  *** @stmt FR12.11 @e8f4fc5b a pull request title is one line of at most 70 characters
+  *** @stmt FR12.12 @2ac7e6fb ready-for-review produces pr-body.md, a title and the coverage
+  *** @stmt FR12.13 @727fdb5a mark-ready rewrites the pull request, completes the sections and ends the draft
+  *** @stmt FR12.21 @2c9227b8 ready-for-review is a service station asking a small model, then deleting dod.md
+  *** @stmt FR12.21a @daf5dadb the description call asks for 8000 output tokens
+  *** @stmt FR12.14 @44072c14 both waits are human stations producing the CI values and the round brief
+  *** @stmt FR12.16 @1270bde3 a red verdict is stored as the round brief, output cut at 2500 characters
+  *** @stmt FR12.17 @737467a9 tdd-round, repair-build and fix-ci take the round brief as an optional file
+  *** @stmt FR12.33 @6e756a16 a branch's open pull request is found by its head in the repository itself
+  *** the numbers of FR12.3 and FR12.19b, whose rules carry their tags
+  eq loopStationsSaid =
+    says("external-floor:FR12.3", "the loop's budget", "tdd rounds", "12") ;;
+    says("external-floor:FR12.3", "the loop's budget", "repairs of a red await-ci", "2") ;;
+    says("external-floor:FR12.3", "the loop's budget", "conflict rebases", "6") ;;
+    says("external-floor:FR12.3", "the loop's budget", "behind syncs", "20") ;;
+    says("external-floor:FR12.3", "the loop's budget", "CI re-runs", "8") ;;
+    says("external-floor:FR12.3", "the loop's budget", "review fixes", "8") ;;
+    says("external-floor:FR12.19b", "upkeep runs of one pull request", "at most", "10") ;;
+    says("external-floor:FR12.9", "open-pr on a branch with no commits", "reports", "failed") ;;
+    says("external-floor:FR12.10", "a station with a pull request open on the branch", "opens", "no second one") ;;
+    says("external-floor:FR12.11", "a pull request title", "at most", "70 characters") ;;
+    says("external-floor:FR12.12", "ready-for-review's description", "produced as", "pr-body.md") ;;
+    says("external-floor:FR12.13", "mark-ready", "leaves the pull request", "out of draft") ;;
+    says("external-floor:FR12.21", "station ready-for-review", "kind", "service") ;;
+    says("external-floor:FR12.21a", "the description call", "output tokens", "8000") ;;
+    says("external-floor:FR12.14", "a loop wait", "station kind", "human") ;;
+    says("external-floor:FR12.16", "what the failed checks printed", "cut at", "2500 characters") ;;
+    says("external-floor:FR12.17", "the need round-brief.md", "required", "optional") ;;
+    says("external-floor:FR12.33", "a fork's branch of the same name", "is taken for the loop's", "no") .
+endm

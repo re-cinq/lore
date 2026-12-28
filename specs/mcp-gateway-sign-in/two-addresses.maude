@@ -1,0 +1,70 @@
+*** How the gateway reads its two addresses when it starts, and when it refuses to.
+*** @spec mcp-gateway-sign-in spec.md#The+two+addresses
+mod MCP-GATEWAY-SIGN-IN-TWO-ADDRESSES is
+  including MCP-GATEWAY-SIGN-IN-WHERE-TO-SIGN-IN .
+
+  op gatewayStarting : -> Fact [ctor] .
+  op gatewayRefused : Setting -> Fact [ctor] .
+
+  vars SCHEME : Scheme .
+  vars HOST : Host .
+  vars SPELLING : Spelling .
+  vars SETTING : Setting .
+  vars SOUP : Soup .
+  vars ONE TWO : Address .
+
+  op canonical : Address -> Address .
+  eq canonical(address(SCHEME, HOST, shouting)) = address(SCHEME, HOST, tidy) .
+  eq canonical(address(SCHEME, HOST, slashed)) = address(SCHEME, HOST, tidy) .
+  eq canonical(ONE) = ONE [owise] .
+
+  op isLocal : Host -> Bool .
+  eq isLocal(HOST) = HOST == localhost or HOST == loopback .
+
+  op acceptable : Address -> Bool .
+  eq acceptable(unset) = false .
+  eq acceptable(notUrl) = false .
+  eq acceptable(address(SCHEME, HOST, SPELLING)) =
+    (SCHEME == https or isLocal(HOST)) and SPELLING =/= withQuery and SPELLING =/= withFragment .
+
+  *** the setting an operator has to mend: missing while the other is set, or set to something not taken
+  op faulty : Setting Soup -> Bool .
+  ceq faulty(mcpUrl, env(mcpUrl, ONE) env(apiUrl, TWO) SOUP) = true
+    if not acceptable(ONE) /\ (ONE =/= unset or TWO =/= unset) .
+  ceq faulty(apiUrl, env(mcpUrl, TWO) env(apiUrl, ONE) SOUP) = true
+    if not acceptable(ONE) /\ (ONE =/= unset or TWO =/= unset) .
+  eq faulty(SETTING, SOUP) = false [owise] .
+
+  op startGateway : Soup -> Soup .
+  ceq startGateway(env(mcpUrl, ONE) env(apiUrl, TWO) SOUP) =
+    env(mcpUrl, ONE) env(apiUrl, TWO) gatewayUp held(mcpUrl, canonical(ONE)) held(apiUrl, canonical(TWO)) SOUP
+    if not faulty(mcpUrl, env(mcpUrl, ONE) env(apiUrl, TWO))
+      /\ not faulty(apiUrl, env(mcpUrl, ONE) env(apiUrl, TWO)) .
+
+  *** @stmt F8 @9e2a5619 refuses to start with one address or a bad one, naming the setting
+  crl [gateway-starts] : { gatewayStarting SOUP } => { startGateway(SOUP) }
+    if not faulty(mcpUrl, SOUP) /\ not faulty(apiUrl, SOUP) .
+  crl [gateway-refuses-to-start] : { gatewayStarting env(SETTING, ONE) SOUP } =>
+    { gatewayRefused(SETTING) env(SETTING, ONE) SOUP } if faulty(SETTING, env(SETTING, ONE) SOUP) .
+  eq holds("mcp-gateway-sign-in:F8", gatewayUp env(SETTING, ONE) SOUP) =
+    not faulty(SETTING, env(SETTING, ONE) SOUP) .
+  eq holds("mcp-gateway-sign-in:F8", gatewayRefused(SETTING) SOUP) = faulty(SETTING, SOUP) .
+  eq holds("mcp-gateway-sign-in:F8", SOUP) = true [owise] .
+
+  *** @stmt F7 @7ac62c07 addresses are kept canonical, and http is taken for localhost and 127.0.0.1
+  eq holds("mcp-gateway-sign-in:F7", held(SETTING, address(SCHEME, HOST, shouting)) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F7", held(SETTING, address(SCHEME, HOST, slashed)) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F7", gatewayRefused(SETTING) env(SETTING, address(http, localhost, tidy)) SOUP)
+    = false .
+  eq holds("mcp-gateway-sign-in:F7", gatewayRefused(SETTING) env(SETTING, address(http, loopback, tidy)) SOUP)
+    = false .
+  eq holds("mcp-gateway-sign-in:F7", SOUP) = true [owise] .
+
+  eq say(gatewayStarting) = "" .
+  eq say(gatewayRefused(mcpUrl)) = "The gateway refuses to start and names LORE_MCP_PUBLIC_URL." .
+  eq say(gatewayRefused(apiUrl)) = "The gateway refuses to start and names LORE_API_PUBLIC_URL." .
+  eq act('gateway-starts) = "The gateway starts." .
+  eq act('gateway-refuses-to-start) = "The gateway is started." .
+  eq claim("mcp-gateway-sign-in:F7") = "addresses are kept canonical, and local http is taken." .
+  eq claim("mcp-gateway-sign-in:F8") = "the gateway does not start on one address or a bad one, and names it." .
+endm

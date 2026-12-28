@@ -1,0 +1,78 @@
+*** Plan's tasks on the loop: the executor's removal, its last runs and the lines deleted with it.
+*** @spec external-floor spec.md#Spec-tasks+on+the+implementation+loop
+mod EXTERNAL-FLOOR-SPEC-TASKS is
+  including EXTERNAL-FLOOR-LOOP-DRIVER .
+  including EXTERNAL-FLOOR-REACHING .
+
+  ops pendingSpecRow rowSettledByHand rowDispatched : -> Fact [ctor] .
+  op planTask : Ticket -> Fact [ctor] .
+  op parkedNoCluster : Ticket -> Fact [ctor] .
+  ops removedTypeAsked removedTypeRefused removedTypeTask : -> Fact [ctor] .
+  ops loreLabelled queuedMedium madeATask : -> Fact [ctor] .
+  ops prCannotOpen needsHumanHelp escalationRun : -> Fact [ctor] .
+
+  vars TICKET : Ticket .
+  vars OUTCOME : DriverEnd .
+  vars SOUP : Soup .
+
+  *** FR15.0 parks an unclaimed plan's task "instead of deferring it", and comments without the label
+  eq amendedBy("external-floor:FR13.9") = "external-floor:FR15.0" .
+
+  ceq ticketAfter(endUnclaimed, TICKET, planTask(TICKET) SOUP) = parkedNoCluster(TICKET) commented(TICKET)
+    if not withdrawn("external-floor:FR13.9", SOUP) .
+  ceq ticketAfter(endThreads, TICKET, planTask(TICKET) SOUP) = commented(TICKET)
+    if not withdrawn("external-floor:FR13.9", SOUP) .
+
+  *** @stmt FR15.0 @53240a04 no executor: tasks are tickets, queued only where the loop is on; its last runs settle
+  rl [spec-row-is-settled-by-hand] : { pendingSpecRow SOUP } => { rowSettledByHand SOUP } .
+  eq holds("external-floor:FR15.0", rowDispatched SOUP) = false .
+  eq holds("external-floor:FR15.0", loopOff taskPending(TICKET) SOUP) = false .
+  eq holds("external-floor:FR15.0", planTask(TICKET) ticketSettled(TICKET, OUTCOME) labelled(TICKET) SOUP) = false .
+  eq holds("external-floor:FR15.0", planTask(TICKET) ticketSettled(TICKET, endUnclaimed) SOUP) =
+    has(parkedNoCluster(TICKET), SOUP) and not has(deferredTicket(TICKET), SOUP) .
+  eq holds("external-floor:FR15.0", SOUP) = true [owise] .
+
+  *** @stmt FR15.6 @37e83db7 the implementation and general lines are gone; a labelled issue joins the backlog
+  rl [removed-type-is-refused] : { removedTypeAsked SOUP } => { removedTypeRefused SOUP } .
+  rl [labelled-issue-is-queued] : { loreLabelled SOUP } => { queuedMedium SOUP } .
+  eq holds("external-floor:FR15.6", removedTypeTask SOUP) = false .
+  eq holds("external-floor:FR15.6", madeATask SOUP) = false .
+  eq holds("external-floor:FR15.6", SOUP) = true [owise] .
+
+  *** @stmt FR15.7 @b1684308 no escalation line: a task whose pull request cannot open is parked needs-human-help
+  rl [task-pr-cannot-be-opened] : { prCannotOpen SOUP } => { needsHumanHelp SOUP } .
+  eq holds("external-floor:FR15.7", escalationRun SOUP) = false .
+  eq holds("external-floor:FR15.7", SOUP) = true [owise] .
+
+  op specTasksSaid : Soup -> Sayings .
+  eq specTasksSaid(theFiles SOUP) =
+    says("external-floor:FR15.0", "the spec-task executor", "exists", "no") ;;
+    says("external-floor:FR15.0", "a task issue", "filed with", "a priority label") ;;
+    says("external-floor:FR15.0", "a plan's task issues", "queued by the loop", "one at a time, by priority") ;;
+    says("external-floor:FR15.6", "the implementation and general lines", "exist", "no") ;;
+    says("external-floor:FR15.7", "the escalation line", "exists", "no") .
+  eq specTasksSaid(SOUP) = nothingSaid [owise] .
+
+  eq say(rowDispatched) = "The pending row is dispatched." .
+  eq say(removedTypeTask) = "A task of a removed type is created." .
+  eq say(madeATask) = "The labelled issue becomes a task." .
+  eq say(escalationRun) = "An escalation run starts." .
+  eq say(pendingSpecRow) = "A spec-task row is left pending." .
+  eq say(rowSettledByHand) = "A person settles the pending row." .
+  eq say(planTask(TICKET)) = "The run is one the executor started for a plan's task." .
+  eq say(parkedNoCluster(TICKET)) = "The plan's task is parked." .
+  eq say(removedTypeAsked) = "A task of a removed type is asked for." .
+  eq say(removedTypeRefused) = "The type is refused." .
+  eq say(loreLabelled) = "An issue is labelled lore." .
+  eq say(queuedMedium) = "The issue is queued at priority:medium." .
+  eq say(prCannotOpen) = "A task's pull request cannot be opened." .
+  eq say(needsHumanHelp) = "The task is parked needs-human-help." .
+  eq act('spec-row-is-settled-by-hand) = "A person claims and completes the row." .
+  eq act('removed-type-is-refused) = "Creation refuses the type." .
+  eq act('labelled-issue-is-queued) = "The issue joins the backlog." .
+  eq act('task-pr-cannot-be-opened) = "The task is parked." .
+
+  eq claim("external-floor:FR15.0") = "nothing dispatches a plan's task but the loop, which parks, not defers." .
+  eq claim("external-floor:FR15.6") = "a removed type makes no task, and a labelled issue joins the backlog." .
+  eq claim("external-floor:FR15.7") = "no escalation run is started." .
+endm

@@ -1,0 +1,49 @@
+*** The operator replaces the floor's signing key, and later drops the old one.
+*** @spec visit-gateway-token spec.md#Rotation
+mod VISIT-GATEWAY-TOKEN-ROTATION is
+  including VISIT-GATEWAY-TOKEN-PUBLIC-KEY .
+
+  op spare : Key -> Fact [ctor] .
+  *** a key taken out of the set: minutes since, and how long after it had stopped signing
+  op removed : Key Nat Nat -> Fact [ctor] .
+
+  vars SERVICE : Service .
+  vars KEY NEXT : Key .
+  vars FLAW : Flaw .
+  vars VISIT : Visit .
+  vars AGE STOPPED : Nat .
+  vars SOUP : Soup .
+
+  eq ageOne(removed(KEY, AGE, STOPPED)) = removed(KEY, later(AGE), STOPPED) .
+
+  *** the longest visit deadline, in minutes
+  op longestDeadline : -> Nat .
+  eq longestDeadline = 60 .
+
+  rl [operator-rotates-key] : { spare(NEXT) signingKey(KEY) SOUP } =>
+    { signingKey(NEXT) retired(KEY, 0) forget(SOUP) } .
+  crl [operator-removes-retired-key] : { retired(KEY, AGE) SOUP } => { removed(KEY, 0, AGE) forget(SOUP) }
+    if AGE >= longestDeadline .
+
+  *** @stmt F24 @bb16be49 after a rotation, tokens of the old key still verify
+  ceq holds("visit-gateway-token:F24",
+      retired(KEY, AGE) heard(SERVICE, probe(sound, KEY), VISIT, "signature") SOUP) = false
+    if AGE < longestDeadline .
+  eq holds("visit-gateway-token:F24", SOUP) = true [owise] .
+  *** @stmt F25 @d1609b67 a key leaves the retired list no sooner than the longest deadline after it stopped
+  ceq holds("visit-gateway-token:F25", removed(KEY, AGE, STOPPED) SOUP) = false if STOPPED < longestDeadline .
+  eq holds("visit-gateway-token:F25", SOUP) = true [owise] .
+  *** @stmt F26 @17072d6b a removed key stops verifying within six minutes on every service
+  ceq holds("visit-gateway-token:F26",
+      removed(KEY, AGE, STOPPED) heard(SERVICE, probe(FLAW, KEY), VISIT, "ok") SOUP) = false
+    if AGE >= 6 .
+  eq holds("visit-gateway-token:F26", SOUP) = true [owise] .
+
+  eq say(spare(KEY)) = "" .
+  eq say(removed(KEY, AGE, STOPPED)) = "The old key was taken out of the set " + string(AGE, 10) + " minutes ago." .
+  eq act('operator-rotates-key) = "The operator rotates the floor's key." .
+  eq act('operator-removes-retired-key) = "The operator removes the retired key." .
+  eq claim("visit-gateway-token:F24") = "tokens of the old key verify until they expire." .
+  eq claim("visit-gateway-token:F25") = "a retired key is kept for the longest visit deadline." .
+  eq claim("visit-gateway-token:F26") = "a removed key stops verifying within six minutes." .
+endm

@@ -1,0 +1,186 @@
+*** How the client trades its code for tokens, refreshes them, and loses them.
+*** @spec mcp-gateway-sign-in spec.md#The+client+trades
+mod MCP-GATEWAY-SIGN-IN-TOKENS is
+  including MCP-GATEWAY-SIGN-IN-REGISTRATION .
+
+  sorts Trade Age Life Session .
+  ops rightly wrongVerifier wrongClient wrongRedirect : -> Trade [ctor] .
+  ops fresh stale spent : -> Age [ctor] .
+  ops live revoked : -> Life [ctor] .
+  ops running over : -> Session [ctor] .
+  op code : Age -> Fact [ctor] .
+  op row : Life -> Fact [ctor] .
+  op session : Session -> Fact [ctor] .
+  ops trading refusedGrant : Trade -> Fact [ctor] .
+  ops refreshGen works : Nat -> Fact [ctor] .
+  *** the user row's GitHub pair, audience and client; the client's use and the next registration
+  ops githubPair audience clientOnRow inUse unused registrationDue registrationDone deleted : -> Fact [ctor] .
+  *** bookkeeping: what happened on the way, so that a forbidden outcome can be seen
+  ops grantMade minutePassed wronglySpent lapsed replayed rightfulRefused : -> Fact [ctor] .
+  ops otherRefused removed spared : -> Fact [ctor] .
+
+  vars CLIENT : Client .
+  vars NAME : String .
+  vars BACK : Redirect .
+  vars HOW : Trade .
+  vars AGE : Age .
+  vars LIFE : Life .
+  vars SOUP : Soup .
+  vars GEN OLD : Nat .
+
+  eq rightfulRefused rightfulRefused = rightfulRefused .
+
+  op trade : Trade Soup -> Soup .
+  eq trade(rightly, code(fresh) SOUP) =
+    code(spent) row(live) session(running) refreshGen(1) works(1) githubPair audience clientOnRow grantMade SOUP .
+  eq trade(HOW, code(fresh) SOUP) = code(spent) wronglySpent refusedGrant(HOW) SOUP [owise] .
+  eq trade(HOW, code(AGE) SOUP) = code(AGE) refusedGrant(HOW) SOUP [owise] .
+
+  *** @stmt F26 @1c13b7b5 a code is traded once, and not after its minute
+  *** @stmt F27 @70c9160b a code presented wrongly is refused invalid_grant and is spent
+  rl [client-presents-code] : { trading(HOW) SOUP } => { trade(HOW, SOUP) } .
+  rl [code-minute-passes] : { code(fresh) SOUP } => { code(stale) minutePassed SOUP } .
+  eq holds("mcp-gateway-sign-in:F26", grantMade grantMade SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F26", grantMade minutePassed SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F26", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F27", grantMade wronglySpent SOUP) = false .
+  ceq holds("mcp-gateway-sign-in:F27", refusedGrant(HOW) code(fresh) SOUP) = false if HOW =/= rightly .
+  eq holds("mcp-gateway-sign-in:F27", SOUP) = true [owise] .
+
+  op refresh : Soup -> Soup .
+  eq refresh(row(live) session(running) refreshGen(GEN) works(OLD) SOUP) =
+    row(live) session(running) refreshGen(s GEN) works(s GEN) SOUP .
+  eq refresh(row(live) session(running) refreshGen(GEN) SOUP) =
+    row(live) session(running) refreshGen(s GEN) works(s GEN) SOUP [owise] .
+  eq refresh(SOUP) = rightfulRefused SOUP [owise] .
+
+  *** @stmt F29 @499dd274 the access token is a user row holding the GitHub pair, the audience and the client
+  eq holds("mcp-gateway-sign-in:F29", grantMade SOUP) =
+    has(githubPair, SOUP) and has(audience, SOUP) and has(clientOnRow, SOUP) .
+  eq holds("mcp-gateway-sign-in:F29", SOUP) = true [owise] .
+  *** @stmt F30 @c2e7927e a refresh gives new tokens on the same row and the old access token stops
+  *** @stmt F32 @6104b41e access lapses after an hour, refreshes are answered until the session length is over
+  *** bounded: three generations of tokens are enough to show every case
+  crl [client-refreshes] : { row(LIFE) refreshGen(GEN) SOUP } => { refresh(row(LIFE) refreshGen(GEN) SOUP) }
+    if GEN < 3 .
+  rl [access-hour-passes] : { works(GEN) SOUP } => { lapsed SOUP } .
+  rl [session-length-ends] : { session(running) SOUP } => { session(over) SOUP } .
+  ceq holds("mcp-gateway-sign-in:F30", works(GEN) refreshGen(OLD) SOUP) = false if GEN =/= OLD .
+  eq holds("mcp-gateway-sign-in:F30", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F32", rightfulRefused row(live) session(running) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F32", SOUP) = true [owise] .
+
+  op stopAccess : Soup -> Soup .
+  eq stopAccess(works(GEN) SOUP) = SOUP .
+  eq stopAccess(SOUP) = SOUP [owise] .
+
+  *** @stmt F31 @5edfa4a8 a refresh token used a second time is refused and ends the grant
+  crl [spent-refresh-comes-back] : { row(LIFE) refreshGen(GEN) SOUP } =>
+    { row(revoked) refreshGen(GEN) replayed stopAccess(SOUP) } if GEN > 1 /\ not has(replayed, SOUP) .
+  eq holds("mcp-gateway-sign-in:F31", replayed row(live) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F31", replayed works(GEN) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F31", SOUP) = true [owise] .
+
+  *** @stmt F33 @71ce31fd a refresh is refused for another client or once the person's row was revoked
+  crl [other-client-presents-refresh] : { row(live) SOUP } => { row(live) otherRefused SOUP }
+    if not has(otherRefused, SOUP) .
+  rl [person-is-removed] : { row(live) SOUP } => { row(revoked) removed stopAccess(SOUP) } .
+  eq holds("mcp-gateway-sign-in:F33", removed works(GEN) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F33", removed row(live) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F33", SOUP) = true [owise] .
+
+  *** @stmt F34 @98238d3c the GitHub pair stays while the grant runs, though the access token lapses
+  eq holds("mcp-gateway-sign-in:F34", row(live) session(running) SOUP) = has(githubPair, SOUP) .
+  eq holds("mcp-gateway-sign-in:F34", SOUP) = true [owise] .
+
+  op grantRuns : Soup -> Bool .
+  eq grantRuns(row(live) session(running) SOUP) = true .
+  eq grantRuns(SOUP) = false [owise] .
+
+  *** @stmt F35 @0efe7527 a client unused for 30 days is deleted at the next registration unless a grant runs
+  crl [thirty-days-pass] : { inUse SOUP } => { unused SOUP } if has(registrationDue, SOUP) .
+  op sweep : Soup -> Soup .
+  ceq sweep(unused stored(CLIENT, NAME, BACK) SOUP) = deleted SOUP if not grantRuns(SOUP) .
+  eq sweep(unused SOUP) = unused spared SOUP [owise] .
+  eq sweep(SOUP) = SOUP [owise] .
+  rl [next-registration] : { registrationDue SOUP } => { registrationDone sweep(SOUP) } .
+  eq holds("mcp-gateway-sign-in:F35", deleted row(live) session(running) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F35", registrationDone unused stored(CLIENT, NAME, BACK) SOUP) =
+    has(spared, SOUP) .
+  eq holds("mcp-gateway-sign-in:F35", SOUP) = true [owise] .
+
+  *** @stmt F25 @d0b8a077 a code with its client, redirect and verifier is answered 200 with the tokens
+  *** @stmt F28 @93195d9e unregistered client, other resource, missing verifier and other grant each have their error
+  op tokensSaid : Soup -> Sayings .
+  eq tokensSaid(code(AGE) SOUP) =
+    token("F25", "the right code", "status", "200") ;; token("F25", "the right code", "token_type", "Bearer") ;;
+    token("F25", "the right code", "access_token", "for the person") ;;
+    token("F25", "the right code", "refresh_token", "given") ;;
+    token("F25", "the right code", "expires_in", "3600") ;;
+    token("F25", "the right code", "scope", "offline_access") ;;
+    token("F25", "the right code", "Cache-Control", "no-store") ;;
+    refusal("F28", "an unregistered client", "401", "invalid_client") ;;
+    refusal("F28", "another resource", "400", "invalid_target") ;;
+    refusal("F28", "a missing verifier", "400", "invalid_request") ;;
+    refusal("F28", "another grant type", "400", "unsupported_grant_type") ;;
+    refusal("F33", "another client's refresh token", "400", "invalid_grant") ;;
+    answersTo("mcp-gateway-sign-in:F29", "a row with an audience", "lore-api's bearer check", "answer", "refused") .
+  eq tokensSaid(SOUP) = nothingSaid [owise] .
+
+  op token : String String String String -> Saying .
+  vars ONE TWO THREE FOUR : String .
+  eq token(ONE, TWO, THREE, FOUR) =
+    answersTo("mcp-gateway-sign-in:" + ONE, TWO, "POST /api/oauth/token", THREE, FOUR) .
+  op refusal : String String String String -> Sayings .
+  eq refusal(ONE, TWO, THREE, FOUR) = token(ONE, TWO, "status", THREE) ;; token(ONE, TWO, "error", FOUR) .
+
+  eq say(code(fresh)) = "A one-time code is issued." .
+  eq say(code(spent)) = "The code is spent." .
+  eq say(code(stale)) = "The code is more than a minute old." .
+  eq say(trading(HOW)) = "" .
+  eq say(refusedGrant(HOW)) = "The code is refused." .
+  eq say(row(live)) = "The grant's row is live." .
+  eq say(row(revoked)) = "The grant's row is revoked." .
+  eq say(session(running)) = "" .
+  eq say(session(over)) = "The session length is over." .
+  eq say(refreshGen(GEN)) = "Refresh token " + string(GEN, 10) + " is the latest." .
+  eq say(works(GEN)) = "Access token " + string(GEN, 10) + " works." .
+  eq say(githubPair) = "" .
+  eq say(audience) = "" .
+  eq say(clientOnRow) = "" .
+  eq say(inUse) = "" .
+  eq say(unused) = "The client is unused for 30 days." .
+  eq say(registrationDue) = "" .
+  eq say(registrationDone) = "Another client registers." .
+  eq say(deleted) = "The unused client is deleted." .
+  eq say(spared) = "The unused client is kept for its grant." .
+  eq say(grantMade) = "A grant is made." .
+  eq say(minutePassed) = "" .
+  eq say(wronglySpent) = "" .
+  eq say(lapsed) = "The access token lapses." .
+  eq say(replayed) = "A spent refresh token comes back." .
+  eq say(rightfulRefused) = "The client's refresh is refused." .
+  eq say(otherRefused) = "Another client's refresh is refused." .
+  eq say(removed) = "The person is removed." .
+  eq act('client-presents-code) = "The client presents the code." .
+  eq act('code-minute-passes) = "The code's minute passes." .
+  eq act('client-refreshes) = "The client presents its latest refresh token." .
+  eq act('access-hour-passes) = "An hour passes." .
+  eq act('session-length-ends) = "The org's session length ends." .
+  eq act('spent-refresh-comes-back) = "A spent refresh token is presented again." .
+  eq act('other-client-presents-refresh) = "Another client presents the refresh token." .
+  eq act('person-is-removed) = "The person's row is revoked." .
+  eq act('thirty-days-pass) = "30 days pass with no sign-in." .
+  eq act('next-registration) = "The next registration arrives." .
+  eq claim("mcp-gateway-sign-in:F26") = "no grant is made twice or after the code's minute." .
+  eq claim("mcp-gateway-sign-in:F27") = "a code presented wrongly is spent and gives no grant." .
+  eq claim("mcp-gateway-sign-in:F29") = "a grant's row holds the GitHub pair, the audience and the client." .
+  eq claim("mcp-gateway-sign-in:F30") = "only the newest access token works." .
+  eq claim("mcp-gateway-sign-in:F31") = "a spent refresh token coming back ends the grant." .
+  eq claim("mcp-gateway-sign-in:F32") = "a running session is not refused a refresh by its own client." .
+  eq claim("mcp-gateway-sign-in:F33") = "a removed person keeps no grant." .
+  eq claim("mcp-gateway-sign-in:F34") = "a running grant keeps its GitHub pair." .
+  eq claim("mcp-gateway-sign-in:F35") = "an unused client goes at the next registration unless its grant runs." .
+  eq scenario("mcp-gateway-sign-in:F32") =
+    refresh(row(live) session(over) refreshGen(1)) == rightfulRefused row(live) session(over) refreshGen(1) .
+endm

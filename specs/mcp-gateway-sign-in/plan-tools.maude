@@ -1,0 +1,142 @@
+*** The plan tools a signed-in person has: listing, creating and the steps of the planning flow.
+*** @spec mcp-gateway-sign-in spec.md#The+gateway+serves
+mod MCP-GATEWAY-SIGN-IN-PLAN-TOOLS is
+  including SOUP .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Repo Step Intent Words .
+  ops onboarded notOnboarded : -> Repo [ctor] .
+  ops draft refine prototype validate approve reopen : -> Step [ctor] .
+  ops someIntent noIntent unreadable : -> Intent [ctor] .
+  ops callerWords noWords : -> Words [ctor] .
+  ops listing creating : Repo -> Fact [ctor] .
+  op stepping : Step -> Fact [ctor] .
+  op drafting : Words Intent -> Fact [ctor] .
+  op brief : Words Intent String -> Fact [ctor] .
+  op askedAs : String -> Fact [ctor] .
+  ops listed planMade runStarted planAnswered toldMade toldNothing toldLook noList
+    intentLost storyLost toldIntent toldStory : -> Fact [ctor] .
+
+  vars REPO : Repo .
+  vars STEP : Step .
+  vars INTENT : Intent .
+  vars WORDS : Words .
+  vars NAME PROPERTY VALUE : String .
+  vars SOUP : Soup .
+
+  *** @stmt F63 @b89ef1d4 lore_plan_list lists a repository's plans and starts no run
+  *** @stmt F65 @f94f58a4 both tools use the name Lore holds; a repository not onboarded gets nothing
+  rl [plans-are-listed] : { listing(onboarded) SOUP } => { askedAs("held name") listed SOUP } .
+  rl [list-of-unknown-repository] : { listing(notOnboarded) SOUP } => { noList SOUP } .
+  rl [create-in-unknown-repository] : { creating(notOnboarded) SOUP } => { toldNothing SOUP } .
+  eq holds("mcp-gateway-sign-in:F63", listed runStarted SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F63", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F65", askedAs(NAME) SOUP) = NAME == "held name" .
+  eq holds("mcp-gateway-sign-in:F65", noList planMade SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F65", SOUP) = true [owise] .
+
+  *** @stmt F64 @c4d0129c lore_plan_create makes the plan, starts no run, and names what did not arrive
+  *** @stmt F66 @01acb7d2 the new plan is asked for once, and with no answer the person is sent to look
+  rl [plan-is-created] : { creating(onboarded) SOUP } => { askedAs("held name") planMade SOUP } .
+  rl [intent-is-refused] : { creating(onboarded) SOUP } =>
+    { askedAs("held name") planMade intentLost storyLost toldMade toldIntent toldStory SOUP } .
+  rl [story-link-is-refused] : { creating(onboarded) SOUP } =>
+    { askedAs("held name") planMade storyLost toldMade toldStory SOUP } .
+  rl [new-plan-is-refused] : { creating(onboarded) SOUP } => { askedAs("held name") toldNothing SOUP } .
+  rl [new-plan-unanswered-but-made] : { creating(onboarded) SOUP } =>
+    { askedAs("held name") planMade toldLook SOUP } .
+  rl [new-plan-unanswered-and-not-made] : { creating(onboarded) SOUP } => { askedAs("held name") toldLook SOUP } .
+  eq holds("mcp-gateway-sign-in:F64", planMade runStarted SOUP) = false .
+  ceq holds("mcp-gateway-sign-in:F64", intentLost SOUP) = false
+    if not (has(toldMade, SOUP) and has(toldIntent, SOUP)) .
+  ceq holds("mcp-gateway-sign-in:F64", storyLost SOUP) = false
+    if not (has(toldMade, SOUP) and has(toldStory, SOUP)) .
+  eq holds("mcp-gateway-sign-in:F64", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F66", planMade planMade SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F66", SOUP) = true [owise] .
+
+  op starts : Step -> Bool .
+  eq starts(STEP) = STEP =/= approve and STEP =/= reopen .
+
+  *** @stmt F67 @4192f8d4 each step is asked once under the held name and says what to follow or where to look
+  *** @stmt F69 @b0c5f68c a refused step starts nothing, and with no answer no second ask
+  crl [step-starts-a-run] : { stepping(STEP) SOUP } => { askedAs("held name") runStarted SOUP } if starts(STEP) .
+  crl [step-answers-the-plan] : { stepping(STEP) SOUP } =>
+    { askedAs("held name") planAnswered toldLook SOUP } if not starts(STEP) .
+  rl [step-is-refused] : { stepping(STEP) SOUP } => { askedAs("held name") toldNothing SOUP } .
+  rl [step-unanswered] : { stepping(STEP) SOUP } => { askedAs("held name") toldLook SOUP } .
+  eq holds("mcp-gateway-sign-in:F67", planAnswered runStarted SOUP) = false .
+  ceq holds("mcp-gateway-sign-in:F67", planAnswered SOUP) = false if not has(toldLook, SOUP) .
+  eq holds("mcp-gateway-sign-in:F67", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F69", toldNothing runStarted SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F69", runStarted runStarted SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F69", SOUP) = true [owise] .
+
+  op firstDraft : Words Intent -> Soup .
+  eq firstDraft(callerWords, INTENT) = brief(callerWords, INTENT, "the caller's words") runStarted .
+  eq firstDraft(noWords, someIntent) = brief(noWords, someIntent, "the plan's intent") runStarted .
+  eq firstDraft(noWords, noIntent) = brief(noWords, noIntent, "empty") runStarted .
+  eq firstDraft(noWords, unreadable) = toldNothing .
+
+  *** @stmt F68 @b6f3b99e the first draft starts from the caller's words, else the intent, else not at all
+  rl [first-draft-is-asked] : { drafting(WORDS, INTENT) SOUP } => { firstDraft(WORDS, INTENT) SOUP } .
+  eq holds("mcp-gateway-sign-in:F68", brief(WORDS, INTENT, "empty") SOUP) = INTENT == noIntent .
+  eq holds("mcp-gateway-sign-in:F68", brief(callerWords, INTENT, NAME) SOUP) = NAME == "the caller's words" .
+  eq holds("mcp-gateway-sign-in:F68", SOUP) = true [owise] .
+
+  *** @stmt F70 @f2d8710e run-starting tools say they are paid and ask a yes first; approval is costliest
+  op planSaid : Soup -> Sayings .
+  eq planSaid(stepping(STEP) SOUP) = descriptions .
+  eq planSaid(SOUP) = nothingSaid [owise] .
+
+  op descriptions : -> Sayings .
+  eq descriptions =
+    described("of every run-starting tool", "paid model calls, ask the person's yes first") ;;
+    described("of lore_plan_approve", "costliest step, tickets only after the spec merge") ;;
+    answersTo("mcp-gateway-sign-in:F70", "a signed-in person", "approve and reopen", "recorded as",
+      "their own login") .
+  op described : String String -> Saying .
+  eq described(PROPERTY, VALUE) =
+    answersTo("mcp-gateway-sign-in:F70", "a signed-in person", "tools/list", PROPERTY, VALUE) .
+
+  eq say(listing(REPO)) = "" .
+  eq say(creating(REPO)) = "" .
+  eq say(stepping(STEP)) = "" .
+  eq say(drafting(WORDS, INTENT)) = "" .
+  eq say(brief(WORDS, INTENT, NAME)) = "The draft's brief is " + NAME + "." .
+  eq say(askedAs(NAME)) = "lore-api is asked under the " + NAME + "." .
+  eq say(listed) = "The plans are listed." .
+  eq say(planMade) = "A plan is made." .
+  eq say(runStarted) = "A planning run starts." .
+  eq say(planAnswered) = "lore-api answers with the plan." .
+  eq say(toldMade) = "The caller is told the plan that was made." .
+  eq say(toldNothing) = "The caller is told nothing was done." .
+  eq say(toldLook) = "The caller is told where to look." .
+  eq say(noList) = "No list is given." .
+  eq say(intentLost) = "The intent does not arrive." .
+  eq say(storyLost) = "The story is not linked." .
+  eq say(toldIntent) = "The caller is told the intent is missing." .
+  eq say(toldStory) = "The caller is told the story is not linked." .
+  eq act('plans-are-listed) = "The person lists a repository's plans." .
+  eq act('list-of-unknown-repository) = "The person lists a repository Lore has not onboarded." .
+  eq act('create-in-unknown-repository) = "The person creates a plan in a repository Lore has not onboarded." .
+  eq act('plan-is-created) = "The person creates a plan." .
+  eq act('intent-is-refused) = "lore-api makes the plan and refuses its intent." .
+  eq act('story-link-is-refused) = "lore-api makes the plan and refuses the story link." .
+  eq act('new-plan-is-refused) = "lore-api refuses the new plan." .
+  eq act('new-plan-unanswered-but-made) = "lore-api makes the plan and no answer comes." .
+  eq act('new-plan-unanswered-and-not-made) = "No answer comes and no plan is made." .
+  eq act('step-starts-a-run) = "The person takes a step that starts a run." .
+  eq act('step-answers-the-plan) = "The person approves or reopens." .
+  eq act('step-is-refused) = "lore-api refuses the step." .
+  eq act('step-unanswered) = "No answer comes for the step." .
+  eq act('first-draft-is-asked) = "The person asks for a first draft." .
+  eq claim("mcp-gateway-sign-in:F63") = "listing starts no run." .
+  eq claim("mcp-gateway-sign-in:F64") = "what did not arrive is named with the plan made." .
+  eq claim("mcp-gateway-sign-in:F65") = "lore-api is asked under the name Lore holds." .
+  eq claim("mcp-gateway-sign-in:F66") = "one call makes at most one plan." .
+  eq claim("mcp-gateway-sign-in:F67") = "a step answered with no run says where to look." .
+  eq claim("mcp-gateway-sign-in:F68") = "an empty brief is used only where the plan has no intent." .
+  eq claim("mcp-gateway-sign-in:F69") = "one call starts at most one run, a refused one none." .
+endm

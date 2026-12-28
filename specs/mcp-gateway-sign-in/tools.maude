@@ -1,0 +1,139 @@
+*** What a signed-in person's calls carry, which tools they reach, and where Lore's cluster puts the gateway.
+*** @spec mcp-gateway-sign-in spec.md#The+gateway+serves
+mod MCP-GATEWAY-SIGN-IN-TOOLS is
+  including MCP-GATEWAY-SIGN-IN-ADMISSION .
+
+  sorts Credential Caller Tool .
+  ops exchangedToken gatewaysOwn ingestToken personsOwnToken : -> Credential [ctor] .
+  ops signedIn sharedCaller : -> Caller [ctor] .
+  ops planTool readingTool writeTool loreUpdate testRunner pairingSignIn pairingSignOut : -> Tool [ctor] .
+  op carried : Credential -> Fact [ctor] .
+  ops toolRan loreRefused : Bearer -> Fact [ctor] .
+  ops hostPaired refreshDue ownCallDue readCached : -> Fact [ctor] .
+  ops reading fromCache cached : Caller -> Fact [ctor] .
+  ops calls served notServed : Caller Tool -> Fact [ctor] .
+
+  vars WHO : Bearer .
+  vars CALLER : Caller .
+  vars TOOL : Tool .
+  vars SOUP : Soup .
+  vars NAME PROPERTY VALUE : String .
+
+  op serve : Bearer Soup -> Soup .
+  ceq serve(WHO, SOUP) = toolRan(WHO) carried(exchangedToken) if has(current(WHO), SOUP) .
+  eq serve(WHO, SOUP) = loreRefused(WHO) [owise] .
+
+  *** @stmt F38 @6b315439 lore-api serves the exchanged token until a refresh replaces its subject
+  *** @stmt F44 @c1ea3399 a person the gateway admitted runs tools with the exchanged token, paired host or not
+  crl [person-runs-a-tool] : { admitted(WHO) SOUP } => { admitted(WHO) serve(WHO, SOUP) SOUP }
+    if isPerson(WHO) /\ not has(toolRan(WHO), SOUP) /\ not has(loreRefused(WHO), SOUP) .
+  rl [subject-is-refreshed] : { refreshDue current(personOne) SOUP } => { current(personTwo) SOUP } .
+  eq holds("mcp-gateway-sign-in:F38", loreRefused(WHO) current(WHO) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F38", admitted(elsewhereBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F38", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F44", loreRefused(WHO) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F44", SOUP) = true [owise] .
+  eq scenario("mcp-gateway-sign-in:F38") =
+    serve(personOne, current(personOne)) == toolRan(personOne) carried(exchangedToken)
+    and serve(personOne, current(personTwo)) == loreRefused(personOne) .
+
+  *** @stmt F47 @30ff19cf lore-api gets the exchanged token, the gateway's own for its own calls, never ingest
+  rl [gateway-calls-for-itself] : { ownCallDue SOUP } => { carried(gatewaysOwn) SOUP } .
+  eq holds("mcp-gateway-sign-in:F47", carried(ingestToken) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F47", carried(personsOwnToken) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F47", SOUP) = true [owise] .
+
+  *** @stmt F52 @6de7a16a a call for a caller with a bearer of their own uses no shared read cache
+  op read : Caller Soup -> Soup .
+  eq read(sharedCaller, readCached SOUP) = fromCache(sharedCaller) .
+  eq read(sharedCaller, SOUP) = readCached cached(sharedCaller) [owise] .
+  eq read(signedIn, SOUP) = none .
+  rl [caller-reads] : { reading(CALLER) SOUP } => { read(CALLER, SOUP) SOUP } .
+  eq holds("mcp-gateway-sign-in:F52", fromCache(signedIn) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F52", cached(signedIn) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F52", SOUP) = true [owise] .
+
+  *** @stmt F46 @ced5839d people mode offers none of a developer's laptop
+  *** @stmt F55 @c1ed4aeb a signed-in person has the plan tools and reading, and no other tool
+  *** @stmt F59 @c256b69d tools are narrowed by the caller, not by the mode
+  op peopleTool : Tool -> Bool .
+  eq peopleTool(TOOL) = TOOL == planTool or TOOL == readingTool .
+  op serveTool : Caller Tool -> Fact .
+  ceq serveTool(signedIn, TOOL) = notServed(signedIn, TOOL) if not peopleTool(TOOL) .
+  eq serveTool(CALLER, TOOL) = served(CALLER, TOOL) [owise] .
+  rl [caller-calls-a-tool] : { calls(CALLER, TOOL) SOUP } => { serveTool(CALLER, TOOL) SOUP } .
+  eq holds("mcp-gateway-sign-in:F46", served(signedIn, loreUpdate) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F46", served(signedIn, testRunner) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F46", served(signedIn, pairingSignIn) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F46", served(signedIn, pairingSignOut) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F46", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F55", served(signedIn, TOOL) SOUP) = peopleTool(TOOL) .
+  eq holds("mcp-gateway-sign-in:F55", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F59", notServed(sharedCaller, TOOL) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F59", SOUP) = true [owise] .
+
+  *** @stmt F54 @1379e28b Lore's cluster runs a people gateway at one https address that lore-api is told
+  op loreCluster : -> Soup .
+  eq loreCluster = gatewayMode(peopleMode)
+    env(mcpUrl, address(https, gatewayHost, tidy)) env(apiUrl, address(https, apiHost, tidy))
+    apiEnv(mcpUrl, address(https, gatewayHost, tidy)) apiEnv(apiUrl, address(https, apiHost, tidy)) .
+  eq scenario("mcp-gateway-sign-in:F54") =
+    has(resource(address(https, gatewayHost, tidy)), startApi(loreCluster))
+    and has(held(mcpUrl, address(https, gatewayHost, tidy)), startGateway(loreCluster))
+    and has(held(apiUrl, address(https, apiHost, tidy)), startGateway(loreCluster)) .
+
+  *** @stmt F60 @a4612d8f a people gateway's instructions name only tools it offers
+  op toolsSaid : Soup -> Sayings .
+  eq toolsSaid(gatewayUp gatewayMode(peopleMode) SOUP) = personTools ;;
+    toldAtStart("names the plan tools", "yes") ;; toldAtStart("names a memory or episode write", "no") .
+  ceq toolsSaid(gatewayUp gatewayMode(full) SOUP) = personTools ;;
+    answersTo("mcp-gateway-sign-in:F59", "the static token", "tools/list", "tools", "every tool")
+    if offersSignIn(gatewayUp gatewayMode(full) SOUP) .
+  eq toolsSaid(SOUP) = nothingSaid [owise] .
+
+  op personTools : -> Sayings .
+  eq personTools =
+    listed("F55", "the plan tools", "listed") ;; listed("F55", "the reading tools", "listed") ;;
+    listed("F55", "memory and episode writes and deletes", "not listed") ;;
+    listed("F55", "onboard, ingest, retry, usage", "not listed") ;;
+    listed("F46", "lore_update, test runners, pairing sign-in", "not listed") ;;
+    listed("F59", "tools", "the people tools only") .
+
+  op listed : String String String -> Saying .
+  eq listed(NAME, PROPERTY, VALUE) =
+    answersTo("mcp-gateway-sign-in:" + NAME, "a signed-in person", "tools/list", PROPERTY, VALUE) .
+  op toldAtStart : String String -> Saying .
+  eq toldAtStart(PROPERTY, VALUE) =
+    answersTo("mcp-gateway-sign-in:F60", "a signed-in person", "initialize", PROPERTY, VALUE) .
+
+  op who : Caller -> String .
+  eq who(signedIn) = "A signed-in person" .
+  eq who(sharedCaller) = "The static token's caller" .
+
+  eq say(carried(exchangedToken)) = "lore-api is sent the exchanged token." .
+  eq say(carried(gatewaysOwn)) = "lore-api is sent the gateway's own token." .
+  eq say(toolRan(WHO)) = "A tool runs for " + named(WHO) + "." .
+  eq say(loreRefused(WHO)) = "lore-api refuses the exchanged token, so the admitted person's tool fails." .
+  eq say(hostPaired) = "The gateway's host holds a pairing sign-in." .
+  eq say(refreshDue) = "" .
+  eq say(ownCallDue) = "" .
+  eq say(readCached) = "" .
+  eq say(reading(CALLER)) = "" .
+  eq say(fromCache(CALLER)) = who(CALLER) + " is answered from the shared cache." .
+  eq say(cached(CALLER)) = who(CALLER) + " has an answer kept in the shared cache." .
+  eq say(calls(CALLER, TOOL)) = "" .
+  eq say(served(CALLER, TOOL)) = who(CALLER) + " is served a tool." .
+  eq say(notServed(CALLER, TOOL)) = who(CALLER) + " is not served a tool." .
+  eq act('person-runs-a-tool) = "The admitted person runs a tool." .
+  eq act('subject-is-refreshed) = "The client refreshes, which replaces the person's access token." .
+  eq act('gateway-calls-for-itself) = "The gateway makes a call of its own." .
+  eq act('caller-reads) = "A caller reads through the gateway." .
+  eq act('caller-calls-a-tool) = "A caller calls a tool." .
+  eq claim("mcp-gateway-sign-in:F38") = "lore-api serves the exchanged token while its subject stands." .
+  eq claim("mcp-gateway-sign-in:F44") = "a person the gateway admitted is not refused at their tools." .
+  eq claim("mcp-gateway-sign-in:F46") = "a signed-in person is served no laptop tool." .
+  eq claim("mcp-gateway-sign-in:F47") = "lore-api is never sent the ingest token or the person's own." .
+  eq claim("mcp-gateway-sign-in:F52") = "a signed-in person's read neither uses nor fills the shared cache." .
+  eq claim("mcp-gateway-sign-in:F55") = "a signed-in person is served only plan and reading tools." .
+  eq claim("mcp-gateway-sign-in:F59") = "the static token's caller is refused no tool." .
+endm

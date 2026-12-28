@@ -1,0 +1,153 @@
+*** What the gateway and lore-api accept and refuse.
+*** @spec visit-gateway-token spec.md#Verification
+mod VISIT-GATEWAY-TOKEN-VERIFICATION is
+  including VISIT-GATEWAY-TOKEN-PUBLIC-KEY .
+
+  op tries : Probe -> Fact [ctor] .
+  op recorded : Run Repo -> Fact [ctor] .
+
+  vars SERVICE : Service .
+  vars KEY OLD : Key .
+  vars KEYS : Keys .
+  vars FLAW : Flaw .
+  vars PROBE : Probe .
+  vars VISIT : Visit .
+  vars RUN : Run .
+  vars REPO : Repo .
+  vars CLAIMS : Claims .
+  vars AGE END : Nat .
+  vars SOUP : Soup .
+  vars TEXT VERDICT : String .
+
+  *** the token presented: the visit's own, with the probe's key id and flaw
+  op presented : Probe Claims -> Claims .
+  eq presented(probe(FLAW, KEY), (keyId(OLD), CLAIMS)) = flawed(FLAW, (keyId(KEY), CLAIMS)) .
+  op flawed : Flaw Claims -> Claims .
+  eq flawed(sound, CLAIMS) = CLAIMS .
+  eq flawed(otherAlg, (algorithm(TEXT), CLAIMS)) = algorithm("HS256"), CLAIMS .
+  eq flawed(badSignature, CLAIMS) = forged, CLAIMS .
+  eq flawed(otherIssuer, (issuer(TEXT), CLAIMS)) = issuer("https://elsewhere"), CLAIMS .
+  eq flawed(otherAudience, (audience(TEXT), CLAIMS)) = audience("other"), CLAIMS .
+  eq flawed(noRun, (runId(RUN), CLAIMS)) = CLAIMS .
+  eq flawed(otherRepo, (repoName(TEXT), CLAIMS)) = repoName("github.com/re/lib"), CLAIMS .
+
+  op lacking : Claims -> Bool .
+  eq lacking((subject(VISIT), runId(RUN), repoName(TEXT), scopeText(VERDICT), expires(END), CLAIMS)) = false .
+  eq lacking(CLAIMS) = true [owise] .
+  *** 30 seconds of clock difference and no more
+  op expired : Claims Soup -> Bool .
+  eq expired((expires(END), CLAIMS), SOUP) = seconds(nowOf(SOUP)) > END + 30 .
+  eq expired(CLAIMS, SOUP) = false [owise] .
+
+  op tokenVerdict : Service Claims Soup -> String .
+  ceq tokenVerdict(SERVICE, (keyId(KEY), CLAIMS), SOUP) = "signature" if not carries(algorithm("EdDSA"), CLAIMS) .
+  ceq tokenVerdict(SERVICE, (keyId(KEY), CLAIMS), SOUP) =
+    if keyVerdict(SERVICE, KEY, SOUP) =/= "ok" then keyVerdict(SERVICE, KEY, SOUP)
+    else if carries(forged, CLAIMS) then "signature"
+    else if not carries(issuer(floorApiUrl), CLAIMS) then "issuer"
+    else if not carries(audience("lore"), CLAIMS) then "audience"
+    else if lacking(CLAIMS) then "claims"
+    else if expired(CLAIMS, SOUP) then "expired" else "ok" fi fi fi fi fi fi
+    if carries(algorithm("EdDSA"), CLAIMS) .
+
+  *** the visit check and what it leaves behind; the section on a visit's end says both
+  op visitVerdict : Claims Soup -> String .
+  eq visitVerdict(CLAIMS, SOUP) = "ok" [owise] .
+  op visitRead : Claims Soup -> Soup .
+  eq visitRead(CLAIMS, SOUP) = SOUP [owise] .
+
+  op otherRepoRecorded : Claims Soup -> Bool .
+  eq otherRepoRecorded((runId(RUN), repoName(TEXT), CLAIMS), recorded(RUN, REPO) SOUP) = TEXT =/= lowered(REPO) .
+  *** with no record of the run, no repository is the recorded one
+  eq otherRepoRecorded(CLAIMS, SOUP) = true [owise] .
+
+  op apiVerdict : Claims Soup -> String .
+  eq apiVerdict(CLAIMS, SOUP) =
+    if tokenVerdict(loreApi, CLAIMS, SOUP) =/= "ok" then tokenVerdict(loreApi, CLAIMS, SOUP)
+    else if otherRepoRecorded(CLAIMS, SOUP) then "claims" else visitVerdict(CLAIMS, SOUP) fi fi .
+
+  op hasApi : Soup -> Bool .
+  eq hasApi(keySetHeld(loreApi, KEYS, AGE) SOUP) = true .
+  eq hasApi(SOUP) = false [owise] .
+
+  *** lore-api's answer to a token, on a soup whose key set it has already looked up
+  op atApi : Service Probe Visit Claims Soup -> Soup .
+  eq atApi(SERVICE, PROBE, VISIT, CLAIMS, SOUP) =
+    heard(SERVICE, PROBE, VISIT, apiVerdict(CLAIMS, SOUP))
+    (if tokenVerdict(loreApi, CLAIMS, SOUP) == "ok" and not otherRepoRecorded(CLAIMS, SOUP)
+     then visitRead(CLAIMS, SOUP) else SOUP fi) .
+
+  op answered : Service Probe Visit Claims Soup -> Soup .
+  eq answered(loreApi, probe(FLAW, KEY), VISIT, CLAIMS, SOUP) =
+    atApi(loreApi, probe(FLAW, KEY), VISIT, CLAIMS, refresh(loreApi, KEY, SOUP)) .
+  eq answered(mcpGateway, probe(FLAW, KEY), VISIT, CLAIMS, SOUP) =
+    forwarded(probe(FLAW, KEY), VISIT, CLAIMS, refresh(mcpGateway, KEY, SOUP)) .
+  op forwarded : Probe Visit Claims Soup -> Soup .
+  ceq forwarded(probe(FLAW, KEY), VISIT, CLAIMS, SOUP) =
+    atApi(mcpGateway, probe(FLAW, KEY), VISIT, CLAIMS, refresh(loreApi, KEY, SOUP))
+    if tokenVerdict(mcpGateway, CLAIMS, SOUP) == "ok" /\ hasApi(SOUP) .
+  eq forwarded(PROBE, VISIT, CLAIMS, SOUP) =
+    heard(mcpGateway, PROBE, VISIT, tokenVerdict(mcpGateway, CLAIMS, SOUP)) SOUP [owise] .
+
+  rl [service-is-called] :
+    { keySetHeld(SERVICE, KEYS, AGE) tries(PROBE) held(VISIT, CLAIMS) SOUP } =>
+    { answered(SERVICE, PROBE, VISIT, presented(PROBE, CLAIMS),
+        forget(keySetHeld(SERVICE, KEYS, AGE) tries(PROBE) held(VISIT, CLAIMS) SOUP)) } .
+
+  *** @stmt F27 @808631eb accepted only with a signature of a key of the set, and only EdDSA
+  ceq holds("visit-gateway-token:F27",
+      heard(SERVICE, probe(FLAW, KEY), VISIT, "ok") keySetHeld(SERVICE, KEYS, AGE) SOUP) = false
+    if FLAW == otherAlg or FLAW == badSignature or not inSet(KEY, KEYS) .
+  eq holds("visit-gateway-token:F27", SOUP) = true [owise] .
+  *** @stmt F28 @7f2b40ac another issuer is refused
+  eq holds("visit-gateway-token:F28", heard(SERVICE, probe(otherIssuer, KEY), VISIT, "ok") SOUP) = false .
+  eq holds("visit-gateway-token:F28", SOUP) = true [owise] .
+  *** @stmt F29 @83f2bc8c another audience is refused
+  eq holds("visit-gateway-token:F29", heard(SERVICE, probe(otherAudience, KEY), VISIT, "ok") SOUP) = false .
+  eq holds("visit-gateway-token:F29", SOUP) = true [owise] .
+  *** @stmt F30 @d0e474f7 an expired token is refused, with 30 seconds for clock difference
+  ceq holds("visit-gateway-token:F30", heard(SERVICE, PROBE, VISIT, "ok") held(VISIT, CLAIMS) SOUP) = false
+    if expired(CLAIMS, SOUP) .
+  ceq holds("visit-gateway-token:F30", heard(SERVICE, PROBE, VISIT, "expired") held(VISIT, CLAIMS) SOUP) = false
+    if not expired(CLAIMS, SOUP) .
+  eq holds("visit-gateway-token:F30", SOUP) = true [owise] .
+  *** @stmt F31 @ed6b807b a token lacking a required claim is refused
+  eq holds("visit-gateway-token:F31", heard(SERVICE, probe(noRun, KEY), VISIT, "ok") SOUP) = false .
+  eq holds("visit-gateway-token:F31", SOUP) = true [owise] .
+  *** @stmt F32 @d1d822c9 lore-api refuses a repo other than the one recorded for the run
+  ceq holds("visit-gateway-token:F32", heard(SERVICE, probe(otherRepo, KEY), VISIT, "ok") SOUP) = false
+    if SERVICE == loreApi or hasApi(SOUP) .
+  eq holds("visit-gateway-token:F32", SOUP) = true [owise] .
+
+  op listed : String -> Bool .
+  eq listed("signature") = true .
+  eq listed("issuer") = true .
+  eq listed("audience") = true .
+  eq listed("expired") = true .
+  eq listed("claims") = true .
+  eq listed("keys_unavailable") = true .
+  eq listed(TEXT) = false [owise] .
+
+  *** @stmt F33 @c9a9f058 a refused token is answered 401 with one reason from the list
+  ceq holds("visit-gateway-token:F33", heard(SERVICE, PROBE, VISIT, VERDICT) SOUP) = false
+    if VERDICT =/= "ok" /\ VERDICT =/= "visit_ended" /\ not listed(VERDICT) .
+  eq holds("visit-gateway-token:F33", SOUP) = true [owise] .
+  op refusalSaid : Soup -> Sayings .
+  eq refusalSaid(SOUP) = answers("visit-gateway-token:F33", "a refused gateway token", "status", "401") .
+  *** @stmt F52 @202f8915 the token check gives its own reasons; visit_ended comes from the visit check alone
+  ceq holds("visit-gateway-token:F52", heard(mcpGateway, PROBE, VISIT, "visit_ended") SOUP) = false
+    if not hasApi(SOUP) .
+  eq holds("visit-gateway-token:F52", SOUP) = true [owise] .
+
+  eq say(tries(PROBE)) = "" .
+  eq say(recorded(RUN, REPO)) = "" .
+  eq act('service-is-called) = "A caller presents a token." .
+  eq claim("visit-gateway-token:F27") = "only an EdDSA signature of a key in the set is accepted." .
+  eq claim("visit-gateway-token:F28") = "a token of another issuer is refused." .
+  eq claim("visit-gateway-token:F29") = "a token for another audience is refused." .
+  eq claim("visit-gateway-token:F30") = "a token is refused once expired by more than 30 seconds." .
+  eq claim("visit-gateway-token:F31") = "a token lacking a claim is refused." .
+  eq claim("visit-gateway-token:F32") = "lore-api refuses a repo that is not the run's." .
+  eq claim("visit-gateway-token:F33") = "a refusal gives a reason from the list." .
+  eq claim("visit-gateway-token:F52") = "the token check never says visit_ended." .
+endm

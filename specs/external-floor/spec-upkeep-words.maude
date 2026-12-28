@@ -1,0 +1,125 @@
+*** What the spec-upkeep line's detectors, agents and Loops tab say, and the words its walk is told in.
+*** @spec external-floor spec.md#The+spec-upkeep+pipeline
+mod EXTERNAL-FLOOR-SPEC-UPKEEP-WORDS is
+  including EXTERNAL-FLOOR-SPEC-UPKEEP .
+  including EXTERNAL-FLOOR-REACHING .
+
+  vars NODE : SpecNode .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  op specUpkeepSaid : Soup -> Sayings .
+  eq specUpkeepSaid(theFiles SOUP) = detectorsSaid ;; upkeepTickSaid .
+  eq specUpkeepSaid(SOUP) = upkeepRows(SOUP) [owise] .
+
+  op detectorsSaid : -> Sayings .
+  *** @stmt FR14.1 @8c88043a one weekly line keeps the specs, in place of spec-drift and spec-coverage-backfill
+  *** @stmt FR14.5 @a99e1f42 the detectors read the graph, call no model and take 3 specs a run
+  *** @stmt FR14.5b @0d291dd6 a station's read answered 429 waits and asks again, five attempts at most
+  *** @stmt FR14.6 @9d8a73e9 an unlinked statement is testable and untested; 25 a run at most
+  *** @stmt FR14.7 @9bd0bc29 each detector hands its findings to the agent as a brief
+  *** @stmt FR14.8 @0ca304fc detect-drift produces the drift brief and the count, zero included
+  *** @stmt FR14.10 @36209e7a one agent changes spec files only, drift then links; neither agent runs tests
+  eq detectorsSaid =
+    says("external-floor:FR14.1", "a repository's specs", "kept by", "the weekly line spec-upkeep") ;;
+    says("external-floor:FR14.5", "a detector", "calls a model", "no") ;;
+    says("external-floor:FR14.5", "a run's drifted specs", "at most", "3") ;;
+    says("external-floor:FR14.5b", "a station read answered 429", "attempts at most", "5") ;;
+    says("external-floor:FR14.6", "a run's unlinked statements", "at most", "25") ;;
+    says("external-floor:FR14.7", "a detector's findings", "reach the agent as", "a brief") ;;
+    says("external-floor:FR14.8", "detect-drift", "produces", "the drift brief and the count") ;;
+    says("external-floor:FR14.10", "the upkeep agent", "changes", "specification files only") ;;
+    says("external-floor:FR14.10", "the upkeep agent", "commits", "drift, then links") ;;
+    says("external-floor:FR14.10", "either upkeep agent", "runs tests or builds", "no") .
+
+  op upkeepTickSaid : -> Sayings .
+  *** @stmt FR14.14 @183ceb66 never-run repositories first, then the oldest run; at most MAX_RUNS_PER_TICK a tick
+  *** the last two sayings of FR14.3 and FR14.14 speak of one thing: who a tick leaves without a run
+  eq upkeepTickSaid =
+    says("external-floor:FR14.3", "cron.spec_upkeep.tick", "fires", "Mondays 10:00 UTC") ;;
+    says("external-floor:FR14.3", "enabled repositories left without a run for the tick's size", "are", "none") ;;
+    says("external-floor:FR14.14", "enabled repositories left without a run for the tick's size", "are",
+      "those beyond MAX_RUNS_PER_TICK") ;;
+    says("external-floor:FR14.14", "the order a tick starts in", "is", "never run first, then oldest run") .
+
+  op upkeepRows : Soup -> Sayings .
+  *** @stmt FR14.13 @5eb2700a the Loops tab rows: Current, Parked, Awaiting merge, Recently addressed, no Backlog
+  eq upkeepRows(SOUP) = currentRow(SOUP) ;; parkedRow(SOUP) ;; awaitingRow(SOUP) ;; fixedRows(SOUP) .
+  op currentRow : Soup -> Sayings .
+  eq currentRow(specAt(NODE) SOUP) = shows("external-floor:FR14.13", "upkeep Current", "row", "the run's day") .
+  eq currentRow(SOUP) = nothingSaid [owise] .
+  op parkedRow : Soup -> Sayings .
+  eq parkedRow(specAt(NODE) SOUP) = hides("external-floor:FR14.13", "upkeep Parked") .
+  eq parkedRow(specEnded(runExhausted) SOUP) =
+    shows("external-floor:FR14.13", "upkeep Parked", "row", "the newest settled run and its reason") .
+  eq parkedRow(SOUP) = nothingSaid [owise] .
+  op awaitingRow : Soup -> Sayings .
+  eq awaitingRow(specAt(NODE) SOUP) = hides("external-floor:FR14.13", "upkeep Awaiting merge") .
+  eq awaitingRow(specPr SOUP) =
+    shows("external-floor:FR14.13", "upkeep Awaiting merge", "row", "the open pull request") .
+  eq awaitingRow(SOUP) = nothingSaid [owise] .
+  op fixedRows : Soup -> Sayings .
+  eq fixedRows(specTickDue SOUP) =
+    shows("external-floor:FR14.13", "upkeep Recently addressed", "rows", "merged in the last seven days") ;;
+    shows("external-floor:FR14.13", "upkeep Backlog", "rows", "none") ;;
+    answersTo("external-floor:FR14.13", "a repository not onboarded",
+      "GET /api/repos/{owner}/{repo}/spec-upkeep", "status", "404") .
+  eq fixedRows(SOUP) = nothingSaid [owise] .
+
+  op specName : SpecNode -> String .
+  eq specName(detectDrift) = "detect-drift" .
+  eq specName(detectUnlinked) = "detect-unlinked" .
+  eq specName(updateSpecs) = "update-specs" .
+  eq specName(specOpenPr) = "open-pr" .
+  eq specName(specAwaitCi) = "await-ci" .
+  eq specName(specAskReview) = "request-review" .
+  eq specName(specFixCi) = "fix-ci" .
+  eq say(specAt(NODE)) = "The spec-upkeep run is at " + specName(NODE) + "." .
+  eq say(specFailed(NODE)) = specName(NODE) + " fails once." .
+  eq say(specEnded(runSucceeded)) = "The spec-upkeep run reaches done." .
+  eq say(specEnded(runExhausted)) = "The spec-upkeep run stops without reaching done." .
+  eq say(specFixes(COUNT)) = "" .
+  eq say(specTickDue) = "The weekly upkeep tick is due." .
+  eq say(secondTickDue) = "A second tick comes the same day." .
+  eq say(specOff) = "Spec upkeep is switched off." .
+  eq say(earlierSpecPr) = "An earlier upkeep pull request is open." .
+  eq say(specSkipped) = "The repository is skipped." .
+  eq say(specJoined) = "The tick joins the run." .
+  eq say(graphDown) = "No listed spec can be read." .
+  eq say(drifted) = "A spec has drifted." .
+  eq say(unlinked) = "A statement is unlinked." .
+  eq say(specBranch) = "The run's branch is cut." .
+  eq say(specCommit) = "The agent commits." .
+  eq say(specPr) = "The upkeep pull request is open." .
+  eq say(specGreen) = "The build is green." .
+  eq say(specQuiet) = "There is nothing to open." .
+  eq say(personMergedSpec) = "A person merged the upkeep pull request." .
+
+  eq act('spec-tick-starts) = "The tick starts the upkeep line." .
+  eq act('second-tick-joins) = "The second tick joins." .
+  eq act('spec-tick-skips-the-repository) = "The tick skips the repository." .
+  eq act('drift-is-found) = "detect-drift finds drift." .
+  eq act('nothing-has-drifted) = "detect-drift finds nothing." .
+  eq act('unlinked-is-found) = "detect-unlinked finds an unlinked statement." .
+  eq act('nothing-is-unlinked) = "detect-unlinked finds nothing unlinked." .
+  eq act('agent-commits) = "The agent commits its repairs." .
+  eq act('agent-leaves-no-commit) = "The agent leaves no commit." .
+  eq act('upkeep-pr-is-opened) = "The upkeep line's open-pr opens its pull request." .
+  eq act('branch-has-no-commit) = "open-pr reports nothing." .
+  eq act('spec-build-is-green) = "The upkeep line's await-ci sees a green build." .
+  eq act('spec-build-is-fixed) = "A red upkeep build goes to fix-ci." .
+  eq act('spec-build-stays-red) = "The upkeep build is red a third time." .
+  eq act('spec-fix-is-pushed) = "The upkeep line's fix-ci pushes." .
+  eq act('spec-review-is-asked) = "The upkeep line asks the code-review line for a review." .
+  eq act('spec-station-fails) = "The upkeep station fails and is retried." .
+  eq act('spec-station-fails-again) = "The retried upkeep station fails." .
+  eq act('person-merges-upkeep) = "A person merges the upkeep pull request." .
+
+  eq claim("external-floor:FR14.2") = "only a green build or nothing to do reaches done, after two fixes at most." .
+  eq claim("external-floor:FR14.3") = "one run a day, and none where upkeep is off." .
+  eq claim("external-floor:FR14.4") = "no run starts while an upkeep pull request is open." .
+  eq claim("external-floor:FR14.5a") = "an unreadable graph is never read as nothing to fix." .
+  eq claim("external-floor:FR14.9") = "a run with nothing found cuts no branch and opens no pull request." .
+  eq claim("external-floor:FR14.11") = "a pull request is opened only over a commit." .
+  eq claim("external-floor:FR14.12") = "a review follows a green build, and the line never merges." .
+endm

@@ -1,0 +1,108 @@
+*** The words of the first onboarding's walk.
+*** @spec github-decides-repo-access spec.md#A+first+onboarding
+mod GITHUB-DECIDES-REPO-ACCESS-ONBOARD-WORDS is
+  including GITHUB-DECIDES-REPO-ACCESS-ONBOARD-RULES .
+
+  var STARTER : Starter .
+  var STATION : Station .
+  var ITEM : Item .
+  var NAME : NameNow .
+  var HOOK : HookAnswer .
+  var CIRESULT : Ci .
+  var TROUBLE : Trouble .
+  var THING : Thing .
+  var CAUSE : Cause .
+  var FLAG : Bool .
+
+  op starterName : Starter -> String .
+  eq starterName(byPerson) = "A person with write" .
+  eq starterName(bySchedule) = "A token" .
+  op stationName : Station -> String .
+  eq stationName(enrolAt) = "enrol" .
+  eq stationName(openPr) = "open-pr" .
+  eq stationName(requestReview) = "request-review" .
+  eq stationName(startIngest) = "start-ingest" .
+  eq stationName(runDone) = "the end of the run" .
+  op itemName : Item -> String .
+  eq itemName(itemTrue) = "a first onboarding" .
+  eq itemName(itemFalse) = "an Update setup" .
+  eq itemName(noItem) = "without a first_onboarding item" .
+  op nameText : NameNow -> String .
+  eq nameText(sameName) = "" .
+  eq nameText(renamed) = "GitHub now answers the repository under a new name." .
+  eq nameText(taken) = "The name now belongs to another repository." .
+  eq nameText(unreadable) = "GitHub cannot be read." .
+  op hookText : HookAnswer -> String .
+  eq hookText(hookSet) = "" .
+  eq hookText(hookNotSet) = "The webhook cannot be set." .
+  eq hookText(noRoute) = "The pod asked does not serve the webhook route." .
+  op ciText : Ci -> String .
+  eq ciText(ciSet) = "" .
+  eq ciText(urlFails) = "LORE_INGEST_URL cannot be set." .
+  eq ciText(authFails) = "LORE_CI_AUTH cannot be set." .
+  eq ciText(secretUnconfirmed) = "GitHub does not confirm the secret." .
+  op troubleText : Trouble -> String .
+  eq troubleText(noTrouble) = "" .
+  eq troubleText(startRowDown) = "The started audit row cannot be written." .
+  eq troubleText(badCredential) = "The carried credential cannot be read." .
+  eq troubleText(commentRefused) = "The ticket comment is refused." .
+  eq troubleText(finishRowDown) = "The finished audit row cannot be written." .
+
+  eq say(onboardWorld) = "" .
+  eq say(worldMoves) = "" .
+  eq say(mayBeOldPod) = "" .
+  eq say(asked(STARTER)) = starterName(STARTER) + " asks to onboard the repository." .
+  eq say(onboardRun(STARTER)) = "The onboarding run is queued." .
+  eq say(runAt(STATION)) = "The run is at " + stationName(STATION) + "." .
+  eq say(item(ITEM)) = "The run is " + itemName(ITEM) + "." .
+  eq say(nameNow(NAME)) = nameText(NAME) .
+  eq say(hookWill(HOOK)) = hookText(HOOK) .
+  eq say(ciWill(CIRESULT)) = ciText(CIRESULT) .
+  eq say(trouble(TROUBLE)) = troubleText(TROUBLE) .
+  eq say(written(THING)) = "" .
+  eq say(failed(STATION, CAUSE)) = stationName(STATION) + " fails." .
+  eq say(stationWrote(STATION, FLAG)) = stationName(STATION) + " writes as the App." .
+  eq say(askedCredential(FLAG)) = "An agent asks for its git credential." .
+  eq say(gaveCredential(FLAG)) = "The agent gets a git credential." .
+  eq say(tokenInstall) = "The install is in token mode." .
+  eq say(identityInstall) = "The install is in identity mode." .
+  eq say(suspended) = "The App's installation is suspended." .
+  eq say(rowGone) = "The repository's row no longer holds the name." .
+  eq say(stationsOld) = "The stations run a build that checks no starter." .
+  eq say(stationsNew) = "" .
+  eq say(refusedUpgrade) = "The first onboarding is refused with 503." .
+  eq say(auditStarted) = "onboard_enrol_started is written." .
+  eq say(auditFinished) = "onboard_enrol_finished is written." .
+  eq say(needsAttention) = "The webhook is reported under Needs attention." .
+  eq say(askedHook) = "enrol asks lore-api for the webhook." .
+  eq say(agentAsks) = "" .
+  eq say(runCancelled) = "The run is cancelled." .
+
+  eq act('onboarding-is-requested) = "lore-api decides the onboarding request." .
+  eq act('old-pod-drops-the-item) = "A pod of the previous build starts the run." .
+  eq act('starter-loses-write) = "The person loses write on GitHub." .
+  eq act('repository-is-renamed) = "The repository is renamed." .
+  eq act('name-passes-to-another-repository) = "The name passes to another repository." .
+  eq act('github-cannot-be-read) = "GitHub can no longer be read." .
+  eq act('installation-is-suspended) = "The installation is suspended." .
+  eq act('row-loses-the-name) = "The repository's row changes its name." .
+  eq act('row-is-marked-onboarded) = "The row is marked onboarded while the run waits." .
+  eq act('agent-asks-for-git-credential) = "POST /api/floor/git-credential is called." .
+  eq act('enrol-runs) = "The enrol station runs." .
+  eq act('open-pr-runs) = "The open-pr station runs." .
+  eq act('request-review-runs) = "The request-review station runs." .
+  eq act('start-ingest-runs) = "The start-ingest station runs." .
+
+  eq claim("github-decides-repo-access:FR-704") = "no station writes when its starter check would refuse." .
+  eq claim("github-decides-repo-access:FR-705") = "a run no person started is not refused for a person." .
+  eq claim("github-decides-repo-access:FR-706") = "enrol's writes to GitHub stand between two audit rows." .
+  eq claim("github-decides-repo-access:FR-707") = "a webhook not set is reported and the run goes on." .
+  eq claim("github-decides-repo-access:FR-708") = "a first onboarding's pull request needs CI that reaches Lore." .
+  eq claim("github-decides-repo-access:FR-709") = "identity mode has no token secret." .
+  eq claim("github-decides-repo-access:FR-710") = "a starter without write gets no git credential." .
+  eq claim("github-decides-repo-access:FR-714") = "enrol acts on the run's item." .
+  eq claim("github-decides-repo-access:FR-703") = "an Update setup asks for no webhook." .
+  eq claim("github-decides-repo-access:FR-717") = "a first onboarding waits for stations that check the starter." .
+  eq claim("github-decides-repo-access:FR-718") = "a 404 to the webhook request stops enrol before settings." .
+  eq claim("github-decides-repo-access:FR-719") = "no pull request is recorded once the row lost the name." .
+endm

@@ -1,0 +1,79 @@
+*** lore-api trades a person's token for one of the gateway's own, and reads its two form routes.
+*** @spec mcp-gateway-sign-in spec.md#The+gateway+serves
+mod MCP-GATEWAY-SIGN-IN-EXCHANGE is
+  including MCP-GATEWAY-SIGN-IN-REGISTRATION .
+
+  sorts Bearer Auth .
+  ops staticBearer visitBearer personOne personTwo elsewhereBearer junkBearer : -> Bearer [ctor] .
+  ops gatewaysToken noGatewayToken : -> Auth [ctor] .
+
+  *** current: a live access token for the gateway's address; elsewhereBearer is live for another one
+  op current : Bearer -> Fact [ctor] .
+  op exchanging : Auth Bearer -> Fact [ctor] .
+  op issued : Bearer -> Fact [ctor] .
+  ops invalidClient invalidGrant : Bearer -> Fact [ctor] .
+
+  vars WHO : Bearer .
+  vars HOW : Auth .
+  vars SOUP : Soup .
+
+  eq issued(WHO) issued(WHO) = issued(WHO) .
+
+  op exchange : Auth Bearer Soup -> Soup .
+  ceq exchange(gatewaysToken, WHO, SOUP) = issued(WHO)
+    if has(current(WHO), SOUP) /\ WHO =/= elsewhereBearer .
+  eq exchange(gatewaysToken, WHO, SOUP) = invalidGrant(WHO) [owise] .
+  eq exchange(noGatewayToken, WHO, SOUP) = invalidClient(WHO) .
+
+  *** @stmt F36 @3cc420e9 an exchange with the gateway's token and a live subject issues a 15-minute token
+  *** @stmt F37 @1f757d6c without the gateway's token 401 invalid_client, a dead subject 400 invalid_grant
+  rl [exchange-is-asked] : { exchanging(HOW, WHO) SOUP } => { exchange(HOW, WHO, SOUP) SOUP } .
+  eq holds("mcp-gateway-sign-in:F36", current(WHO) invalidGrant(WHO) SOUP) = WHO == elsewhereBearer .
+  eq holds("mcp-gateway-sign-in:F36", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F37", issued(elsewhereBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F37", issued(junkBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F37", SOUP) = true [owise] .
+
+  *** @stmt F43 @d3e28f0f the consent answer and the token endpoint read a form, every other route JSON
+  op exchangeSaid : Soup -> Sayings .
+  eq exchangeSaid(apiUp SOUP) = formSaid .
+  eq exchangeSaid(current(WHO) SOUP) =
+    traded("F36", "status", "200") ;; traded("F36", "access_token", "different, for the same person") ;;
+    traded("F36", "issued_token_type", "urn:ietf:params:oauth:token-type:access_token") ;;
+    traded("F36", "expires_in", "900") ;; traded("F36", "refresh_token", "none") ;;
+    exchangeRefused("an exchange without the gateway's token", "401", "invalid_client") ;;
+    exchangeRefused("an exchange of a subject that is not live here", "400", "invalid_grant") .
+  eq exchangeSaid(SOUP) = nothingSaid [owise] .
+
+  op formSaid : -> Sayings .
+  eq formSaid =
+    answers("mcp-gateway-sign-in:F43", "a person's approval form", "body", "HTML form") ;;
+    answers("mcp-gateway-sign-in:F43", "POST /api/oauth/token", "body", "HTML form") ;;
+    answers("mcp-gateway-sign-in:F43", "every other lore-api route", "body", "JSON") .
+
+  op traded : String String String -> Saying .
+  vars NAME PROPERTY VALUE STATUS : String .
+  eq traded(NAME, PROPERTY, VALUE) = answersTo("mcp-gateway-sign-in:" + NAME,
+    "the gateway exchanging a live token", "POST /api/oauth/token", PROPERTY, VALUE) .
+  op exchangeRefused : String String String -> Sayings .
+  eq exchangeRefused(NAME, STATUS, VALUE) =
+    answersTo("mcp-gateway-sign-in:F37", NAME, "POST /api/oauth/token", "status", STATUS) ;;
+    answersTo("mcp-gateway-sign-in:F37", NAME, "POST /api/oauth/token", "error", VALUE) .
+
+  op named : Bearer -> String .
+  eq named(staticBearer) = "the static token" .
+  eq named(visitBearer) = "a visit's gateway token" .
+  eq named(personOne) = "the person's access token" .
+  eq named(personTwo) = "the person's refreshed access token" .
+  eq named(elsewhereBearer) = "a token for another address" .
+  eq named(junkBearer) = "an unknown bearer" .
+
+  eq say(current(WHO)) = "lore-api holds " + named(WHO) + " as live." .
+  eq say(exchanging(HOW, WHO)) = "" .
+  eq say(issued(WHO)) = "lore-api issues a token in exchange for " + named(WHO) + "." .
+  eq say(invalidClient(WHO)) = "An exchange is answered 401 invalid_client." .
+  eq say(invalidGrant(WHO)) = "An exchange of " + named(WHO) + " is answered 400 invalid_grant." .
+  eq act('exchange-is-asked) = "An exchange is asked of lore-api." .
+  eq claim("mcp-gateway-sign-in:F36") = "a live subject is not refused an exchange." .
+  eq claim("mcp-gateway-sign-in:F37") = "no token is issued for a subject that is not live here." .
+endm

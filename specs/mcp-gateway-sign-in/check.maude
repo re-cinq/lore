@@ -1,0 +1,139 @@
+*** What the check of the MCP gateway sign-in spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load where-to-sign-in.maude
+load no-sign-in.maude
+load two-addresses.maude
+load registration.maude
+load approval.maude
+load tokens.maude
+load exchange.maude
+load admission.maude
+load tools.maude
+load edges.maude
+load routes.maude
+load plan-tools.maude
+load spec.maude
+
+mod MCP-GATEWAY-SIGN-IN-CHECK is
+  including MCP-GATEWAY-SIGN-IN .
+  including STORY .
+
+  vars SOUP : Soup .
+  vars ONE TWO : Address .
+  vars MODE : Mode .
+
+  eq checked = "mcp-gateway-sign-in" .
+
+  ops gatewayAddress apiAddress : -> Address .
+  eq gatewayAddress = address(https, gatewayHost, tidy) .
+  eq apiAddress = address(https, apiHost, tidy) .
+
+  op gateway : Mode Address Address -> Soup .
+  eq gateway(MODE, ONE, TWO) = gatewayStarting gatewayMode(MODE) env(mcpUrl, ONE) env(apiUrl, TWO) .
+
+  eq start("gateway") = gateway(full, gatewayAddress, apiAddress) .
+  eq start("untidy") = gateway(full, address(https, gatewayHost, shouting), address(https, apiHost, slashed)) .
+  eq start("local") = gateway(full, address(http, localhost, tidy), address(http, loopback, tidy)) .
+  eq start("neither") = gateway(full, unset, unset) .
+  eq start("agent") = gateway(agentMode, gatewayAddress, apiAddress) .
+  eq start("one-address") = gateway(full, gatewayAddress, unset) .
+  eq start("plain-http") = gateway(full, address(http, gatewayHost, tidy), apiAddress) .
+  eq start("not-a-url") = gateway(full, gatewayAddress, notUrl) .
+  eq start("query") = gateway(full, address(https, gatewayHost, withQuery), apiAddress) .
+  eq start("fragment") = gateway(full, gatewayAddress, address(https, apiHost, withFragment)) .
+
+  op loreApi : Address Address -> Soup .
+  eq loreApi(ONE, TWO) = apiStarting apiEnv(apiUrl, ONE) apiEnv(mcpUrl, TWO) .
+
+  op apiRunning : -> Soup .
+  eq apiRunning = apiUp issuer(apiAddress) resource(gatewayAddress) .
+
+  eq start("registration") =
+    loreApi(address(https, apiHost, slashed), address(https, gatewayHost, shouting))
+    registering(claude, asked(claudeCallback, "Claude", publicCode))
+    registering(laptop, asked(localCallback(localhost, portOne), "", publicCode))
+    registering(third, asked(localCallback(loopback, noPort), "Third", publicCode)) .
+  eq start("bad-registration") =
+    loreApi(apiAddress, gatewayAddress)
+    registering(claude, asked(claudeOtherPath, "Claude", publicCode))
+    registering(claude, asked(noRedirect, "Claude", publicCode))
+    registering(laptop, asked(localWithQuery(localhost, portOne), "", publicCode))
+    registering(laptop, asked(localWithFragment(loopback, noPort), "", publicCode))
+    registering(laptop, asked(localWithUser(localhost, noPort), "", publicCode))
+    registering(third, asked(elsewhere, "Third", publicCode)) .
+  eq start("bad-metadata") =
+    loreApi(apiAddress, gatewayAddress)
+    registering(claude, asked(claudeCallback, "Claude", secretMethod))
+    registering(laptop, asked(claudeCallback, "Claude", otherGrant))
+    registering(third, asked(claudeCallback, "Claude", otherResponse))
+    registering(third, asked(claudeCallback, "a name of 101 characters", longName)) .
+  eq start("not-offered") = loreApi(apiAddress, unset) browserIdle wants(goodAsk) .
+  eq start("flood") = sent(homeAddress, 0) sent(officeAddress, 0) .
+
+  eq start("approval") =
+    apiRunning browserIdle wants(goodAsk) wants(otherPortAsk) wants(unknownClient) wants(missingRedirect)
+    wants(otherRedirect) wants(noChallenge) wants(plainChallenge) wants(otherResource) wants(otherResponseType) .
+
+  eq start("tokens") =
+    apiRunning code(fresh) trading(rightly) trading(rightly) trading(wrongVerifier) trading(wrongClient)
+    trading(wrongRedirect) .
+  eq start("unused-client") =
+    stored(claude, "Claude", claudeCallback) inUse registrationDue code(spent) row(live) session(running)
+    refreshGen(1) works(1) githubPair audience clientOnRow .
+
+  op secrets : Address Address -> Soup .
+  eq secrets(ONE, TWO) = env(loreApiUrl, ONE) env(gatewayToken, TWO) .
+  eq start("no-lore-api-url") = gateway(full, gatewayAddress, apiAddress) secrets(unset, apiAddress) .
+  eq start("no-gateway-token") = gateway(full, gatewayAddress, apiAddress) secrets(apiAddress, unset) .
+  eq start("needs-neither") = gateway(full, unset, unset) secrets(unset, unset) .
+  eq start("people") = gateway(peopleMode, gatewayAddress, apiAddress) .
+  eq start("people-no-addresses") = gateway(peopleMode, unset, unset) .
+
+  op gatewayRuns : Mode -> Soup .
+  eq gatewayRuns(MODE) = gatewayUp gatewayMode(MODE) held(mcpUrl, gatewayAddress) held(apiUrl, apiAddress) .
+
+  eq start("exchange") =
+    apiRunning current(personOne) current(elsewhereBearer) exchanging(gatewaysToken, personOne)
+    exchanging(noGatewayToken, personOne) exchanging(gatewaysToken, elsewhereBearer)
+    exchanging(gatewaysToken, junkBearer) .
+  eq start("admission") =
+    gatewayRuns(full) reachable current(personOne) current(elsewhereBearer) waiting(staticBearer)
+    waiting(visitBearer) waiting(personOne) waiting(elsewhereBearer) waiting(junkBearer) .
+  eq start("people-admission") =
+    gatewayRuns(peopleMode) reachable current(personOne) waiting(staticBearer) waiting(visitBearer)
+    waiting(personOne) waiting(junkBearer) ownCallDue .
+  eq start("refresh") =
+    gatewayRuns(full) reachable current(personOne) refreshDue hostPaired waiting(personOne) waiting(personOne) .
+  eq start("callers") =
+    gatewayRuns(full) reading(sharedCaller) reading(sharedCaller) reading(signedIn)
+    calls(signedIn, planTool) calls(signedIn, readingTool) calls(signedIn, writeTool)
+    calls(signedIn, loreUpdate) calls(sharedCaller, writeTool) .
+
+  eq start("foreign-return") = apiRunning browserIdle wants(goodAsk) .
+  eq start("repeated-parameter") = apiRunning browserIdle wants(repeatedParameter) .
+  eq start("dropped-address") = apiRunning addressDropped code(fresh) trading(oldAddress) .
+
+  eq start("routes") =
+    asks(peopleToken, repoList) asks(peopleToken, memoryWrite) asks(peopleToken, planDelete)
+    asks(peopleToken, healthCounters) asks(peopleToken, outside) asks(sessionToken, outside)
+    asks(sessionToken, liveSocket) .
+  eq start("actors") =
+    naming(peopleToken, otherName) naming(sessionToken, atMe) naming(sessionToken, otherName)
+    naming(serviceToken, atMe) naming(serviceToken, otherName) .
+
+  eq start("list") = listing(onboarded) .
+  eq start("list-unknown") = listing(notOnboarded) .
+  eq start("create") = creating(onboarded) .
+  eq start("create-unknown") = creating(notOnboarded) .
+  eq start("run-step") = stepping(refine) .
+  eq start("approval-step") = stepping(approve) .
+  eq start("first-draft") = drafting(noWords, someIntent) .
+  eq start("first-draft-said") = drafting(callerWords, unreadable) .
+  eq start("first-draft-untitled") = drafting(noWords, noIntent) .
+  eq start("first-draft-unread") = drafting(noWords, unreadable) .
+
+  eq said(SOUP) =
+    whereSaid(SOUP) ;; noSignInSaid(SOUP) ;; registrationSaid(SOUP) ;; approvalSaid(SOUP) ;; tokensSaid(SOUP)
+    ;; exchangeSaid(SOUP) ;; admissionSaid(SOUP) ;; toolsSaid(SOUP) ;; edgesSaid(SOUP) ;; routesSaid(SOUP)
+    ;; planSaid(SOUP) .
+endm

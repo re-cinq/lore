@@ -1,0 +1,124 @@
+*** The implementation-loop line up to the wait on its pull request: stations, repairs, reviews and failures.
+*** @spec external-floor spec.md#The+implementation-loop+pipeline
+mod EXTERNAL-FLOOR-LOOP is
+  including EXTERNAL-FLOOR-MERGE .
+  including EXTERNAL-FLOOR-RECHECK .
+
+  sorts LoopNode .
+  ops loopSyncStart loopDoneCheck loopBrief loopDod loopOpenPr tddRound loopAwaitCi testReview : -> LoopNode [ctor] .
+  ops testWrongCheck repairBuild readyForReview syncFinal markReady awaitPr : -> LoopNode [ctor] .
+  ops syncPr rerunCi loopFixCi fixReview replyThreads : -> LoopNode [ctor] .
+  op loopAt : LoopNode -> Fact [ctor] .
+  op loopEnded : RunEnd -> Fact [ctor] .
+  ops loopFailed passedOnFailed : LoopNode -> Fact [ctor] .
+  ops loopRepairs loopGapRounds loopBroken loopWrong : Nat -> Fact [ctor] .
+  ops loopPr loopDraft prMerged dodScoped doneResolved testsReviewed : -> Fact [ctor] .
+
+  vars NODE : LoopNode .
+  vars CHECKS : Checks .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** a station visited again adds nothing: there is one pull request
+  eq loopPr loopPr = loopPr .
+  eq loopDraft loopDraft = loopDraft .
+
+  *** @stmt FR12.2 @7e976564 sync-start, done-check, brief, dod, open-pr, tdd-round, await-ci, reviews, await-pr
+  crl [loop-station-succeeds] : { loopAt(NODE) SOUP } => { loopAt(following(NODE)) leaves(NODE, SOUP) }
+    if isLinear(NODE) .
+  eq holds("external-floor:FR12.2", loopAt(readyForReview) SOUP) = has(testsReviewed, SOUP) .
+  eq holds("external-floor:FR12.2", SOUP) = true [owise] .
+  op isLinear : LoopNode -> Bool .
+  eq isLinear(NODE) = NODE == loopSyncStart or NODE == loopDoneCheck or NODE == loopBrief or NODE == loopDod
+    or NODE == loopOpenPr or NODE == tddRound or NODE == readyForReview or NODE == syncFinal or NODE == markReady .
+  op following : LoopNode -> LoopNode .
+  eq following(loopSyncStart) = loopDoneCheck .
+  eq following(loopDoneCheck) = loopBrief .
+  eq following(loopBrief) = loopDod .
+  eq following(loopDod) = loopOpenPr .
+  eq following(loopOpenPr) = tddRound .
+  eq following(tddRound) = loopAwaitCi .
+  eq following(readyForReview) = syncFinal .
+  eq following(syncFinal) = markReady .
+  eq following(markReady) = awaitPr .
+  op leaves : LoopNode Soup -> Soup .
+  eq leaves(loopOpenPr, SOUP) = loopPr loopDraft newHead(recovered(loopOpenPr, SOUP)) .
+  eq leaves(tddRound, SOUP) = newHead(recovered(tddRound, SOUP)) .
+  eq leaves(markReady, loopDraft SOUP) = recovered(markReady, SOUP) .
+  eq leaves(NODE, SOUP) = recovered(NODE, SOUP) [owise] .
+  op recovered : LoopNode Soup -> Soup .
+  eq recovered(NODE, loopFailed(NODE) SOUP) = SOUP .
+  eq recovered(NODE, SOUP) = SOUP [owise] .
+  op newHead : Soup -> Soup .
+  eq newHead(checks(CHECKS) SOUP) = checks(noChecks) SOUP .
+  eq newHead(SOUP) = checks(noChecks) SOUP [owise] .
+
+  *** @stmt FR12.5o @86b30289 only a dod scoping verdict ends the run at done without the work succeeding
+  rl [dod-scopes-the-ticket-out] : { loopAt(loopDod) SOUP } => { loopEnded(runSucceeded) dodScoped SOUP } .
+  eq holds("external-floor:FR12.5o", loopEnded(runSucceeded) doneResolved SOUP) = false .
+  eq holds("external-floor:FR12.5o", SOUP) = true [owise] .
+
+  *** @stmt FR12.20 @6ec5d20b done-check ends the run as resolved, and any other answer goes on to dod
+  rl [done-check-finds-it-done] : { loopAt(loopDoneCheck) SOUP } =>
+    { loopEnded(runSucceeded) doneResolved SOUP } .
+  eq holds("external-floor:FR12.20", loopEnded(runExhausted) loopFailed(loopDoneCheck) SOUP) = false .
+  eq holds("external-floor:FR12.20", SOUP) = true [owise] .
+
+  *** @stmt FR12.5 @86b30289 every other failed station is retried once; a second failure settles as iteration_max
+  crl [loop-station-fails] : { loopAt(NODE) SOUP } => { loopAt(NODE) loopFailed(NODE) SOUP }
+    if isRetried(NODE) /\ not has(loopFailed(NODE), SOUP) .
+  rl [loop-station-fails-again] : { loopAt(NODE) loopFailed(NODE) SOUP } => { loopEnded(runExhausted) SOUP } .
+  op isRetried : LoopNode -> Bool .
+  eq isRetried(NODE) = (isLinear(NODE) and NODE =/= loopDoneCheck)
+    or NODE == syncPr or NODE == rerunCi or NODE == fixReview or NODE == replyThreads .
+  eq holds("external-floor:FR12.5", passedOnFailed(NODE) SOUP) = false .
+  eq holds("external-floor:FR12.5", SOUP) = true [owise] .
+
+  *** @stmt FR12.3 @f84a8a0f budgets of rounds, repairs and await-pr outcomes; a spent one ends the run
+  *** @stmt FR12.4 @e645ad6f whatever a repair says of itself goes back to the wait it came from
+  rl [red-build-gets-a-round] : { loopAt(loopAwaitCi) checks(redChecks) SOUP } =>
+    { loopAt(tddRound) checks(redChecks) SOUP } .
+  crl [red-build-is-repaired] : { loopAt(loopAwaitCi) checks(redChecks) loopRepairs(COUNT) SOUP } =>
+    { loopAt(repairBuild) checks(redChecks) loopRepairs(s COUNT) SOUP } if COUNT < 2 .
+  rl [rounds-are-spent] : { loopAt(loopAwaitCi) checks(redChecks) SOUP } => { loopEnded(runExhausted) SOUP } .
+  rl [build-repair-is-pushed] : { loopAt(repairBuild) SOUP } => { loopAt(loopAwaitCi) newHead(SOUP) } .
+  crl [build-repair-fails] : { loopAt(repairBuild) SOUP } =>
+    { loopAt(loopAwaitCi) passedOnFailed(repairBuild) SOUP } if not has(passedOnFailed(repairBuild), SOUP) .
+  eq holds("external-floor:FR12.3", loopRepairs(s s s COUNT) SOUP) = false .
+  eq holds("external-floor:FR12.3", SOUP) = true [owise] .
+
+  *** @stmt FR12.22 @cf7e7dca a green build is test-reviewed; gaps go back to tdd-round twice at most
+  *** @stmt FR12.23 @ffb80d62 what the review found missing reaches the round as test-gaps.md
+  rl [loop-build-is-green] : { loopAt(loopAwaitCi) checks(greenChecks) SOUP } =>
+    { loopAt(testReview) checks(greenChecks) SOUP } .
+  rl [tests-are-enough] : { loopAt(testReview) SOUP } => { loopAt(readyForReview) reviewed(SOUP) } .
+  crl [test-review-fails] : { loopAt(testReview) SOUP } =>
+    { loopAt(readyForReview) passedOnFailed(testReview) reviewed(SOUP) }
+    if not has(passedOnFailed(testReview), SOUP) .
+  crl [tests-are-missing] : { loopAt(testReview) loopGapRounds(COUNT) SOUP } =>
+    { loopAt(tddRound) loopGapRounds(s COUNT) SOUP } if COUNT < 2 .
+  *** the spec does not say how a third finding of gaps ends; taken as a run that did not succeed
+  rl [tests-stay-missing] : { loopAt(testReview) loopGapRounds(2) SOUP } => { loopEnded(runExhausted) SOUP } .
+  op reviewed : Soup -> Soup .
+  eq reviewed(testsReviewed SOUP) = testsReviewed SOUP .
+  eq reviewed(SOUP) = testsReviewed SOUP [owise] .
+  eq holds("external-floor:FR12.22", loopGapRounds(s s s COUNT) SOUP) = false .
+  eq holds("external-floor:FR12.22", SOUP) = true [owise] .
+
+  *** @stmt FR12.24 @c8fbf497 an acceptance test that cannot run goes back to dod, twice at most
+  crl [acceptance-test-cannot-run] : { loopAt(loopAwaitCi) checks(redChecks) loopBroken(COUNT) SOUP } =>
+    { loopAt(loopDod) checks(redChecks) loopBroken(s COUNT) SOUP } if COUNT < 2 .
+  eq holds("external-floor:FR12.24", loopBroken(s s s COUNT) SOUP) = false .
+  eq holds("external-floor:FR12.24", SOUP) = true [owise] .
+
+  *** @stmt FR12.25 @c4afa28a a test reported wrong goes to dod if the check agrees, else it is a failed round
+  rl [round-calls-a-test-wrong] : { loopAt(tddRound) SOUP } => { loopAt(testWrongCheck) SOUP } .
+  crl [wrong-test-goes-to-dod] : { loopAt(testWrongCheck) loopWrong(COUNT) SOUP } =>
+    { loopAt(loopDod) loopWrong(s COUNT) recovered(tddRound, SOUP) } if COUNT < 2 .
+  crl [report-is-a-failed-round] : { loopAt(testWrongCheck) SOUP } =>
+    { loopAt(tddRound) loopFailed(tddRound) SOUP } if not has(loopFailed(tddRound), SOUP) .
+  rl [report-fails-the-round-again] : { loopAt(testWrongCheck) loopFailed(tddRound) SOUP } =>
+    { loopEnded(runExhausted) SOUP } .
+  eq holds("external-floor:FR12.25", loopWrong(s s s COUNT) SOUP) = false .
+  eq holds("external-floor:FR12.25", SOUP) = true [owise] .
+endm

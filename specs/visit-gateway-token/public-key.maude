@@ -1,0 +1,131 @@
+*** The floor's key set, and how a Lore service reads and keeps it. Ages are in minutes.
+*** @spec visit-gateway-token spec.md#Lore+reads
+mod VISIT-GATEWAY-TOKEN-PUBLIC-KEY is
+  including VISIT-GATEWAY-TOKEN-FLOOR-SIGNS .
+  protecting SERVICE .
+
+  sorts Service Keys Flaw Probe .
+  subsort Key < Keys .
+  ops mcpGateway loreApi : -> Service [ctor] .
+  op noKeys : -> Keys [ctor] .
+  op _&_ : Keys Keys -> Keys [ctor assoc comm id: noKeys] .
+  ops sound otherAlg badSignature otherIssuer otherAudience noRun otherRepo : -> Flaw [ctor] .
+  *** a token a caller may present: what is wrong with it, and the key its header names
+  op probe : Flaw Key -> Probe [ctor] .
+
+  op retired : Key Nat -> Fact [ctor] .
+  *** the set a service holds and the minutes since it was read; 61 with no keys is holding nothing
+  op keySetHeld : Service Keys Nat -> Fact [ctor] .
+  *** bookkeeping: an unknown kid made this service read again within this minute
+  op forcedRead : Service -> Fact [ctor] .
+  ops unreachable minutes : -> Fact [ctor] .
+  *** bookkeeping: the last answer to a call, dropped when the world changes
+  op heard : Service Probe Visit String -> Fact [ctor] .
+  *** a signing key held by a Lore service
+  op privateKeyAt : Service Key -> Fact [ctor] .
+
+  vars SERVICE : Service .
+  vars KEY : Key .
+  vars KEYS : Keys .
+  vars FLAW : Flaw .
+  vars PROBE : Probe .
+  vars VISIT : Visit .
+  vars FACT : Fact .
+  vars AGE : Nat .
+  vars SOUP : Soup .
+  vars TEXT : String .
+
+  eq forget(heard(SERVICE, PROBE, VISIT, TEXT) SOUP) = SOUP .
+
+  op inSet : Key Keys -> Bool .
+  eq inSet(KEY, KEY & KEYS) = true .
+  eq inSet(KEY, KEYS) = false [owise] .
+
+  op retiredKeys : Soup -> Keys .
+  eq retiredKeys(retired(KEY, AGE) SOUP) = KEY & retiredKeys(SOUP) .
+  eq retiredKeys(SOUP) = noKeys [owise] .
+  op served : Soup -> Keys .
+  eq served(signingKey(KEY) SOUP) = KEY & retiredKeys(SOUP) .
+  eq served(SOUP) = retiredKeys(SOUP) [owise] .
+
+  *** what a lookup does to what the service holds
+  op refresh : Service Key Soup -> Soup .
+  ceq refresh(SERVICE, KEY, keySetHeld(SERVICE, KEYS, AGE) SOUP) = keySetHeld(SERVICE, served(SOUP), 0) SOUP
+    if AGE >= 5 /\ not has(unreachable, SOUP) .
+  ceq refresh(SERVICE, KEY, keySetHeld(SERVICE, KEYS, AGE) SOUP) =
+    forcedRead(SERVICE) SOUP
+    (if has(unreachable, SOUP) then keySetHeld(SERVICE, KEYS, AGE) else keySetHeld(SERVICE, served(SOUP), 0) fi)
+    if not inSet(KEY, KEYS) /\ not has(forcedRead(SERVICE), SOUP) /\ (AGE < 5 or has(unreachable, SOUP)) .
+  eq refresh(SERVICE, KEY, SOUP) = SOUP [owise] .
+
+  op keyVerdict : Service Key Soup -> String .
+  eq keyVerdict(SERVICE, KEY, keySetHeld(SERVICE, KEYS, AGE) SOUP) =
+    if AGE > 60 then "keys_unavailable" else if inSet(KEY, KEYS) then "ok" else "signature" fi fi .
+
+  op later : Nat -> Nat .
+  eq later(AGE) = if AGE < 6 then s AGE else if AGE == 6 then 59 else if AGE < 61 then s AGE else 61 fi fi fi .
+  op aged : Soup -> Soup .
+  op ageOne : Fact -> Soup .
+  eq ageOne(keySetHeld(SERVICE, KEYS, AGE)) = keySetHeld(SERVICE, KEYS, later(AGE)) .
+  eq ageOne(retired(KEY, AGE)) = retired(KEY, later(AGE)) .
+  eq ageOne(forcedRead(SERVICE)) = none .
+  eq ageOne(FACT) = FACT [owise] .
+  eq aged(none) = none .
+  eq aged(FACT SOUP) = ageOne(FACT) aged(SOUP) .
+
+  crl [minute-passes] : { minutes SOUP } => { minutes aged(forget(SOUP)) }
+    if aged(forget(SOUP)) =/= forget(SOUP) .
+  crl [floor-becomes-unreachable] : { floorUp SOUP } => { floorUp unreachable forget(SOUP) }
+    if not has(unreachable, SOUP) /\ not has(floorCaller, SOUP) .
+  rl [floor-is-reachable-again] : { unreachable SOUP } => { forget(SOUP) } .
+
+  *** @stmt F18 @d769f134 the key set is served without authentication
+  op keySetSaid : Soup -> Sayings .
+  eq keySetSaid(SOUP) = answers("visit-gateway-token:F18", "GET /.well-known/jwks.json", "authentication", "none") .
+  *** @stmt F19 @17bf0e74 the set holds the signing key and every retired one, public parts only
+  ceq holds("visit-gateway-token:F19", signingKey(KEY) SOUP) = false
+    if not inSet(KEY, served(signingKey(KEY) SOUP)) .
+  ceq holds("visit-gateway-token:F19", retired(KEY, AGE) SOUP) = false
+    if not inSet(KEY, served(retired(KEY, AGE) SOUP)) .
+  eq holds("visit-gateway-token:F19", SOUP) = true [owise] .
+  *** @stmt F20 @e6917fb2 a service keeps the set for five minutes
+  ceq holds("visit-gateway-token:F20", heard(SERVICE, PROBE, VISIT, TEXT) keySetHeld(SERVICE, KEYS, AGE) SOUP) = false
+    if AGE >= 5 /\ not has(unreachable, SOUP) .
+  eq holds("visit-gateway-token:F20", SOUP) = true [owise] .
+  *** @stmt F21 @286d2d84 an unknown kid makes the service read again, once a minute at most, before refusing
+  ceq holds("visit-gateway-token:F21", heard(SERVICE, probe(sound, KEY), VISIT, "signature") SOUP) = false
+    if inSet(KEY, served(SOUP)) /\ not has(unreachable, SOUP) /\ not has(forcedRead(SERVICE), SOUP) .
+  eq holds("visit-gateway-token:F21", SOUP) = true [owise] .
+  *** @stmt F22 @d5a50946 with the floor unreachable the held set serves one hour at most, then all are refused
+  ceq holds("visit-gateway-token:F22", heard(SERVICE, PROBE, VISIT, "ok") keySetHeld(SERVICE, KEYS, AGE) SOUP) = false
+    if AGE > 60 .
+  ceq holds("visit-gateway-token:F22",
+      unreachable heard(SERVICE, probe(FLAW, KEY), VISIT, "keys_unavailable")
+      keySetHeld(SERVICE, KEYS, AGE) SOUP) = false
+    if AGE <= 60 .
+  eq holds("visit-gateway-token:F22", SOUP) = true [owise] .
+  *** @stmt F23 @db48a915 no Lore service holds a key that can sign
+  eq holds("visit-gateway-token:F23", privateKeyAt(SERVICE, KEY) SOUP) = false .
+  eq holds("visit-gateway-token:F23", SOUP) = true [owise] .
+
+  op calledService : Service -> String .
+  eq calledService(mcpGateway) = "the gateway" .
+  eq calledService(loreApi) = "lore-api" .
+  eq say(retired(KEY, AGE)) = "The old key is listed as retired." .
+  eq say(keySetHeld(SERVICE, KEYS, AGE)) =
+    calledService(SERVICE) + " holds a key set read " + string(AGE, 10) + " minutes ago." .
+  eq say(forcedRead(SERVICE)) = calledService(SERVICE) + " reads the key set again for an unknown kid." .
+  eq say(unreachable) = "The floor cannot be reached." .
+  eq unsay(unreachable, SOUP) = "The floor can be reached again." .
+  eq say(minutes) = "" .
+  eq say(heard(SERVICE, PROBE, VISIT, TEXT)) = "A call to " + calledService(SERVICE) + " is answered " + TEXT + "." .
+  eq say(privateKeyAt(SERVICE, KEY)) = calledService(SERVICE) + " holds a signing key." .
+  eq act('minute-passes) = "A minute passes." .
+  eq act('floor-becomes-unreachable) = "The floor stops answering." .
+  eq act('floor-is-reachable-again) = "The floor answers again." .
+  eq claim("visit-gateway-token:F19") = "the key set holds the signing key and every retired one." .
+  eq claim("visit-gateway-token:F20") = "a key set is kept no longer than five minutes." .
+  eq claim("visit-gateway-token:F21") = "an unknown kid is looked up again before it is refused." .
+  eq claim("visit-gateway-token:F22") = "a held key set serves for one hour at most." .
+  eq claim("visit-gateway-token:F23") = "no Lore service holds a signing key." .
+endm

@@ -1,0 +1,53 @@
+*** The sign-in refuses a foreign GitHub return, a repeated parameter and a gateway address since dropped.
+*** @spec mcp-gateway-sign-in spec.md#The+gateway+serves
+mod MCP-GATEWAY-SIGN-IN-EDGES is
+  including MCP-GATEWAY-SIGN-IN-APPROVAL .
+  including MCP-GATEWAY-SIGN-IN-TOKENS .
+
+  op repeatedParameter : -> Ask [ctor] .
+  op oldAddress : -> Trade [ctor] .
+  ops foreignReturnRefused addressDropped refusedTarget : -> Fact [ctor] .
+
+  vars ASK : Ask .
+  vars PAGE : Page .
+  vars SOUP : Soup .
+  vars PROPERTY VALUE : String .
+
+  *** @stmt F49 @9476c9a7 GitHub's return for another request or the web UI is answered 400 with no code
+  rl [github-returns-for-another-request] : { browser(ASK, atGitHub) SOUP } =>
+    { browser(ASK, errorPage) foreignReturnRefused SOUP } .
+  eq holds("mcp-gateway-sign-in:F49", foreignReturnRefused codeIssued SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F49", SOUP) = true [owise] .
+
+  *** @stmt F50 @db2cd242 a parameter that comes twice gets a 400 page and no redirect
+  eq authorize(repeatedParameter) = browser(repeatedParameter, errorPage) .
+  eq holds("mcp-gateway-sign-in:F50", browser(repeatedParameter, PAGE) SOUP) = PAGE == errorPage .
+  eq holds("mcp-gateway-sign-in:F50", SOUP) = true [owise] .
+
+  *** @stmt F51 @eed25558 a code approved for a gateway address the install dropped is refused invalid_target
+  eq trade(oldAddress, code(fresh) SOUP) = code(fresh) refusedTarget SOUP .
+  eq holds("mcp-gateway-sign-in:F51", addressDropped grantMade SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F51", SOUP) = true [owise] .
+
+  op edgesSaid : Soup -> Sayings .
+  eq edgesSaid(browser(repeatedParameter, errorPage) SOUP) =
+    answersTo("mcp-gateway-sign-in:F50", "a request with a parameter twice",
+      "GET /api/oauth/authorize", "status", "400") .
+  eq edgesSaid(foreignReturnRefused SOUP) =
+    answersTo("mcp-gateway-sign-in:F49", "a return for another request or the web UI",
+      "GitHub's return", "status", "400") .
+  eq edgesSaid(addressDropped SOUP) = droppedSaid("status", "400") ;; droppedSaid("error", "invalid_target") .
+  eq edgesSaid(SOUP) = nothingSaid [owise] .
+
+  op droppedSaid : String String -> Saying .
+  eq droppedSaid(PROPERTY, VALUE) = answersTo("mcp-gateway-sign-in:F51",
+    "a code approved for a dropped address", "POST /api/oauth/token", PROPERTY, VALUE) .
+
+  eq say(foreignReturnRefused) = "A return for another request is answered 400." .
+  eq say(addressDropped) = "The install no longer has the address the code was approved for." .
+  eq say(refusedTarget) = "The code is refused invalid_target." .
+  eq act('github-returns-for-another-request) = "GitHub returns a sign-in started for another request." .
+  eq claim("mcp-gateway-sign-in:F49") = "a foreign return hands the client no code." .
+  eq claim("mcp-gateway-sign-in:F50") = "a repeated parameter is never redirected." .
+  eq claim("mcp-gateway-sign-in:F51") = "no grant is made for a dropped address." .
+endm

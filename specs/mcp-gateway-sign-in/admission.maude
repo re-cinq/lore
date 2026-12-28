@@ -1,0 +1,155 @@
+*** Whom the gateway admits at /mcp: it exchanges a person's bearer, keeps the answer, and gives up in time.
+*** @spec mcp-gateway-sign-in spec.md#The+gateway+serves
+mod MCP-GATEWAY-SIGN-IN-ADMISSION is
+  including MCP-GATEWAY-SIGN-IN-EXCHANGE .
+  including PROMISE .
+
+  op peopleMode : -> Mode [ctor] .
+  ops loreApiUrl gatewayToken : -> Setting [ctor] .
+  ops waiting asking admitted turnedAway : Bearer -> Fact [ctor] .
+  op keptToken : Bearer Bearer -> Fact [ctor] .
+  ops reachable unreachable silent : -> Fact [ctor] .
+
+  vars WHO KEY : Bearer .
+  vars MODE : Mode .
+  vars SOUP : Soup .
+  vars ONE TWO : Address .
+  vars NAME CALLER TEXT : String .
+  vars SETTING : Setting .
+
+  eq admitted(WHO) admitted(WHO) = admitted(WHO) .
+  eq turnedAway(WHO) turnedAway(WHO) = turnedAway(WHO) .
+  eq keptToken(KEY, WHO) keptToken(KEY, WHO) = keptToken(KEY, WHO) .
+
+  ceq offersSignIn(gatewayUp gatewayMode(peopleMode) held(mcpUrl, ONE) held(apiUrl, TWO) SOUP) = true
+    if ONE =/= unset /\ TWO =/= unset .
+
+  op isPerson : Bearer -> Bool .
+  eq isPerson(WHO) = WHO =/= staticBearer and WHO =/= visitBearer .
+
+  op isKept : Bearer Soup -> Bool .
+  eq isKept(WHO, keptToken(WHO, KEY) SOUP) = true .
+  eq isKept(WHO, SOUP) = false [owise] .
+
+  op arrive : Bearer Mode Soup -> Soup .
+  eq arrive(WHO, MODE, SOUP) =
+    if not isPerson(WHO) then (if MODE == peopleMode then turnedAway(WHO) else admitted(WHO) fi)
+    else (if isKept(WHO, SOUP) then admitted(WHO) else asking(WHO) fi) fi .
+
+  op settle : Bearer Soup -> Soup .
+  ceq settle(WHO, SOUP) = keptToken(WHO, WHO) admitted(WHO) if exchange(gatewaysToken, WHO, SOUP) == issued(WHO) .
+  eq settle(WHO, SOUP) = turnedAway(WHO) [owise] .
+
+  *** @stmt F39 @53ae9c7b any other bearer is exchanged at lore-api with the gateway's own token
+  *** @stmt F40 @5029b94d an exchanged person is admitted, one refused or not askable gets 401
+  *** @stmt F45 @28d3c19b people mode admits only a person whose token lore-api exchanges
+  rl [bearer-arrives] : { waiting(WHO) gatewayMode(MODE) SOUP } =>
+    { arrive(WHO, MODE, SOUP) gatewayMode(MODE) SOUP } .
+  rl [lore-api-answers] : { asking(WHO) reachable SOUP } => { settle(WHO, SOUP) reachable SOUP } .
+  rl [lore-api-goes-down] : { reachable SOUP } => { unreachable SOUP } .
+  rl [exchange-cannot-reach] : { asking(WHO) unreachable SOUP } => { turnedAway(WHO) unreachable SOUP } .
+  eq holds("mcp-gateway-sign-in:F39", asking(staticBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F39", asking(visitBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F39", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F40", admitted(elsewhereBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F40", admitted(junkBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F40", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F45", gatewayMode(peopleMode) admitted(staticBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F45", gatewayMode(peopleMode) admitted(visitBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F45", gatewayMode(peopleMode) admitted(junkBearer) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F45", SOUP) = true [owise] .
+
+  *** @stmt F41 @551bc64e an exchanged token is kept for its life less a minute, keyed by the person's token
+  op keptSeconds : -> Nat .
+  eq keptSeconds = sd(900, 60) .
+  rl [kept-token-expires] : { keptToken(KEY, WHO) SOUP } => { SOUP } .
+  eq holds("mcp-gateway-sign-in:F41", keptToken(KEY, WHO) SOUP) = KEY == WHO .
+  eq holds("mcp-gateway-sign-in:F41", SOUP) = true [owise] .
+  eq scenario("mcp-gateway-sign-in:F41") =
+    keptSeconds == 840
+    and arrive(personOne, full, keptToken(personOne, personOne)) == admitted(personOne)
+    and arrive(personOne, full, none) == asking(personOne)
+    and arrive(personTwo, full, keptToken(personOne, personOne)) == asking(personTwo) .
+
+  *** @stmt F53 @fc757cdf the exchange has a time limit, so nobody is left waiting
+  rl [lore-api-stops-answering] : { reachable SOUP } => { silent SOUP } .
+  rl [exchange-times-out] : { asking(WHO) silent SOUP } => { turnedAway(WHO) silent SOUP } .
+  eq promise("mcp-gateway-sign-in:F53") = [] (there(asking(personOne)) -> <> ~ there(asking(personOne))) .
+
+  *** @stmt F42 @73a0da0a a gateway that offers sign-in does not start without lore-api's URL and its token
+  ceq faulty(SETTING, env(SETTING, unset) env(mcpUrl, ONE) env(apiUrl, TWO) gatewayMode(MODE) SOUP) = true
+    if (SETTING == loreApiUrl or SETTING == gatewayToken)
+      /\ ONE =/= unset /\ TWO =/= unset /\ MODE =/= agentMode .
+  ceq gatewayStarting env(SETTING, unset) env(mcpUrl, ONE) env(apiUrl, TWO) gatewayMode(MODE) =
+    gatewayRefused(SETTING) env(SETTING, unset) env(mcpUrl, ONE) env(apiUrl, TWO) gatewayMode(MODE)
+    if (SETTING == loreApiUrl or SETTING == gatewayToken)
+      /\ ONE =/= unset /\ TWO =/= unset /\ MODE =/= agentMode .
+  eq holds("mcp-gateway-sign-in:F42", gatewayUp env(SETTING, unset) env(mcpUrl, ONE) gatewayMode(full) SOUP) =
+    ONE == unset or (SETTING =/= loreApiUrl and SETTING =/= gatewayToken) .
+  eq holds("mcp-gateway-sign-in:F42", SOUP) = true [owise] .
+
+  *** @stmt F48 @a85dca1f people mode does not start without both addresses; other mode words mean full
+  ceq faulty(SETTING, gatewayMode(peopleMode) env(SETTING, unset) SOUP) = true
+    if SETTING == mcpUrl or SETTING == apiUrl .
+  eq holds("mcp-gateway-sign-in:F48", gatewayUp gatewayMode(peopleMode) held(SETTING, unset) SOUP) = false .
+  eq holds("mcp-gateway-sign-in:F48", SOUP) = true [owise] .
+  op modeOf : String -> Mode .
+  eq modeOf("agent") = agentMode .
+  eq modeOf("people") = peopleMode .
+  eq modeOf(TEXT) = full [owise] .
+  eq scenario("mcp-gateway-sign-in:F48") =
+    modeOf("agent") == agentMode and modeOf("people") == peopleMode
+    and modeOf("") == full and modeOf("People-only") == full .
+
+  op admissionSaid : Soup -> Sayings .
+  ceq admissionSaid(gatewayUp held(mcpUrl, ONE) SOUP) =
+    refusedSaid("F40", "a bearer not admitted", ONE) ;; peopleSaid(gatewayUp held(mcpUrl, ONE) SOUP)
+    if offersSignIn(gatewayUp held(mcpUrl, ONE) SOUP) .
+  eq admissionSaid(SOUP) = nothingSaid [owise] .
+
+  op refusedSaid : String String Address -> Sayings .
+  eq refusedSaid(NAME, CALLER, ONE) =
+    answersTo("mcp-gateway-sign-in:" + NAME, CALLER, "/mcp", "status", "401") ;;
+    answersTo("mcp-gateway-sign-in:" + NAME, CALLER, "/mcp", "www-authenticate",
+      "Bearer error=invalid_token, resource_metadata=" + metadataAddress(ONE)) .
+
+  op peopleSaid : Soup -> Sayings .
+  eq peopleSaid(gatewayMode(peopleMode) SOUP) =
+    peopleRefuses("the static token") ;; peopleRefuses("a visit's gateway token") ;;
+    peopleRefuses("a bearer not admitted") .
+  eq peopleSaid(SOUP) = nothingSaid [owise] .
+
+  op peopleRefuses : String -> Sayings .
+  eq peopleRefuses(CALLER) =
+    answersTo("mcp-gateway-sign-in:F45", CALLER, "/mcp", "status", "401") ;;
+    answersTo("mcp-gateway-sign-in:F45", CALLER, "/mcp", "access", "refused") .
+
+  eq say(gatewayMode(peopleMode)) = "The gateway is in people mode." .
+  eq say(env(loreApiUrl, ONE)) = if ONE == unset then "The gateway lacks LORE_API_URL." else "" fi .
+  eq say(env(gatewayToken, ONE)) = if ONE == unset then "The gateway lacks LORE_GATEWAY_TOKEN." else "" fi .
+  eq say(gatewayRefused(loreApiUrl)) = "The gateway refuses to start and names LORE_API_URL." .
+  eq say(gatewayRefused(gatewayToken)) = "The gateway refuses to start and names LORE_GATEWAY_TOKEN." .
+  eq say(waiting(WHO)) = "A request is on its way with " + named(WHO) + "." .
+  eq say(asking(WHO)) = "The gateway asks lore-api about " + named(WHO) + "." .
+  eq say(admitted(WHO)) = "The gateway admits " + named(WHO) + "." .
+  eq say(turnedAway(WHO)) = "The gateway refuses " + named(WHO) + " with 401." .
+  eq say(keptToken(KEY, WHO)) = "The gateway keeps the token exchanged for " + named(KEY) + "." .
+  eq unsay(keptToken(KEY, WHO), SOUP) = "The gateway no longer keeps that exchanged token." .
+  eq say(reachable) = "" .
+  eq say(unreachable) = "lore-api cannot be reached." .
+  eq say(silent) = "lore-api stops answering." .
+  eq act('bearer-arrives) = "A request arrives at /mcp." .
+  eq act('lore-api-answers) = "lore-api answers the exchange." .
+  eq act('lore-api-goes-down) = "lore-api goes down." .
+  eq act('exchange-cannot-reach) = "The gateway cannot reach lore-api." .
+  eq act('kept-token-expires) = "Fourteen minutes pass." .
+  eq act('lore-api-stops-answering) = "lore-api hangs." .
+  eq act('exchange-times-out) = "The exchange's time limit passes." .
+  eq claim("mcp-gateway-sign-in:F39") = "the static and visit tokens are not sent to be exchanged." .
+  eq claim("mcp-gateway-sign-in:F40") = "no bearer lore-api refuses to exchange is admitted." .
+  eq claim("mcp-gateway-sign-in:F41") = "an exchanged token is kept under its own subject." .
+  eq claim("mcp-gateway-sign-in:F42") = "a gateway offering sign-in does not run without URL and token." .
+  eq claim("mcp-gateway-sign-in:F45") = "people mode admits no shared, visit or unknown bearer." .
+  eq claim("mcp-gateway-sign-in:F48") = "a people-mode gateway does not run without both addresses." .
+  eq claim("mcp-gateway-sign-in:F53") = "a caller being exchanged is in the end answered." .
+endm

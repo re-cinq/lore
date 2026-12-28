@@ -1,0 +1,173 @@
+*** How lore-api describes its sign-in and registers a client.
+*** @spec mcp-gateway-sign-in spec.md#lore-api+describes
+mod MCP-GATEWAY-SIGN-IN-REGISTRATION is
+  including MCP-GATEWAY-SIGN-IN-TWO-ADDRESSES .
+
+  sorts Client Redirect Port Meta Asked Source .
+  ops claude laptop third : -> Client [ctor] .
+  ops noPort portOne portTwo : -> Port [ctor] .
+  ops claudeCallback claudeOtherPath elsewhere noRedirect : -> Redirect [ctor] .
+  ops localCallback localWithQuery localWithFragment localWithUser : Host Port -> Redirect [ctor] .
+  ops publicCode secretMethod otherGrant otherResponse longName : -> Meta [ctor] .
+  op asked : Redirect String Meta -> Asked [ctor] .
+  ops homeAddress officeAddress : -> Source [ctor] .
+
+  op apiEnv : Setting Address -> Fact [ctor] .
+  ops apiStarting apiUp : -> Fact [ctor] .
+  ops issuer resource : Address -> Fact [ctor] .
+  *** registering is a request still to be sent, tried one that was sent
+  ops registering tried : Client Asked -> Fact [ctor] .
+  op stored : Client String Redirect -> Fact [ctor] .
+  op answered : Client String String -> Fact [ctor] .
+  op sent : Source Nat -> Fact [ctor] .
+  op limited : Source -> Fact [ctor] .
+
+  vars CLIENT : Client .
+  vars ASKED : Asked .
+  vars BACK : Redirect .
+  vars PORT : Port .
+  vars META : Meta .
+  vars HOST : Host .
+  vars NAME STATUS PROPERTY VALUE : String .
+  vars SOUP : Soup .
+  vars ONE TWO : Address .
+  vars SOURCE : Source .
+  vars COUNT : Nat .
+
+  op called : Client -> String .
+  eq called(claude) = "Claude" .
+  eq called(laptop) = "Claude Code" .
+  eq called(third) = "Another client" .
+
+  op registrable : Redirect -> Bool .
+  eq registrable(claudeCallback) = true .
+  eq registrable(localCallback(HOST, PORT)) = isLocal(HOST) .
+  eq registrable(BACK) = false [owise] .
+
+  op isStored : Client Soup -> Bool .
+  eq isStored(CLIENT, stored(CLIENT, NAME, BACK) SOUP) = true .
+  eq isStored(CLIENT, SOUP) = false [owise] .
+
+  op badMetadata : Asked -> Bool .
+  eq badMetadata(asked(BACK, NAME, META)) = META =/= publicCode .
+
+  op apiOffers : Soup -> Bool .
+  eq apiOffers(apiUp issuer(ONE) resource(TWO) SOUP) = true .
+  eq apiOffers(SOUP) = false [owise] .
+
+  op startApi : Soup -> Soup .
+  ceq startApi(apiEnv(apiUrl, ONE) apiEnv(mcpUrl, TWO) SOUP) =
+    apiEnv(apiUrl, ONE) apiEnv(mcpUrl, TWO) apiUp issuer(canonical(ONE)) resource(canonical(TWO)) SOUP
+    if ONE =/= unset /\ TWO =/= unset .
+  eq startApi(SOUP) = apiUp SOUP [owise] .
+
+  *** @stmt F9 @7edbe171 lore-api's address is the issuer and the gateway's the one resource, both canonical
+  rl [lore-api-starts] : { apiStarting SOUP } => { startApi(SOUP) } .
+  eq holds("mcp-gateway-sign-in:F9", apiEnv(apiUrl, ONE) issuer(TWO) SOUP) = TWO == canonical(ONE) .
+  eq holds("mcp-gateway-sign-in:F9", apiEnv(mcpUrl, ONE) resource(TWO) SOUP) = TWO == canonical(ONE) .
+  eq holds("mcp-gateway-sign-in:F9", SOUP) = true [owise] .
+
+  op register : Client Asked Soup -> Soup .
+  ceq register(CLIENT, asked(BACK, NAME, publicCode), SOUP) =
+    stored(CLIENT, if NAME == "" then "Unnamed client" else NAME fi, BACK) answered(CLIENT, "201", "") SOUP
+    if registrable(BACK) .
+  ceq register(CLIENT, asked(BACK, NAME, META), SOUP) = answered(CLIENT, "400", "invalid_redirect_uri") SOUP
+    if not registrable(BACK) .
+  eq register(CLIENT, ASKED, SOUP) = answered(CLIENT, "400", "invalid_client_metadata") SOUP [owise] .
+
+  *** @stmt F12 @a4e8c018 registration with no credential answers 201 and stores the client
+  *** @stmt F13 @8557d0a6 a client naming only redirects is registered as Unnamed client
+  *** @stmt F14 @fa3936cf only the allowed redirect addresses may be registered, others are refused
+  *** @stmt F15 @f3afede1 other metadata or a long name is refused and stores nothing
+  crl [client-registers] : { registering(CLIENT, ASKED) SOUP } =>
+    { register(CLIENT, ASKED, tried(CLIENT, ASKED) SOUP) } if apiOffers(SOUP) .
+  eq holds("mcp-gateway-sign-in:F12", answered(CLIENT, "201", "") SOUP) = isStored(CLIENT, SOUP) .
+  eq holds("mcp-gateway-sign-in:F12", SOUP) = true [owise] .
+  eq holds("mcp-gateway-sign-in:F13", tried(CLIENT, asked(BACK, "", META)) stored(CLIENT, NAME, BACK) SOUP) =
+    NAME == "Unnamed client" .
+  eq holds("mcp-gateway-sign-in:F13", SOUP) = true [owise] .
+  ceq holds("mcp-gateway-sign-in:F14", tried(CLIENT, asked(BACK, NAME, META)) SOUP) = false
+    if not registrable(BACK)
+      /\ (isStored(CLIENT, SOUP) or not has(answered(CLIENT, "400", "invalid_redirect_uri"), SOUP)) .
+  eq holds("mcp-gateway-sign-in:F14", stored(CLIENT, NAME, BACK) SOUP) = registrable(BACK) .
+  eq holds("mcp-gateway-sign-in:F14", SOUP) = true [owise] .
+  ceq holds("mcp-gateway-sign-in:F15", tried(CLIENT, ASKED) SOUP) = false
+    if badMetadata(ASKED)
+      /\ (isStored(CLIENT, SOUP) or not has(answered(CLIENT, "400", "invalid_client_metadata"), SOUP)) .
+  eq holds("mcp-gateway-sign-in:F15", SOUP) = true [owise] .
+
+  *** @stmt F16 @3ceea3b3 10 registrations a minute from one address, and one over does not slow another
+  op limit : -> Nat .
+  eq limit = 10 .
+  crl [address-registers] : { sent(SOURCE, COUNT) SOUP } => { sent(SOURCE, s COUNT) SOUP } if COUNT < limit .
+  crl [address-is-limited] : { sent(SOURCE, COUNT) SOUP } => { limited(SOURCE) sent(SOURCE, COUNT) SOUP }
+    if COUNT == limit /\ not has(limited(SOURCE), SOUP) .
+  eq holds("mcp-gateway-sign-in:F16", limited(SOURCE) sent(SOURCE, COUNT) SOUP) = COUNT == limit .
+  eq holds("mcp-gateway-sign-in:F16", SOUP) = true [owise] .
+
+  *** @stmt F10 @c8756ad1 the authorization server metadata answers 200 with the endpoints and what is supported
+  *** @stmt F11 @7db18f04 without both addresses the metadata and the registration answer 404
+  op registrationSaid : Soup -> Sayings .
+  ceq registrationSaid(apiUp SOUP) = metadataSaid ;; registeredSaid if apiOffers(apiUp SOUP) .
+  ceq registrationSaid(apiUp SOUP) =
+    answers("mcp-gateway-sign-in:F11", "GET /.well-known/oauth-authorization-server", "status", "404") ;;
+    answers("mcp-gateway-sign-in:F11", "POST /api/oauth/register", "status", "404")
+    if not apiOffers(apiUp SOUP) .
+  eq registrationSaid(SOUP) = nothingSaid [owise] .
+
+  op metadataSaid : -> Sayings .
+  eq metadataSaid =
+    documented("status", "200") ;;
+    documented("issuer", "<issuer>") ;;
+    documented("authorization_endpoint", "<issuer>/api/oauth/authorize") ;;
+    documented("token_endpoint", "<issuer>/api/oauth/token") ;;
+    documented("registration_endpoint", "<issuer>/api/oauth/register") ;;
+    documented("response_types_supported", "code") ;;
+    documented("grant_types_supported", "authorization_code, refresh_token") ;;
+    documented("code_challenge_methods_supported", "S256") ;;
+    documented("token_endpoint_auth_methods_supported", "none") ;;
+    documented("scopes_supported", "offline_access") .
+
+  op documented : String String -> Saying .
+  eq documented(PROPERTY, VALUE) =
+    answers("mcp-gateway-sign-in:F10", "GET /.well-known/oauth-authorization-server", PROPERTY, VALUE) .
+
+  op registeredSaid : -> Sayings .
+  eq registeredSaid =
+    registered("F12", "status", "201") ;;
+    registered("F12", "client_id", "new, 24 URL-safe characters") ;;
+    registered("F12", "client_id_issued_at, client_name, redirect_uris", "given") ;;
+    registered("F12", "token_endpoint_auth_method", "none") ;;
+    registered("F12", "grant_types", "authorization_code, refresh_token") ;;
+    registered("F12", "response_types", "code") ;;
+    registered("F12", "stored in", "lore.oauth_clients") ;;
+    registered("F13", "token_endpoint_auth_method", "none") ;;
+    registered("F13", "grant_types", "authorization_code, refresh_token") .
+
+  op registered : String String String -> Saying .
+  eq registered(NAME, PROPERTY, VALUE) = answersTo("mcp-gateway-sign-in:" + NAME,
+    "a client with no credential and allowed metadata", "POST /api/oauth/register", PROPERTY, VALUE) .
+
+  eq say(apiEnv(apiUrl, ONE)) = if ONE == unset then "" else "lore-api has LORE_API_URL." fi .
+  eq say(apiEnv(mcpUrl, ONE)) = if ONE == unset then "" else "lore-api has LORE_MCP_PUBLIC_URL." fi .
+  eq say(apiStarting) = "" .
+  eq say(apiUp) = "lore-api is running." .
+  eq say(issuer(ONE)) = "" .
+  eq say(resource(ONE)) = "" .
+  eq say(registering(CLIENT, ASKED)) = "" .
+  eq say(tried(CLIENT, ASKED)) = called(CLIENT) + " sends a registration." .
+  eq say(stored(CLIENT, NAME, BACK)) = called(CLIENT) + " is stored as " + NAME + "." .
+  eq say(answered(CLIENT, STATUS, VALUE)) = called(CLIENT) + " is answered " + STATUS + " " + VALUE + "." .
+  eq say(sent(SOURCE, COUNT)) = "" .
+  eq say(limited(SOURCE)) = "An address is over its limit." .
+  eq act('lore-api-starts) = "lore-api starts." .
+  eq act('client-registers) = "A client registers." .
+  eq act('address-registers) = "An address sends a registration." .
+  eq act('address-is-limited) = "An address sends one registration too many." .
+  eq claim("mcp-gateway-sign-in:F9") = "the issuer and the resource are the two addresses in canonical form." .
+  eq claim("mcp-gateway-sign-in:F12") = "a registration answered 201 is stored." .
+  eq claim("mcp-gateway-sign-in:F13") = "a client with no name is stored as Unnamed client." .
+  eq claim("mcp-gateway-sign-in:F14") = "only an allowed redirect is registered, another is refused." .
+  eq claim("mcp-gateway-sign-in:F15") = "a registration with other metadata is refused and stores nothing." .
+  eq claim("mcp-gateway-sign-in:F16") = "an address is limited at 10 registrations, and only that address." .
+endm

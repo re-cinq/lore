@@ -1,0 +1,69 @@
+*** A first onboarding at write: what each station does after its starter check.
+*** @spec github-decides-repo-access spec.md#A+first+onboarding
+mod GITHUB-DECIDES-REPO-ACCESS-ONBOARD-STATIONS is
+  including GITHUB-DECIDES-REPO-ACCESS-ONBOARD-RUN .
+
+  vars SOUP : Soup .
+  var ITEM : Item .
+  var STATION : Station .
+
+  op first : Item -> Bool .
+  eq first(ITEM) = ITEM =/= itemFalse .
+  op note : Station Soup -> Fact .
+  eq note(STATION, SOUP) = stationWrote(STATION, problem(SOUP)) .
+
+  op enrol : Item Soup -> Soup .
+  eq enrol(ITEM, SOUP) =
+    if problem(SOUP) then failed(enrolAt, causeOf(SOUP)) SOUP
+    else if has(trouble(startRowDown), SOUP) then failed(enrolAt, auditDown) SOUP
+    else prepared(ITEM, auditStarted SOUP) fi fi .
+  op prepared : Item Soup -> Soup .
+  eq prepared(ITEM, SOUP) =
+    if has(trouble(badCredential), SOUP) then finish(failed(enrolAt, cannotEnrol) SOUP)
+    else hooked(ITEM, SOUP) fi .
+  op hooked : Item Soup -> Soup .
+  eq hooked(ITEM, SOUP) =
+    if not first(ITEM) then settings(ITEM, SOUP)
+    else if has(hookWill(noRoute), SOUP) then finish(failed(enrolAt, noWebhookRoute) askedHook SOUP)
+    else if has(hookWill(hookNotSet), SOUP) then settings(ITEM, needsAttention askedHook SOUP)
+    else settings(ITEM, written(webhook) note(enrolAt, SOUP) askedHook SOUP) fi fi fi .
+  op settings : Item Soup -> Soup .
+  eq settings(ITEM, SOUP) =
+    settled(ITEM, note(enrolAt, SOUP)
+      (if has(ciWill(urlFails), SOUP) then none else written(urlVar) fi)
+      (if has(ciWill(authFails), SOUP) then none else written(authVar) fi)
+      (if has(identityInstall, SOUP) or has(ciWill(secretUnconfirmed), SOUP) or has(ciWill(authFails), SOUP)
+       then none else written(secret) fi)
+      written(files) SOUP) .
+  op unreachableCi : Soup -> Bool .
+  eq unreachableCi(SOUP) = not has(written(urlVar), SOUP) or not has(written(authVar), SOUP)
+    or (has(tokenInstall, SOUP) and not has(written(secret), SOUP)) .
+  op settled : Item Soup -> Soup .
+  eq settled(ITEM, SOUP) =
+    if has(trouble(commentRefused), SOUP) then finish(failed(enrolAt, commentFailed) SOUP)
+    else if has(trouble(finishRowDown), SOUP) then failed(enrolAt, auditDown) SOUP
+    else if first(ITEM) and unreachableCi(SOUP) then finish(failed(enrolAt, ciCannotReach) SOUP)
+    else finish(runAt(openPr) SOUP) fi fi fi .
+  *** the second audit row, unless it cannot be written
+  op finish : Soup -> Soup .
+  eq finish(SOUP) = if has(trouble(finishRowDown), SOUP) then SOUP else auditFinished SOUP fi .
+
+  rl [enrol-runs] : { runAt(enrolAt) item(ITEM) SOUP } => { item(ITEM) enrol(ITEM, SOUP) } .
+
+  op openIt : Soup -> Soup .
+  eq openIt(SOUP) =
+    if problem(SOUP) then failed(openPr, causeOf(SOUP)) SOUP
+    else if has(rowGone, SOUP) then failed(openPr, renameFound) SOUP
+    else runAt(requestReview) written(pullRequest) note(openPr, SOUP) SOUP fi fi .
+  rl [open-pr-runs] : { runAt(openPr) SOUP } => { openIt(SOUP) } .
+  op reviewIt : Soup -> Soup .
+  eq reviewIt(SOUP) =
+    if problem(SOUP) then failed(requestReview, causeOf(SOUP)) SOUP
+    else runAt(startIngest) written(reviewAsk) note(requestReview, SOUP) SOUP fi .
+  rl [request-review-runs] : { runAt(requestReview) SOUP } => { reviewIt(SOUP) } .
+  op ingestIt : Soup -> Soup .
+  eq ingestIt(SOUP) =
+    if problem(SOUP) then failed(startIngest, causeOf(SOUP)) SOUP
+    else runAt(runDone) written(ingestRun) note(startIngest, SOUP) SOUP fi .
+  rl [start-ingest-runs] : { runAt(startIngest) SOUP } => { ingestIt(SOUP) } .
+endm

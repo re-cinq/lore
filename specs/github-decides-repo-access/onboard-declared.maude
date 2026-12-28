@@ -1,0 +1,49 @@
+*** A first onboarding at write: what the section states of routes, rows and stations outright.
+*** @spec github-decides-repo-access spec.md#A+first+onboarding
+mod GITHUB-DECIDES-REPO-ACCESS-ONBOARD-DECLARED is
+  including SERVICE .
+
+  vars TAG REQUEST PROPERTY VALUE : String .
+
+  op says1 : String String String String -> Saying .
+  eq says1(TAG, REQUEST, PROPERTY, VALUE) =
+    answers("github-decides-repo-access:" + TAG, REQUEST, PROPERTY, VALUE) .
+  ops hookRoute checkRoute : -> String .
+  eq hookRoute = "POST /api/repos/{owner}/{repo}/onboarding/webhook" .
+  eq checkRoute = "the onboarding validate route" .
+
+  *** @stmt FR-702 @2b89f0dc onboarding another repository's public mirror is 400 and makes no task
+  *** @stmt FR-711 @dffa6601 the stations' CI token mint revokes no earlier token
+  *** @stmt FR-713 @339a0f2c stations call GitHub on the current name; another id behind it is 409
+  *** @stmt FR-715 @0a8f9dad a github_repo of another name needs admin on it too, else 403
+  *** @stmt FR-716 @23651cdc the stations record at every start that their build checks the starter
+  *** @stmt FR-720 @d543eed9 the webhook route's body is published as optional
+  *** @stmt FR-721 @05bc66e7 the 409 is published on both onboarding routes
+  *** @stmt FR-722 @bfa449b3 a name no row holds: validate answers 404, the webhook route ok false
+  op onboardDeclared : -> Sayings .
+  eq onboardDeclared =
+    answersTo("github-decides-repo-access:FR-702", "a first onboarding of another repository's public mirror",
+      "POST /api/onboard", "status", "400") ;;
+    answersTo("github-decides-repo-access:FR-702", "a first onboarding of another repository's public mirror",
+      "POST /api/onboard", "tasks created", "none") ;;
+    answersTo("github-decides-repo-access:FR-703", "the stations' token", hookRoute, "status", "200") ;;
+    says1("FR-703", hookRoute, "signing secret", "the repository's own, never the shared one") ;;
+    says1("FR-705", "a run started as schedule", "credential carried", "none") ;;
+    says1("FR-711", "the stations' CI token mint", "earlier tokens", "still accepted") ;;
+    says1("FR-713", "a station of the onboard line", "GitHub name called", "the name GitHub gives now") ;;
+    answersTo("github-decides-repo-access:FR-713", "a name GitHub answers with another id than the row's",
+      hookRoute, "status", "409") ;;
+    answersTo("github-decides-repo-access:FR-713", "a name GitHub answers with another id than the row's",
+      checkRoute, "status", "409") ;;
+    answersTo("github-decides-repo-access:FR-715", "a person admin of the stored name only", hookRoute,
+      "status", "403") ;;
+    answersTo("github-decides-repo-access:FR-715", "a person admin of the stored name only", checkRoute,
+      "status", "403") ;;
+    says1("FR-716", "the stations' row of lore.service_versions", "capability:write-level-onboarding",
+      "recorded at every start") ;;
+    says1("FR-720", hookRoute, "published request body", "optional { github_repo }") ;;
+    says1("FR-721", hookRoute, "published 409", "yes") ;;
+    says1("FR-721", checkRoute, "published 409", "yes") ;;
+    answersTo("github-decides-repo-access:FR-722", "a name no row holds", checkRoute, "status", "404") ;;
+    answersTo("github-decides-repo-access:FR-722", "a name no row holds", hookRoute, "ok", "false") .
+endm

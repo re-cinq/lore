@@ -1,0 +1,85 @@
+*** The weekly spec-upkeep line: what starts it, its stations and how a run ends.
+*** @spec external-floor spec.md#The+spec-upkeep+pipeline
+mod EXTERNAL-FLOOR-SPEC-UPKEEP is
+  including EXTERNAL-FLOOR-MERGE .
+
+  sorts SpecNode .
+  ops detectDrift detectUnlinked updateSpecs specOpenPr specAwaitCi specAskReview specFixCi : -> SpecNode [ctor] .
+  ops specAt specFailed : SpecNode -> Fact [ctor] .
+  op specEnded : RunEnd -> Fact [ctor] .
+  op specFixes : Nat -> Fact [ctor] .
+  ops specTickDue secondTickDue specOff earlierSpecPr specSkipped specJoined graphDown : -> Fact [ctor] .
+  ops drifted unlinked specBranch specCommit specPr specGreen specQuiet : -> Fact [ctor] .
+  op personMergedSpec : -> Fact [ctor] .
+
+  vars NODE : SpecNode .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  *** @stmt FR14.3 @99f2b01e one run per onboarded repository whose switch is on, keyed on the day
+  crl [spec-tick-starts] : { clientBuilt specTickDue SOUP } => { clientBuilt specAt(detectDrift) SOUP }
+    if not has(specOff, SOUP) /\ not has(earlierSpecPr, SOUP) .
+  crl [second-tick-joins] : { specAt(NODE) secondTickDue SOUP } => { specAt(NODE) specJoined SOUP }
+    if not has(specTickDue, SOUP) .
+  eq holds("external-floor:FR14.3", specOff specAt(NODE) SOUP) = false .
+  eq holds("external-floor:FR14.3", specAt(NODE) specAt(NODE:SpecNode) SOUP) = false .
+  eq holds("external-floor:FR14.3", SOUP) = true [owise] .
+
+  *** @stmt FR14.4 @e0b8b456 a repository with an upkeep pull request open is skipped, so one is open at a time
+  rl [spec-tick-skips-the-repository] : { specTickDue earlierSpecPr SOUP } => { specSkipped earlierSpecPr SOUP } .
+  eq holds("external-floor:FR14.4", earlierSpecPr specAt(NODE) SOUP) = false .
+  eq holds("external-floor:FR14.4", SOUP) = true [owise] .
+
+  *** @stmt FR14.2 @54d936f5 the stations to done; fix-ci twice at most; a failed station retried once, never to done
+  crl [drift-is-found] : { specAt(detectDrift) SOUP } => { specAt(detectUnlinked) drifted SOUP }
+    if not has(graphDown, SOUP) .
+  crl [nothing-has-drifted] : { specAt(detectDrift) SOUP } => { specAt(detectUnlinked) SOUP }
+    if not has(graphDown, SOUP) .
+  crl [unlinked-is-found] : { specAt(detectUnlinked) SOUP } =>
+    { specAt(updateSpecs) unlinked specBranch SOUP } if not has(graphDown, SOUP) .
+  rl [agent-commits] : { specAt(updateSpecs) SOUP } => { specAt(specOpenPr) specCommit SOUP } .
+  rl [agent-leaves-no-commit] : { specAt(updateSpecs) SOUP } => { specAt(specOpenPr) SOUP } .
+  rl [upkeep-pr-is-opened] : { specAt(specOpenPr) specCommit SOUP } =>
+    { specAt(specAwaitCi) specCommit specPr SOUP } .
+  rl [spec-build-is-green] : { specAt(specAwaitCi) SOUP } => { specAt(specAskReview) specGreen SOUP } .
+  crl [spec-build-is-fixed] : { specAt(specAwaitCi) specFixes(COUNT) SOUP } =>
+    { specAt(specFixCi) specFixes(s COUNT) SOUP } if COUNT < 2 .
+  rl [spec-build-stays-red] : { specAt(specAwaitCi) specFixes(2) SOUP } =>
+    { specEnded(runExhausted) specFixes(2) SOUP } .
+  rl [spec-fix-is-pushed] : { specAt(specFixCi) SOUP } => { specAt(specAwaitCi) SOUP } .
+  rl [spec-review-is-asked] : { specAt(specAskReview) SOUP } => { specEnded(runSucceeded) SOUP } .
+  crl [spec-station-fails] : { specAt(NODE) SOUP } => { specAt(NODE) specFailed(NODE) SOUP }
+    if not has(specFailed(NODE), SOUP) .
+  rl [spec-station-fails-again] : { specAt(NODE) specFailed(NODE) SOUP } => { specEnded(runExhausted) SOUP } .
+  eq holds("external-floor:FR14.2", specFixes(s s s COUNT) SOUP) = false .
+  eq holds("external-floor:FR14.2", specEnded(runSucceeded) SOUP) = has(specGreen, SOUP) or has(specQuiet, SOUP) .
+  eq holds("external-floor:FR14.2", SOUP) = true [owise] .
+
+  *** @stmt FR14.9 @25e07b1d with nothing found the run ends before any agent: no branch, no pull request
+  crl [nothing-is-unlinked] : { specAt(detectUnlinked) SOUP } => { afterNothing(SOUP) }
+    if not has(graphDown, SOUP) .
+  op afterNothing : Soup -> Soup .
+  eq afterNothing(drifted SOUP) = drifted specAt(updateSpecs) specBranch SOUP .
+  eq afterNothing(SOUP) = specEnded(runSucceeded) specQuiet SOUP [owise] .
+  eq holds("external-floor:FR14.9", specQuiet specBranch specEnded(runSucceeded) SOUP) = has(specCommit, SOUP)
+    or has(drifted, SOUP) or has(unlinked, SOUP) .
+  eq holds("external-floor:FR14.9", specQuiet specPr SOUP) = false .
+  eq holds("external-floor:FR14.9", SOUP) = true [owise] .
+
+  *** @stmt FR14.11 @d2de82aa open-pr opens the run's one pull request; no commit reports nothing and ends the run
+  crl [branch-has-no-commit] : { specAt(specOpenPr) SOUP } => { specEnded(runSucceeded) specQuiet SOUP }
+    if not has(specCommit, SOUP) .
+  eq holds("external-floor:FR14.11", specPr SOUP) = has(specCommit, SOUP) .
+  eq holds("external-floor:FR14.11", SOUP) = true [owise] .
+
+  *** @stmt FR14.12 @46c7fc89 a green build asks for a review and a person merges; the line never merges
+  rl [person-merges-upkeep] : { specEnded(runSucceeded) specPr SOUP } =>
+    { specEnded(runSucceeded) personMergedSpec SOUP } .
+  eq holds("external-floor:FR14.12", specAt(specAskReview) SOUP) = has(specGreen, SOUP) .
+  eq holds("external-floor:FR14.12", specAt(NODE) personMergedSpec SOUP) = false .
+  eq holds("external-floor:FR14.12", SOUP) = true [owise] .
+
+  *** @stmt FR14.5a @4579d87a specs listed and none readable fails both detectors, never "nothing to fix"
+  eq holds("external-floor:FR14.5a", graphDown specQuiet SOUP) = false .
+  eq holds("external-floor:FR14.5a", SOUP) = true [owise] .
+endm

@@ -1,0 +1,16 @@
+*** People sign in to the MCP gateway: the whole spec.
+*** @spec mcp-gateway-sign-in spec.md
+mod MCP-GATEWAY-SIGN-IN is
+  including MCP-GATEWAY-SIGN-IN-WHERE-TO-SIGN-IN .
+  including MCP-GATEWAY-SIGN-IN-NO-SIGN-IN .
+  including MCP-GATEWAY-SIGN-IN-TWO-ADDRESSES .
+  including MCP-GATEWAY-SIGN-IN-REGISTRATION .
+  including MCP-GATEWAY-SIGN-IN-APPROVAL .
+  including MCP-GATEWAY-SIGN-IN-TOKENS .
+  including MCP-GATEWAY-SIGN-IN-EXCHANGE .
+  including MCP-GATEWAY-SIGN-IN-ADMISSION .
+  including MCP-GATEWAY-SIGN-IN-TOOLS .
+  including MCP-GATEWAY-SIGN-IN-EDGES .
+  including MCP-GATEWAY-SIGN-IN-ROUTES .
+  including MCP-GATEWAY-SIGN-IN-PLAN-TOOLS .
+endm

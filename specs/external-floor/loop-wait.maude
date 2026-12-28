@@ -1,0 +1,112 @@
+*** The wait on a loop pull request: what each blocked reason sends it to, and when the run ends.
+*** @spec external-floor spec.md#The+implementation-loop+pipeline
+mod EXTERNAL-FLOOR-LOOP-WAIT is
+  including EXTERNAL-FLOOR-LOOP .
+
+  ops prConflicting prBehind loreAsks personComment commentSettled sentForPeople : -> Fact [ctor] .
+  ops reranOnce headDeclined readyAwaiting secondTicket loopParked : -> Fact [ctor] .
+
+  *** bookkeeping: worlds in which main, or the reviewers, move while the run waits
+  ops mainWatched reviewWatched : -> Fact [ctor] .
+
+  vars SOUP : Soup .
+
+  eq sentForPeople sentForPeople = sentForPeople .
+
+  *** the world moving while the run waits
+  crl [main-conflicts] : { mainWatched loopAt(awaitPr) SOUP } =>
+    { mainWatched loopAt(awaitPr) prConflicting SOUP } if not has(prConflicting, SOUP) .
+  crl [main-moves-on] : { mainWatched loopAt(awaitPr) SOUP } => { mainWatched loopAt(awaitPr) prBehind SOUP }
+    if not has(prBehind, SOUP) .
+  crl [lore-asks-for-changes] : { reviewWatched loopAt(awaitPr) SOUP } =>
+    { reviewWatched loopAt(awaitPr) loreAsks SOUP } if not has(loreAsks, SOUP) /\ not has(headDeclined, SOUP) .
+  crl [person-comments] : { reviewWatched loopAt(awaitPr) SOUP } =>
+    { reviewWatched loopAt(awaitPr) personComment SOUP } if not has(personComment, SOUP) .
+  crl [comment-is-five-minutes-old] : { loopAt(awaitPr) personComment SOUP } =>
+    { loopAt(awaitPr) personComment commentSettled SOUP } if not has(commentSettled, SOUP) .
+  rl [person-marks-ready] : { mainWatched loopAt(awaitPr) loopDraft SOUP } => { mainWatched loopAt(awaitPr) SOUP } .
+  rl [loop-pr-is-merged] : { mainWatched loopAt(awaitPr) SOUP } =>
+    { mainWatched loopEnded(runSucceeded) prMerged SOUP } .
+
+  *** @stmt FR12.28 @0fd7ffe4 await-pr is a router: conflicting, behind, ci_red and review each have their own fix
+  *** @stmt FR12.29 @233eba8e red CI goes first to rerun-ci; what holds on the re-run goes to fix-ci
+  crl [wait-sees-a-conflict] : { loopAt(awaitPr) prConflicting SOUP } => { loopAt(syncPr) prConflicting SOUP }
+    if not has(loopDraft, SOUP) .
+  crl [wait-sees-red-ci] : { loopAt(awaitPr) checks(redChecks) SOUP } =>
+    { loopAt(rerunCi) checks(redChecks) SOUP } if not has(loopDraft, SOUP) /\ not has(prConflicting, SOUP) .
+  crl [failed-jobs-are-rerun] : { loopAt(rerunCi) checks(redChecks) SOUP } =>
+    { loopAt(awaitPr) reranOnce checks(runningChecks) recovered(rerunCi, SOUP) } if not has(reranOnce, SOUP) .
+  rl [red-holds-on-the-rerun] : { loopAt(rerunCi) reranOnce SOUP } =>
+    { loopAt(loopFixCi) reranOnce recovered(rerunCi, SOUP) } .
+  rl [ci-fix-is-pushed] : { loopAt(loopFixCi) SOUP } => { loopAt(awaitPr) freshHead(SOUP) } .
+  crl [ci-fix-fails] : { loopAt(loopFixCi) SOUP } => { loopAt(awaitPr) passedOnFailed(loopFixCi) SOUP }
+    if not has(passedOnFailed(loopFixCi), SOUP) .
+  crl [sync-brings-it-up] : { loopAt(syncPr) SOUP } => { loopAt(awaitPr) freshHead(upToDate(SOUP)) }
+    if has(prConflicting, SOUP) or has(prBehind, SOUP) .
+  eq holds("external-floor:FR12.29", loopAt(loopFixCi) SOUP) = has(reranOnce, SOUP) .
+  eq holds("external-floor:FR12.29", SOUP) = true [owise] .
+  op upToDate : Soup -> Soup .
+  eq upToDate(prConflicting SOUP) = upToDate(SOUP) .
+  eq upToDate(prBehind SOUP) = upToDate(SOUP) .
+  eq upToDate(SOUP) = recovered(syncPr, SOUP) [owise] .
+  op freshHead : Soup -> Soup .
+  eq freshHead(headDeclined SOUP) = freshHead(SOUP) .
+  eq freshHead(reranOnce SOUP) = freshHead(SOUP) .
+  eq freshHead(readyAwaiting SOUP) = freshHead(SOUP) .
+  eq freshHead(SOUP) = newHead(SOUP) [owise] .
+
+  *** @stmt FR12.26 @907a41c2 red CI on a draft waits and sends nothing to a fix
+  eq holds("external-floor:FR12.26", loopDraft loopAt(rerunCi) SOUP) = false .
+  eq holds("external-floor:FR12.26", loopDraft loopAt(loopFixCi) SOUP) = false .
+  eq holds("external-floor:FR12.26", SOUP) = true [owise] .
+
+  *** @stmt FR12.27 @0cf1b792 a person's thread goes to the fix once five minutes old, and the run keeps waiting
+  crl [wait-sends-the-person-to-the-fix] : { loopAt(awaitPr) checks(greenChecks) commentSettled SOUP } =>
+    { loopAt(fixReview) checks(greenChecks) commentSettled sentForPeople SOUP }
+    if not has(prConflicting, SOUP) /\ not has(loopDraft, SOUP) .
+  eq holds("external-floor:FR12.27", sentForPeople SOUP) = has(commentSettled, SOUP) .
+  eq holds("external-floor:FR12.27", SOUP) = true [owise] .
+
+  *** @stmt FR12.30 @6bafc546 fix-review answers in the threads; a declined head with no push parks the run
+  crl [wait-sends-lore-to-the-fix] : { loopAt(awaitPr) checks(greenChecks) loreAsks SOUP } =>
+    { loopAt(fixReview) checks(greenChecks) loreAsks SOUP }
+    if not has(prConflicting, SOUP) /\ not has(loopDraft, SOUP) /\ not has(headDeclined, SOUP) .
+  rl [review-fix-is-pushed] : { loopAt(fixReview) SOUP } =>
+    { loopAt(replyThreads) freshHead(recovered(fixReview, SOUP)) } .
+  crl [review-fix-pushes-nothing] : { loopAt(fixReview) SOUP } =>
+    { loopAt(awaitPr) headDeclined recovered(fixReview, SOUP) } if not has(headDeclined, SOUP) .
+  rl [threads-are-answered] : { loopAt(replyThreads) SOUP } =>
+    { loopAt(awaitPr) answered(recovered(replyThreads, SOUP)) } .
+  crl [declined-review-parks] : { loopAt(awaitPr) checks(greenChecks) headDeclined loreAsks SOUP } =>
+    { loopParked headDeclined loreAsks SOUP } if not has(personComment, SOUP) .
+  op answered : Soup -> Soup .
+  eq answered(loreAsks SOUP) = answered(SOUP) .
+  eq answered(personComment SOUP) = answered(SOUP) .
+  eq answered(commentSettled SOUP) = answered(SOUP) .
+  eq answered(sentForPeople SOUP) = answered(SOUP) .
+  eq answered(SOUP) = SOUP [owise] .
+  eq holds("external-floor:FR12.30", loopParked personComment SOUP) = false .
+  eq holds("external-floor:FR12.30", SOUP) = true [owise] .
+
+  *** behind is judged last: green, nothing asked of the loop (FR12.8c, tagged in the words part)
+  crl [wait-sees-it-behind] : { loopAt(awaitPr) checks(greenChecks) prBehind SOUP } =>
+    { loopAt(syncPr) checks(greenChecks) prBehind SOUP } if nothingAsked(SOUP) .
+  op nothingAsked : Soup -> Bool .
+  eq nothingAsked(SOUP) = not has(prConflicting, SOUP) and not has(loreAsks, SOUP)
+    and not has(personComment, SOUP) and not has(loopDraft, SOUP) .
+  crl [outcome-budget-is-spent] : { loopAt(awaitPr) SOUP } => { loopEnded(runExhausted) SOUP }
+    if has(prConflicting, SOUP) or has(prBehind, SOUP) or has(checks(redChecks), SOUP) or has(loreAsks, SOUP) .
+
+  *** @stmt FR12.31 @1430d8c2 a run succeeds only when merged; waiting for the merge holds no slot
+  crl [wait-is-ready-to-merge] : { loopAt(awaitPr) checks(greenChecks) SOUP } =>
+    { loopAt(awaitPr) checks(greenChecks) readyAwaiting SOUP }
+    if nothingAsked(SOUP) /\ not has(prBehind, SOUP) /\ not has(readyAwaiting, SOUP) .
+  *** what the first run does after the loop has picked again is not followed
+  rl [loop-picks-the-next-ticket] : { loopAt(awaitPr) readyAwaiting SOUP } => { readyAwaiting secondTicket SOUP } .
+  eq holds("external-floor:FR12.31", loopEnded(runSucceeded) SOUP) = has(prMerged, SOUP) .
+  eq holds("external-floor:FR12.31", SOUP) = true [owise] .
+
+  *** @stmt FR12.6 @08d85b47 a run is keyed on backlog, so a repository works one ticket at a time
+  eq holds("external-floor:FR12.6", secondTicket SOUP) = false .
+  eq holds("external-floor:FR12.6", SOUP) = true [owise] .
+endm

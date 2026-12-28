@@ -1,0 +1,63 @@
+*** The words of the membership walk.
+*** @spec github-decides-repo-access spec.md#Membership
+mod GITHUB-DECIDES-REPO-ACCESS-MEMBERSHIP-WORDS is
+  including GITHUB-DECIDES-REPO-ACCESS-MEMBERSHIP-RULES .
+
+  var WHO : Who .
+  var SAID : Talk .
+  var ORG : Org .
+  var BASIS : Basis .
+  var LOGIN : String .
+
+  op whoName : Who -> String .
+  eq whoName(bySession(LOGIN)) = "the session " + LOGIN .
+  eq whoName(byToken) = "the minted token" .
+  op rosterText : Org -> String .
+  eq rosterText(inOrg) = "an active member" .
+  eq rosterText(outOfOrg) = "removed" .
+  eq rosterText(invited) = "pending" .
+  op talkText : Talk -> String .
+  eq talkText(answering) = "GitHub answers membership questions." .
+  eq talkText(silent) = "GitHub gives no answer." .
+  eq talkText(forbidding) = "GitHub refuses the question for want of permission." .
+  op basisText : Basis -> String .
+  eq basisText(cachedAnswer(fresh)) = "on the answer under five minutes old" .
+  eq basisText(cachedAnswer(stale)) = "on an answer over five minutes old" .
+  eq basisText(askedNow(SAID)) = "after asking GitHub" .
+
+  eq say(memberWorld) = "" .
+  eq say(onRoster(ORG)) = "On GitHub the person is " + rosterText(ORG) + "." .
+  eq say(answerAge(fresh)) = "The membership answer is under five minutes old." .
+  eq say(answerAge(stale)) = "The membership answer is over five minutes old." .
+  eq say(talk(SAID)) = talkText(SAID) .
+  eq say(arrives(WHO)) = "" .
+  eq say(admittedOn(WHO, BASIS, ORG)) = "A request of " + whoName(WHO) + " is served " + basisText(BASIS) + "." .
+  eq say(turnedAway(WHO, SAID)) = "A request of " + whoName(WHO) + " is refused." .
+  eq say(endedCredential(WHO)) = "A request of " + whoName(WHO) + " finds it ended and is refused." .
+  eq say(foundRemoved(WHO, SAID)) = "lore-api finds the person is no longer an active member." .
+  eq say(listDue) = "" .
+  eq say(listAsked) = "The repository list is refreshed with a membership question." .
+
+  eq act('owner-removes-member) = "The person is removed from the organisation on GitHub." .
+  eq act('membership-turns-pending) = "The person's membership becomes pending." .
+  eq act('membership-answer-ages) = "More than five minutes pass." .
+  eq act('github-stops-answering) = "GitHub stops answering." .
+  eq act('github-answers-again) = "GitHub answers again." .
+  eq act('github-refuses-the-question) = "The App loses the Members permission." .
+  eq act('member-request-is-decided) = "A request arrives and is decided." .
+  eq act('repository-list-is-refreshed) = "The repository list is refreshed." .
+
+  eq claim("github-decides-repo-access:FR-040") = "a list refresh asks about membership." .
+  eq claim("github-decides-repo-access:FR-236") = "no request is served on a stale answer." .
+  eq claim("github-decides-repo-access:FR-041") = "a person no longer a member is refused." .
+  eq claim("github-decides-repo-access:FR-237") = "the finding leaves no session live." .
+  eq claim("github-decides-repo-access:FR-238") = "the finding leaves no minted token." .
+  eq claim("github-decides-repo-access:FR-239") = "an idle session of a removed person is refused." .
+  eq claim("github-decides-repo-access:FR-042") = "a stale answer with no fresh one admits nothing." .
+  eq claim("github-decides-repo-access:FR-240") = "an unanswered question ends and revokes nothing." .
+  eq claim("github-decides-repo-access:FR-043") = "a refused question admits nobody." .
+  eq claim("github-decides-repo-access:FR-045") = "a token is not served on a stale answer." .
+  eq claim("github-decides-repo-access:FR-046") = "a removed maker's token is refused." .
+  eq claim("github-decides-repo-access:FR-048") = "a token finding revokes every token." .
+  eq claim("github-decides-repo-access:FR-049") = "a token finding ends every session." .
+endm

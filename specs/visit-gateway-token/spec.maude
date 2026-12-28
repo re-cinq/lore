@@ -1,0 +1,6 @@
+*** The gateway token of an agent's visit: the parts written so far, as one.
+*** @spec visit-gateway-token spec.md
+mod VISIT-GATEWAY-TOKEN is
+  including VISIT-GATEWAY-TOKEN-ROTATION .
+  including VISIT-GATEWAY-TOKEN-LONG-VISIT .
+endm

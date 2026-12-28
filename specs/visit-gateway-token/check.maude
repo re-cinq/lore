@@ -1,0 +1,60 @@
+*** What the check of the gateway token spec runs: the kernel, its parts, where a search starts.
+load ../../kernel/all.maude
+load the-token.maude
+load floor-signs.maude
+load public-key.maude
+load verification.maude
+load rotation.maude
+load visit-end.maude
+load long-visit.maude
+load spec.maude
+
+mod VISIT-GATEWAY-TOKEN-CHECK is
+  including VISIT-GATEWAY-TOKEN .
+  including STORY .
+
+  vars SOUP : Soup .
+
+  eq checked = "visit-gateway-token" .
+
+  *** definitions arriving at a floor that has not started, one visit far beyond 24 hours
+  op signingWorld : -> Soup .
+  eq signingWorld =
+    floorBooting floorCaller
+    proposed(oneVisit, asksFor("lore", contextRead + contextWrite))
+    proposed(twoVisit, secretHeader) proposed(twoVisit, bothSet("lore", contextRead))
+    proposed(threeVisit, asksFor("lore", contextRead))
+    agentFile(bothSet("lore", contextRead)) agentFile(secretHeader)
+    visit(oneVisit, waiting) deadline(oneVisit, 4)
+    visit(twoVisit, waiting) deadline(twoVisit, 4)
+    visit(threeVisit, waiting) deadline(threeVisit, 6000) .
+  eq start("signing") = signingKey(keyOne) signingWorld .
+  eq start("keyless") = signingWorld .
+
+  *** one visit and both services; each world below asks one thing of them
+  op callWorld : -> Soup .
+  eq callWorld =
+    floorUp signingKey(keyOne) recorded(runOne, app) visit(oneVisit, waiting)
+    definition(oneVisit, asksFor("lore", contextRead + contextWrite)) deadline(oneVisit, 2)
+    keySetHeld(mcpGateway, keyOne, 0) keySetHeld(loreApi, keyOne, 0) .
+  *** every kind of token a caller might present
+  eq start("flawed-tokens") =
+    callWorld tries(probe(sound, keyOne)) tries(probe(sound, strayKey)) tries(probe(otherAlg, keyOne))
+    tries(probe(badSignature, keyOne)) tries(probe(otherIssuer, keyOne)) tries(probe(otherAudience, keyOne))
+    tries(probe(noRun, keyOne)) tries(probe(otherRepo, keyOne)) .
+  *** the visit ends, or time runs on
+  eq start("ending") = callWorld tick(0) tries(probe(sound, keyOne)) .
+  eq start("run-again") = callWorld tick(0) mayRunAgain tries(probe(sound, keyOne)) .
+
+  *** a key rotation, watched by one service at a time
+  op keyWorld : -> Soup .
+  eq keyWorld =
+    floorUp signingKey(keyOne) spare(keyTwo) minutes recorded(runOne, app) visit(oneVisit, running)
+    handOver(oneVisit,
+      signToken(oneVisit, keyOne, definition(oneVisit, asksFor("lore", contextRead)) deadline(oneVisit, 240)))
+    tries(probe(sound, keyOne)) tries(probe(sound, keyTwo)) .
+  eq start("gateway-keys") = keySetHeld(mcpGateway, noKeys, 61) keyWorld .
+  eq start("api-keys") = keySetHeld(loreApi, noKeys, 61) keyWorld .
+
+  eq said(SOUP) = keySetSaid(SOUP) ;; refusalSaid(SOUP) .
+endm

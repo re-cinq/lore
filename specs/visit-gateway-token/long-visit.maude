@@ -1,0 +1,67 @@
+*** A visit that runs long, ends at its deadline, or is run again.
+*** @spec visit-gateway-token spec.md#A+long+visit
+mod VISIT-GATEWAY-TOKEN-LONG-VISIT is
+  including VISIT-GATEWAY-TOKEN-VISIT-END .
+
+  vars VISIT : Visit .
+  vars ENTRY : Entry .
+  vars PHASE : Phase .
+  vars CLAIMS : Claims .
+  vars NOW END ISSUED TIME : Nat .
+  vars SOUP : Soup .
+
+  *** the last tick the clock reaches
+  op lastTick : -> Nat .
+  eq lastTick = 5 .
+
+  *** time of its own, not the kernel's clock: a deadline and the floor ending the visit are one step
+  op endDue : Soup -> Soup .
+  ceq endDue(visit(VISIT, running) deadline(VISIT, END) SOUP) =
+    endDue(deadline(VISIT, END) endVisit(VISIT, finished, SOUP))
+    if nowOf(SOUP) >= END .
+  eq endDue(SOUP) = SOUP [owise] .
+
+  crl [quarter-minute-passes] : { tick(TIME) SOUP } => { endDue(tick(s TIME) forget(SOUP)) }
+    if TIME < lastTick .
+
+  *** run again, the visit is a new one with its own id, deadline and token
+  op over : Phase -> Bool .
+  eq over(finished) = true .
+  eq over(cancelled) = true .
+  eq over(PHASE) = false [owise] .
+  op ranAgain : Soup -> Bool .
+  eq ranAgain(visit(again(VISIT), PHASE) SOUP) = true .
+  eq ranAgain(SOUP) = false [owise] .
+  *** which worlds may see a visit run again
+  op mayRunAgain : -> Fact [ctor] .
+  eq say(mayRunAgain) = "" .
+
+  crl [floor-runs-visit-again] : { mayRunAgain tick(NOW) visit(VISIT, PHASE) definition(VISIT, ENTRY) SOUP } =>
+    { visit(again(VISIT), waiting) definition(again(VISIT), ENTRY) deadline(again(VISIT), NOW + 2)
+      mayRunAgain tick(NOW) visit(VISIT, PHASE) definition(VISIT, ENTRY) forget(SOUP) }
+    if over(PHASE) /\ not ranAgain(visit(VISIT, PHASE) SOUP) .
+
+  *** @stmt F38 @2ccef479 a token is not renewed: exp is the deadline, and the floor ends the visit there
+  ceq holds("visit-gateway-token:F38", visit(VISIT, running) deadline(VISIT, END) tick(NOW) SOUP) = false
+    if NOW >= END .
+  ceq holds("visit-gateway-token:F38", held(VISIT, CLAIMS) deadline(VISIT, END) SOUP) = false
+    if not carries(expires(seconds(END)), CLAIMS) .
+  eq holds("visit-gateway-token:F38", SOUP) = true [owise] .
+  *** @stmt F39 @81ab3399 a visit run again gets a new token, not the earlier one
+  eq holds("visit-gateway-token:F39", held(VISIT, CLAIMS) held(again(VISIT), CLAIMS) SOUP) = false .
+  ceq holds("visit-gateway-token:F39", held(again(VISIT), CLAIMS) SOUP) = false
+    if not carries(subject(again(VISIT)), CLAIMS) .
+  eq holds("visit-gateway-token:F39", SOUP) = true [owise] .
+
+  *** @stmt F40 @92109bc1 no token outlives its signing by more than 24 hours
+  ceq beyondCeiling(NOW, END) = true if seconds(END) > seconds(NOW) + 86400 .
+  ceq holds("visit-gateway-token:F40", held(VISIT, (expires(END), issuedAt(ISSUED), CLAIMS)) SOUP) = false
+    if END > ISSUED + 86400 .
+  eq holds("visit-gateway-token:F40", SOUP) = true [owise] .
+
+  eq act('quarter-minute-passes) = "Fifteen seconds pass." .
+  eq act('floor-runs-visit-again) = "The floor runs the visit again." .
+  eq claim("visit-gateway-token:F38") = "no visit runs past its deadline, and its token is not renewed." .
+  eq claim("visit-gateway-token:F39") = "a visit run again gets a token of its own." .
+  eq claim("visit-gateway-token:F40") = "no token lasts more than 24 hours." .
+endm

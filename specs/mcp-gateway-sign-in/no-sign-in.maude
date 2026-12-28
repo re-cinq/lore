@@ -1,0 +1,26 @@
+*** What a gateway that offers no sign-in answers.
+*** @spec mcp-gateway-sign-in spec.md#Where+the+gateway
+mod MCP-GATEWAY-SIGN-IN-NO-SIGN-IN is
+  including MCP-GATEWAY-SIGN-IN-WHERE-TO-SIGN-IN .
+
+  vars SOUP : Soup .
+  vars NAME : String .
+  vars ONE TWO : Address .
+
+  *** @stmt F5 @a61e6d69 with neither address set, no WWW-Authenticate header and the metadata is 404
+  *** @stmt F6 @ee28fdb2 agent mode offers no sign-in even with both addresses set
+  op noSignInSaid : Soup -> Sayings .
+  eq noSignInSaid(gatewayUp held(mcpUrl, unset) held(apiUrl, unset) SOUP) = refusalSaid("mcp-gateway-sign-in:F5") .
+  ceq noSignInSaid(gatewayUp gatewayMode(agentMode) held(mcpUrl, ONE) held(apiUrl, TWO) SOUP) =
+    refusalSaid("mcp-gateway-sign-in:F6") if ONE =/= unset /\ TWO =/= unset .
+  eq noSignInSaid(SOUP) = nothingSaid [owise] .
+
+  op refusalSaid : String -> Sayings .
+  eq refusalSaid(NAME) =
+    answersTo(NAME, "no bearer", "/mcp", "status", "401") ;;
+    answersTo(NAME, "no bearer", "/mcp", "www-authenticate", "none") ;;
+    answersTo(NAME, "a bearer not admitted", "/mcp", "status", "401") ;;
+    answersTo(NAME, "a bearer not admitted", "/mcp", "www-authenticate", "none") ;;
+    answers(NAME, "GET /.well-known/oauth-protected-resource/mcp", "status", "404") ;;
+    answers(NAME, "GET /.well-known/oauth-protected-resource", "status", "404") .
+endm

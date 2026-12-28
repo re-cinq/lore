@@ -19,6 +19,17 @@ load grounding.maude
 load merge.maude
 load onboard.maude
 load onboard-words.maude
+load loop-walk.maude
+load loop-wait.maude
+load loop-upkeep.maude
+load loop-words.maude
+load loop-wait-words.maude
+load loop-phrases.maude
+load loop-driver.maude
+load loop-driver-words.maude
+load spec-upkeep.maude
+load spec-upkeep-words.maude
+load spec-tasks.maude
 load spec.maude
 
 mod EXTERNAL-FLOOR-CHECK is
@@ -49,8 +60,31 @@ mod EXTERNAL-FLOOR-CHECK is
   eq start("merge without a floor") = clientRefused mergeDue .
   eq start("onboard") = clientBuilt urlSet tokenSet onboardAsked .
   eq start("onboard without a floor") = clientRefused onboardAsked .
+  eq start("loop repairs") = clientBuilt urlSet tokenSet loopAt(loopSyncStart) loopRepairs(0) loopGapRounds(0) .
+  eq start("loop test reports") = clientBuilt urlSet tokenSet loopAt(loopSyncStart) loopBroken(0) loopWrong(0) .
+  eq start("loop wait on main") = clientBuilt urlSet tokenSet mainWatched loopAt(awaitPr) loopPr checks(noChecks) .
+  eq start("loop wait on reviews") = clientBuilt urlSet tokenSet mainWatched reviewWatched loopAt(awaitPr) loopPr
+    checks(greenChecks) .
+  eq start("loop wait on a draft") = clientBuilt urlSet tokenSet mainWatched loopAt(awaitPr) loopPr loopDraft
+    checks(noChecks) .
+  eq start("upkeep") = clientBuilt urlSet tokenSet settledPull gaveUps(0) .
+  eq start("upkeep of a draft") = clientBuilt urlSet tokenSet settledPull loopDraft gaveUps(0) .
+  eq start("driver") = clientBuilt urlSet tokenSet maxParallel(1) waiting(ticketSeven) waiting(ticketNine) .
+  eq start("driver of two") = clientBuilt urlSet tokenSet maxParallel(2) waiting(ticketSeven) waiting(ticketNine) .
+  eq start("driver beside the old Floor") = clientBuilt urlSet tokenSet maxParallel(1) waiting(ticketSeven)
+    oldRun(ticketNine) .
+  eq start("driver without a floor") = clientRefused waiting(ticketSeven) .
+  eq start("driver with the loop off") = clientBuilt urlSet tokenSet maxParallel(1) waiting(ticketSeven) loopOff .
+  eq start("executor run") = clientBuilt urlSet tokenSet maxParallel(1) planTask(ticketSeven)
+    taskClaimed(ticketSeven) driverRun(ticketSeven) pendingSpecRow .
+  eq start("retired types") = removedTypeAsked loreLabelled prCannotOpen .
+  eq start("spec upkeep") = clientBuilt urlSet tokenSet specTickDue secondTickDue specFixes(0) .
+  eq start("spec upkeep without the graph") = clientBuilt urlSet tokenSet specTickDue specFixes(0) graphDown .
+  eq start("spec upkeep off") = clientBuilt urlSet tokenSet specTickDue specOff .
+  eq start("spec upkeep with a pull request open") = clientBuilt urlSet tokenSet specTickDue earlierSpecPr .
   eq said(SOUP) = reachingSaid(SOUP) ;; reviewRunSaid(SOUP) ;; replySaid(SOUP) ;; recheckSaid(SOUP) ;;
     evidenceSaid(SOUP) ;; agentsSaid(SOUP) ;; storyReviewSaid(SOUP) ;; planApproveSaid(SOUP) ;;
     planPassesSaid(SOUP) ;; planVerbsSaid(SOUP) ;; ticketsSaid(SOUP) ;; groundingSaid(SOUP) ;; mergeSaid(SOUP) ;;
-    onboardSaid(SOUP) .
+    onboardSaid(SOUP) ;; loopSaid(SOUP) ;; loopWaitSaid(SOUP) ;;
+    driverSaid(SOUP) ;; specUpkeepSaid(SOUP) ;; specTasksSaid(SOUP) .
 endm

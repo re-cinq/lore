@@ -1,0 +1,91 @@
+*** What a gateway that offers sign-in answers, so a client can find where to sign in.
+*** @spec mcp-gateway-sign-in spec.md#The+gateway+tells
+mod MCP-GATEWAY-SIGN-IN-WHERE-TO-SIGN-IN is
+  including SOUP .
+  protecting SERVICE .
+  protecting PHRASES .
+
+  sorts Address Scheme Host Spelling Setting Mode .
+  ops https http : -> Scheme [ctor] .
+  ops gatewayHost apiHost localhost loopback otherHost : -> Host [ctor] .
+  ops tidy shouting slashed withQuery withFragment : -> Spelling [ctor] .
+  ops unset notUrl : -> Address [ctor] .
+  op address : Scheme Host Spelling -> Address [ctor] .
+  ops mcpUrl apiUrl : -> Setting [ctor] .
+  ops full agentMode : -> Mode [ctor] .
+
+  op env : Setting Address -> Fact [ctor] .
+  op gatewayMode : Mode -> Fact [ctor] .
+  op gatewayUp : -> Fact [ctor] .
+  op held : Setting Address -> Fact [ctor] .
+
+  vars HOST : Host .
+  vars SOUP : Soup .
+  vars ONE TWO : Address .
+
+  op hostName : Host -> String .
+  eq hostName(gatewayHost) = "gateway.lore" .
+  eq hostName(apiHost) = "api.lore" .
+  eq hostName(localhost) = "localhost" .
+  eq hostName(loopback) = "127.0.0.1" .
+  eq hostName(otherHost) = "elsewhere.example" .
+
+  op origin : Address -> String .
+  eq origin(address(https, HOST, tidy)) = "https://" + hostName(HOST) .
+  eq origin(address(http, HOST, tidy)) = "http://" + hostName(HOST) .
+
+  *** the gateway's public address carries the path /mcp, lore-api's carries none
+  op metadataAddress : Address -> String .
+  eq metadataAddress(ONE) = origin(ONE) + "/.well-known/oauth-protected-resource/mcp" .
+
+  op offersSignIn : Soup -> Bool .
+  ceq offersSignIn(gatewayUp gatewayMode(full) held(mcpUrl, ONE) held(apiUrl, TWO) SOUP) = true
+    if ONE =/= unset /\ TWO =/= unset .
+  eq offersSignIn(SOUP) = false [owise] .
+
+  *** @stmt F1 @7cd7c3b0 an /mcp request with no bearer is answered 401 naming the metadata address
+  *** @stmt F2 @8cf166f8 a bearer the gateway does not admit is answered 401 invalid_token naming the metadata address
+  *** @stmt F3 @88071507 the metadata address and the root one answer a caller with no bearer 200 with the document
+  *** @stmt F4 @ad7302c4 healthz and skills stay open, other paths 404, the static token is admitted on /mcp
+  op whereSaid : Soup -> Sayings .
+  eq whereSaid(gatewayUp SOUP) = openSaid ;; signInSaid(gatewayUp SOUP) .
+  eq whereSaid(SOUP) = nothingSaid [owise] .
+
+  op openSaid : -> Sayings .
+  eq openSaid =
+    answersTo("mcp-gateway-sign-in:F4", "no bearer", "/healthz", "access", "open") ;;
+    answersTo("mcp-gateway-sign-in:F4", "no bearer", "/skills", "access", "open") ;;
+    answers("mcp-gateway-sign-in:F4", "any other path", "status", "404") ;;
+    answersTo("mcp-gateway-sign-in:F4", "the static token", "/mcp", "access", "admitted") .
+
+  op signInSaid : Soup -> Sayings .
+  ceq signInSaid(held(mcpUrl, ONE) held(apiUrl, TWO) SOUP) =
+    answersTo("mcp-gateway-sign-in:F1", "no bearer", "/mcp", "status", "401") ;;
+    answersTo("mcp-gateway-sign-in:F1", "no bearer", "/mcp", "www-authenticate",
+      "Bearer resource_metadata=" + metadataAddress(ONE)) ;;
+    answersTo("mcp-gateway-sign-in:F2", "a bearer not admitted", "/mcp", "status", "401") ;;
+    answersTo("mcp-gateway-sign-in:F2", "a bearer not admitted", "/mcp", "www-authenticate",
+      "Bearer error=invalid_token, resource_metadata=" + metadataAddress(ONE)) ;;
+    documentSaid("GET /.well-known/oauth-protected-resource/mcp", ONE, TWO) ;;
+    documentSaid("GET /.well-known/oauth-protected-resource", ONE, TWO)
+    if offersSignIn(held(mcpUrl, ONE) held(apiUrl, TWO) SOUP) .
+  eq signInSaid(SOUP) = nothingSaid [owise] .
+
+  op documentSaid : String Address Address -> Sayings .
+  vars REQUEST : String .
+  eq documentSaid(REQUEST, ONE, TWO) =
+    answersTo("mcp-gateway-sign-in:F3", "no bearer", REQUEST, "status", "200") ;;
+    answersTo("mcp-gateway-sign-in:F3", "no bearer", REQUEST, "resource", origin(ONE) + "/mcp") ;;
+    answersTo("mcp-gateway-sign-in:F3", "no bearer", REQUEST, "authorization_servers", origin(TWO)) ;;
+    answersTo("mcp-gateway-sign-in:F3", "no bearer", REQUEST, "bearer_methods_supported", "header") ;;
+    answersTo("mcp-gateway-sign-in:F3", "no bearer", REQUEST, "scopes_supported", "offline_access") ;;
+    answersTo("mcp-gateway-sign-in:F3", "no bearer", REQUEST, "resource_name", "Lore") .
+
+  eq say(env(mcpUrl, ONE)) = if ONE == unset then "" else "The gateway has LORE_MCP_PUBLIC_URL." fi .
+  eq say(env(apiUrl, ONE)) = if ONE == unset then "" else "The gateway has LORE_API_PUBLIC_URL." fi .
+  eq say(gatewayMode(full)) = "" .
+  eq say(gatewayMode(agentMode)) = "The gateway is in agent mode." .
+  eq say(gatewayUp) = "The gateway is running." .
+  eq say(held(mcpUrl, ONE)) = "" .
+  eq say(held(apiUrl, ONE)) = "" .
+endm

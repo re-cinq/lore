@@ -1,0 +1,113 @@
+*** The loop's driver on a floor: who picks a ticket, how its run is started and how it is settled.
+*** @spec external-floor spec.md#The+implementation+loop's+driver
+mod EXTERNAL-FLOOR-LOOP-DRIVER is
+  including EXTERNAL-FLOOR-LOOP-UPKEEP .
+
+  sorts Ticket DriverEnd .
+  ops ticketSeven ticketNine : -> Ticket [ctor] .
+  ops endGreen endThreads endResolved endUnclaimed endSpent : -> DriverEnd [ctor] .
+  ops waiting taskPending taskClaimed taskFailed taskCompleted claimedElsewhere : Ticket -> Fact [ctor] .
+  ops driverRun oldRun oldPicked startFailed pickedAgain : Ticket -> Fact [ctor] .
+  ops labelled commented shutTicket deferredTicket : Ticket -> Fact [ctor] .
+  ops runClosed ticketSettled : Ticket DriverEnd -> Fact [ctor] .
+  op maxParallel : Nat -> Fact [ctor] .
+  ops tickArmed loopOff : -> Fact [ctor] .
+
+  vars TICKET : Ticket .
+  vars OUTCOME : DriverEnd .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  eq tickArmed tickArmed = tickArmed .
+  eq secondTicket secondTicket = secondTicket .
+
+  op openRuns : Soup -> Nat .
+  eq openRuns(driverRun(TICKET) SOUP) = s openRuns(SOUP) .
+  eq openRuns(oldRun(TICKET) SOUP) = s openRuns(SOUP) .
+  eq openRuns(SOUP) = 0 [owise] .
+  op starting : Soup -> Bool .
+  eq starting(taskPending(TICKET) SOUP) = true .
+  eq starting(taskClaimed(TICKET) driverRun(TICKET) SOUP) = starting(SOUP) .
+  eq starting(taskClaimed(TICKET) runClosed(TICKET, OUTCOME) SOUP) = starting(SOUP) .
+  eq starting(taskClaimed(TICKET) SOUP) = true [owise] .
+  eq starting(SOUP) = false [owise] .
+
+  *** @stmt FR13.1 @f0b8ca1a with a floor the stations service runs the tick and the old Floor's handler stands down
+  crl [floor-tick-picks] : { clientBuilt waiting(TICKET) maxParallel(COUNT) SOUP } =>
+    { clientBuilt taskPending(TICKET) maxParallel(COUNT) SOUP }
+    if openRuns(SOUP) < COUNT /\ not starting(SOUP) /\ not has(loopOff, SOUP) .
+  rl [old-floor-tick-picks] : { clientRefused waiting(TICKET) SOUP } =>
+    { clientRefused oldPicked(TICKET) SOUP } .
+  eq holds("external-floor:FR13.1", clientBuilt oldPicked(TICKET) SOUP) = false .
+  eq holds("external-floor:FR13.1", SOUP) = true [owise] .
+
+  *** @stmt FR13.2 @74f273d8 starting claims the pending task, makes the branch and starts the line
+  rl [something-else-claims] : { taskPending(TICKET) SOUP } => { claimedElsewhere(TICKET) SOUP } .
+  rl [driver-claims-the-task] : { taskPending(TICKET) SOUP } => { taskClaimed(TICKET) SOUP } .
+  crl [driver-starts-the-run] : { taskClaimed(TICKET) SOUP } =>
+    { taskClaimed(TICKET) driverRun(TICKET) second(SOUP) SOUP }
+    if not has(driverRun(TICKET), SOUP) /\ not closed(TICKET, SOUP) .
+  eq holds("external-floor:FR13.2", claimedElsewhere(TICKET) driverRun(TICKET) SOUP) = false .
+  eq holds("external-floor:FR13.2", SOUP) = true [owise] .
+  op second : Soup -> Soup .
+  eq second(driverRun(TICKET) SOUP) = secondTicket .
+  eq second(SOUP) = none [owise] .
+  op closed : Ticket Soup -> Bool .
+  eq closed(TICKET, runClosed(TICKET, OUTCOME) SOUP) = true .
+  eq closed(TICKET, SOUP) = false [owise] .
+
+  *** @stmt FR13.4 @af5f5af5 a start that fails marks the task failed, never claimed and left running
+  crl [driver-start-fails] : { taskClaimed(TICKET) SOUP } => { taskFailed(TICKET) startFailed(TICKET) SOUP }
+    if not has(driverRun(TICKET), SOUP) /\ not closed(TICKET, SOUP) .
+  eq holds("external-floor:FR13.4", startFailed(TICKET) taskClaimed(TICKET) SOUP) = false .
+  eq holds("external-floor:FR13.4", SOUP) = true [owise] .
+
+  *** @stmt FR13.5 @e4b4c524 runs of either engine count against max_parallel, and none starts beyond it
+  rl [old-floor-run-finishes] : { oldRun(TICKET) SOUP } => { SOUP } .
+  ceq holds("external-floor:FR13.5", maxParallel(COUNT) SOUP) = false if openRuns(SOUP) > COUNT .
+  eq holds("external-floor:FR13.5", SOUP) = true [owise] .
+
+  *** how a driver's run ends
+  rl [driver-run-ends-green] : { driverRun(TICKET) SOUP } => { runClosed(TICKET, endGreen) SOUP } .
+  rl [driver-run-ends-on-threads] : { driverRun(TICKET) SOUP } => { runClosed(TICKET, endThreads) SOUP } .
+  rl [driver-run-finds-it-resolved] : { driverRun(TICKET) SOUP } => { runClosed(TICKET, endResolved) SOUP } .
+  rl [driver-run-is-unclaimed] : { driverRun(TICKET) SOUP } => { runClosed(TICKET, endUnclaimed) SOUP } .
+  rl [driver-run-spends-a-budget] : { driverRun(TICKET) SOUP } => { runClosed(TICKET, endSpent) SOUP } .
+
+  op succeeded : DriverEnd -> Bool .
+  eq succeeded(OUTCOME) = OUTCOME == endGreen or OUTCOME == endResolved .
+  op taskEnd : DriverEnd Ticket -> Fact .
+  eq taskEnd(OUTCOME, TICKET) = if succeeded(OUTCOME) then taskCompleted(TICKET) else taskFailed(TICKET) fi .
+
+  *** @stmt FR13.12 @19f4e534 the task is settled before its ticket: completed on success, else failed
+  rl [run-settled-settles-the-task] : { runClosed(TICKET, OUTCOME) taskClaimed(TICKET) SOUP } =>
+    { runClosed(TICKET, OUTCOME) taskEnd(OUTCOME, TICKET) SOUP } .
+  crl [deferred-ticket-is-waiting-again] :
+    { deferredTicket(TICKET) taskFailed(TICKET) ticketSettled(TICKET, OUTCOME) commented(TICKET) SOUP } =>
+    { waiting(TICKET) pickedAgain(TICKET) SOUP } if not has(pickedAgain(TICKET), SOUP) .
+  eq holds("external-floor:FR13.12", ticketSettled(TICKET, OUTCOME) taskClaimed(TICKET) SOUP) = false .
+  ceq holds("external-floor:FR13.12", ticketSettled(TICKET, OUTCOME) taskCompleted(TICKET) SOUP) = false
+    if not succeeded(OUTCOME) .
+  eq holds("external-floor:FR13.12", SOUP) = true [owise] .
+
+  *** @stmt FR13.9 @64fdfe03 green re-arms only; threads label; resolved closes; unclaimed defers; always re-armed
+  crl [run-settled-settles-the-ticket] : { runClosed(TICKET, OUTCOME) SOUP } =>
+    { ticketSettled(TICKET, OUTCOME) ticketAfter(OUTCOME, TICKET, SOUP) tickArmed SOUP }
+    if not has(taskClaimed(TICKET), SOUP) .
+  op ticketAfter : DriverEnd Ticket Soup -> Soup .
+  eq ticketAfter(endThreads, TICKET, SOUP) = labelled(TICKET) commented(TICKET) ticketParked [owise] .
+  eq ticketAfter(endResolved, TICKET, SOUP) = shutTicket(TICKET) commented(TICKET) .
+  eq ticketAfter(endUnclaimed, TICKET, SOUP) = deferredTicket(TICKET) commented(TICKET) [owise] .
+  eq ticketAfter(OUTCOME, TICKET, SOUP) = none [owise] .
+  eq ticketParked ticketParked = ticketParked .
+  eq holds("external-floor:FR13.9", ticketSettled(TICKET, OUTCOME) SOUP) =
+    has(tickArmed, SOUP) and endedAsSaid(OUTCOME, TICKET, SOUP) .
+  eq holds("external-floor:FR13.9", SOUP) = true [owise] .
+  op endedAsSaid : DriverEnd Ticket Soup -> Bool .
+  eq endedAsSaid(endGreen, TICKET, SOUP) = not has(labelled(TICKET), SOUP) and not has(commented(TICKET), SOUP) .
+  eq endedAsSaid(endThreads, TICKET, SOUP) = has(labelled(TICKET), SOUP) and has(commented(TICKET), SOUP) .
+  eq endedAsSaid(endResolved, TICKET, SOUP) = has(shutTicket(TICKET), SOUP) and has(commented(TICKET), SOUP) .
+  eq endedAsSaid(endUnclaimed, TICKET, SOUP) =
+    has(deferredTicket(TICKET), SOUP) and has(commented(TICKET), SOUP) and not has(labelled(TICKET), SOUP) .
+  eq endedAsSaid(endSpent, TICKET, SOUP) = true .
+endm

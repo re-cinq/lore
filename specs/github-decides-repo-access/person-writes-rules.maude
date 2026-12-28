@@ -27,7 +27,7 @@ mod GITHUB-DECIDES-REPO-ACCESS-PERSON-WRITES-RULES is
 
   *** @stmt FR-290 @8a29524e every change in a person's request is made with their token, never the App's
   *** @stmt FR-311 @91cb65ef a test fails when a person's handler reaches a write through the App's client
-  *** @stmt FR-547 @4fbfe0bc a test calls every route as a person, background work included
+  *** @stmt FR-547 @1056b9d2 a test calls every route as a person, background work included
   eq holds("github-decides-repo-access:FR-290", SOUP) = not byApp(SOUP) .
   *** @stmt FR-034 @1d0be095 until Step 4, a person's onboarding sets LORE_INGEST_TOKEN with their token
   eq holds("github-decides-repo-access:FR-034", SOUP) =
@@ -86,7 +86,7 @@ mod GITHUB-DECIDES-REPO-ACCESS-PERSON-WRITES-RULES is
   eq holds("github-decides-repo-access:FR-543", SOUP) = own("review start", "review announcement", SOUP) .
   *** @stmt FR-544 @8884609c re-run onboarding checks start the ingest workflows with the person's token
   eq holds("github-decides-repo-access:FR-544", SOUP) = own("reonboard checks", "ingest workflows", SOUP) .
-  *** @stmt FR-545 @cc9599a7 validate and reconcile ensure the webhook with the person's token
+  *** @stmt FR-545 @f868a180 validate and reconcile ensure the webhook with the person's token
   eq holds("github-decides-repo-access:FR-545", SOUP) =
     own("onboarding validate", "webhook", SOUP) and own("reconcile", "webhook", SOUP) .
   *** @stmt FR-546 @03c7f68b a mirror move sets LORE_MIRROR with the person's token

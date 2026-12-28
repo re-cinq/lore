@@ -1,0 +1,85 @@
+*** What the loop's driver reads and hands over, and the words its walk is told in.
+*** @spec external-floor spec.md#The+implementation+loop's+driver
+mod EXTERNAL-FLOOR-LOOP-DRIVER-WORDS is
+  including EXTERNAL-FLOOR-LOOP-DRIVER .
+
+  vars TICKET : Ticket .
+  vars OUTCOME : DriverEnd .
+  vars COUNT : Nat .
+  vars SOUP : Soup .
+
+  op driverSaid : Soup -> Sayings .
+  *** @stmt FR13.3 @898da2ad the run starts on the ticket's branch with the subject, task, ticket file, title, number
+  *** @stmt FR13.6 @cd27f5aa run-settled settles a loop run's ticket by the rules of a Postgres-walked run
+  *** @stmt FR13.7 @17b311c3 a floor success is read as completed ending on done; other outcomes are kept
+  *** @stmt FR13.8 @d1c1ae7d a visit's words are the failure detail; unclaimed and infra are the cluster's
+  *** @stmt FR13.10 @8e492af4 deferrals are earlier runs on the branch that ended on the cluster, not this one
+  *** @stmt FR13.11 @e60a25f0 a run of another line, or one the floor no longer has, settles no ticket
+  *** @stmt FR13.13 @c9654ab4 a task's run is also looked up among the loop line's runs; a cut search counts as found
+  eq driverSaid(theFiles SOUP) =
+    says("external-floor:FR13.3", "a loop run's start items", "are", "backlog, task, ticket file, title, number") ;;
+    says("external-floor:FR13.6", "a settled loop run", "ticket settled by", "handleLoopRunClosed") ;;
+    says("external-floor:FR13.7", "a loop run settled as success", "read as", "completed, ending on done") ;;
+    says("external-floor:FR13.7", "a loop run settled as iteration_max", "read as", "iteration_max") ;;
+    says("external-floor:FR13.8", "a dod_resolved value", "failure detail", "already resolved") ;;
+    says("external-floor:FR13.8", "an unclaimed: error", "classed", "unclaimed") ;;
+    says("external-floor:FR13.8", "a pod the cluster killed", "classed", "infra") ;;
+    says("external-floor:FR13.10", "the deferral count", "counts the run just closed", "no") ;;
+    says("external-floor:FR13.11", "a run of another line", "settles", "no ticket") ;;
+    says("external-floor:FR13.11", "a run the floor no longer has", "settles", "no ticket") ;;
+    says("external-floor:FR13.13", "a search of loop runs cut short", "answers", "a run is found") .
+  eq driverSaid(SOUP) = nothingSaid [owise] .
+
+  op ticketName : Ticket -> String .
+  eq ticketName(ticketSeven) = "ticket 7" .
+  eq ticketName(ticketNine) = "ticket 9" .
+  eq say(waiting(TICKET)) = "In the backlog: " + ticketName(TICKET) + "." .
+  eq say(taskPending(TICKET)) = "A pending task is minted for " + ticketName(TICKET) + "." .
+  eq say(taskClaimed(TICKET)) = "The task of " + ticketName(TICKET) + " is claimed." .
+  eq say(taskFailed(TICKET)) = "The task of " + ticketName(TICKET) + " is failed." .
+  eq say(taskCompleted(TICKET)) = "The task of " + ticketName(TICKET) + " is completed." .
+  eq say(claimedElsewhere(TICKET)) = "Something else claims the task of " + ticketName(TICKET) + "." .
+  eq say(driverRun(TICKET)) = "A loop run is open for " + ticketName(TICKET) + "." .
+  eq say(oldRun(TICKET)) = "The old Floor holds a run for " + ticketName(TICKET) + "." .
+  eq say(oldPicked(TICKET)) = "The old Floor picks " + ticketName(TICKET) + "." .
+  eq say(startFailed(TICKET)) = "Starting " + ticketName(TICKET) + " fails." .
+  eq say(pickedAgain(TICKET)) = "" .
+  eq say(labelled(TICKET)) = "The issue of " + ticketName(TICKET) + " is labelled lore:blocked." .
+  eq say(commented(TICKET)) = "A comment is left on " + ticketName(TICKET) + "." .
+  eq say(shutTicket(TICKET)) = "Closed: " + ticketName(TICKET) + "." .
+  eq say(deferredTicket(TICKET)) = "Deferred: " + ticketName(TICKET) + "." .
+  eq say(runClosed(TICKET, OUTCOME)) = "The run of " + ticketName(TICKET) + " has ended " + endName(OUTCOME) + "." .
+  eq say(ticketSettled(TICKET, OUTCOME)) = "Settled: " + ticketName(TICKET) + "." .
+  eq say(maxParallel(COUNT)) = "max_parallel is " + string(COUNT, 10) + "." .
+  eq say(tickArmed) = "The tick is re-armed." .
+  eq say(loopOff) = "The repository's loop is off." .
+  op endName : DriverEnd -> String .
+  eq endName(endGreen) = "green on await-pr" .
+  eq endName(endThreads) = "on unresolved threads" .
+  eq endName(endResolved) = "as already resolved" .
+  eq endName(endUnclaimed) = "unclaimed" .
+  eq endName(endSpent) = "with a budget spent" .
+
+  eq act('floor-tick-picks) = "The stations service's tick picks a ticket." .
+  eq act('old-floor-tick-picks) = "The old Floor's tick picks a ticket." .
+  eq act('something-else-claims) = "Something else claims the task." .
+  eq act('driver-claims-the-task) = "The driver claims the task." .
+  eq act('driver-starts-the-run) = "The driver makes the branch and starts the line." .
+  eq act('driver-start-fails) = "The driver cannot start the claimed task." .
+  eq act('old-floor-run-finishes) = "The old Floor's run finishes." .
+  eq act('driver-run-ends-green) = "The run ends green." .
+  eq act('driver-run-ends-on-threads) = "The run ends on unresolved threads." .
+  eq act('driver-run-finds-it-resolved) = "The definition of done finds the ticket resolved." .
+  eq act('driver-run-is-unclaimed) = "No worker claims the run." .
+  eq act('driver-run-spends-a-budget) = "The run spends a budget." .
+  eq act('run-settled-settles-the-task) = "run-settled settles the task." .
+  eq act('deferred-ticket-is-waiting-again) = "The deferred ticket can be picked again." .
+  eq act('run-settled-settles-the-ticket) = "run-settled settles the ticket." .
+
+  eq claim("external-floor:FR13.1") = "the old Floor picks nothing where a floor is configured." .
+  eq claim("external-floor:FR13.2") = "a task something else claimed gets no run." .
+  eq claim("external-floor:FR13.4") = "a failed start leaves no task claimed." .
+  eq claim("external-floor:FR13.5") = "no run starts beyond max_parallel." .
+  eq claim("external-floor:FR13.9") = "each way a run ends does to its ticket what the spec says." .
+  eq claim("external-floor:FR13.12") = "the task is settled with the run, before its ticket." .
+endm
